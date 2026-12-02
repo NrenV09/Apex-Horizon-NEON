@@ -1,0 +1,1076 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>Apex Horizon</title>
+    <meta name="description" content="Open-world 3D multiplayer racing game inspired by Forza Horizon with a lightweight Python LAN server and modular vanilla WebGL2 assets in GAME/." />
+    <meta property="og:title" content="Apex Horizon" />
+    <meta property="og:description" content="Open-world 3D multiplayer racing game inspired by Forza Horizon with a lightweight Python LAN server and modular vanilla WebGL2 assets in GAME/." />
+    <meta property="og:type" content="website" />
+    <link rel="stylesheet" href="/css/hud.css" />
+  </head>
+  <body data-state="title">
+    <canvas id="gl-canvas" data-testid="game-canvas"></canvas>
+
+    <!-- Active Driving HUD (Forza Horizon 6-Inspired Minimalist Glass) -->
+    <div id="hud-layer" class="hud-layer hidden" aria-live="polite">
+      <!-- Top-Left: Compact Horizontal Race Strip + Slim Telemetry Sub-Bar -->
+      <section class="hud-top-left" aria-label="Race telemetry">
+        <div class="race-strip">
+          <div class="race-stat race-pos">
+            <span class="race-kicker">POS</span>
+            <span id="hud-pos" class="pos-value">1</span>
+            <span id="hud-pos-total" class="pos-total">/4</span>
+          </div>
+          <span class="strip-sep" aria-hidden="true"></span>
+          <div class="race-stat">
+            <span class="race-kicker">LAP</span>
+            <span id="hud-lap" class="hud-num">1/3</span>
+          </div>
+          <span class="strip-sep" aria-hidden="true"></span>
+          <span id="hud-timer" class="hud-timer">00:00.00</span>
+        </div>
+        <div class="hud-sub-bar">
+          <span id="hud-circuit">COASTAL LOOP</span>
+          <span class="sub-dot" aria-hidden="true">·</span>
+          <span id="hud-env-tag">DUSK · CLEAR</span>
+          <span class="sub-dot" aria-hidden="true">·</span>
+          <span id="hud-profile" class="hud-profile-inline">LVL 1 · 3,000 CR</span>
+        </div>
+        <div id="hud-sector" class="hud-sector hidden">S1 0.00s</div>
+        <div id="hud-emote" class="hud-emote hidden">APEX-01: Nice Driving!</div>
+      </section>
+
+      <!-- Top-Center: Sleek Floating Drift / Skill Pill -->
+      <section class="hud-top-center" aria-label="Skill score">
+        <div id="hud-skill" class="hud-skill-pill">
+          <span id="hud-skill-label" class="skill-pill-label">DRIFT</span>
+          <span class="skill-pill-dot" aria-hidden="true">·</span>
+          <span id="hud-skill-pts" class="skill-pill-pts">0 PTS</span>
+          <span class="skill-pill-dot" aria-hidden="true">·</span>
+          <span id="hud-skill-stars" class="skill-pill-stars">☆☆☆</span>
+        </div>
+      </section>
+
+      <!-- Top-Right: Minimal Quick Actions (TOUCH + MENU) -->
+      <section class="hud-top-right" aria-label="Quick controls">
+        <button id="btn-touch" class="hud-quick-btn" type="button" tabindex="-1" aria-label="Toggle mobile touch controls">TOUCH</button>
+        <button id="btn-menu" class="hud-quick-btn hud-menu-trigger" type="button" tabindex="-1" aria-label="Open Horizon menu" aria-expanded="false">MENU</button>
+      </section>
+
+      <!-- Glassmorphic Slide-Over Horizon Menu -->
+      <div id="horizon-menu-backdrop" class="horizon-menu-backdrop hidden" aria-hidden="true"></div>
+      <aside id="horizon-menu-drawer" class="horizon-menu-drawer hidden" role="dialog" aria-modal="false" aria-label="Horizon menu">
+        <div class="hm-header">
+          <div class="hm-title-col">
+            <span class="hm-title">HORIZON MENU</span>
+            <div class="hm-session-meta">
+              <span id="hud-room">HORIZON-1</span>
+              <span aria-hidden="true">·</span>
+              <span id="hud-players">1 RACER</span>
+              <span aria-hidden="true">·</span>
+              <span id="hud-ping">0 ms</span>
+            </div>
+          </div>
+          <button id="btn-close-menu" class="hm-close-btn" type="button" tabindex="-1" aria-label="Close Horizon menu">×</button>
+        </div>
+
+        <div class="hm-body">
+          <div class="hm-group">
+            <span class="hm-group-label">Events &amp; Horizon</span>
+            <div class="hm-grid">
+              <button id="btn-modes" class="hm-btn hm-btn-amber" type="button" tabindex="-1" aria-label="Choose Single Player Game Mode">Modes</button>
+              <button id="btn-race" class="hm-btn hm-btn-amber" type="button" tabindex="-1" aria-label="Start 3-lap countdown race">Race</button>
+              <button id="btn-duel" class="hm-btn hm-btn-amber" type="button" tabindex="-1" aria-label="Challenge nearest rival to Head-to-Head Duel">Duel</button>
+              <button id="btn-map" class="hm-btn hm-btn-cyan" type="button" tabindex="-1" aria-label="Open Horizon World Map and Fast-Travel">Map</button>
+              <button id="btn-playlist" class="hm-btn" type="button" tabindex="-1" aria-label="Open Horizon Festival Playlist">Fest</button>
+              <button id="btn-shop" class="hm-btn hm-btn-cyan" type="button" tabindex="-1" aria-label="Open Horizon Upgrade Shop and Wheelspin">Shop</button>
+              <button id="btn-accolades" class="hm-btn" type="button" tabindex="-1" aria-label="Open Horizon Driver Profile and Accolades">Acc</button>
+              <button id="btn-board" class="hm-btn" type="button" tabindex="-1" aria-label="Toggle live leaderboard">Board</button>
+            </div>
+          </div>
+
+          <div class="hm-group">
+            <span class="hm-group-label">Drive &amp; Camera</span>
+            <div class="hm-grid">
+              <button id="btn-rewind" class="hm-btn" type="button" tabindex="-1" aria-label="Rewind 2 seconds">Rew</button>
+              <button id="btn-photo" class="hm-btn" type="button" tabindex="-1" aria-label="Open Photo Mode">Photo</button>
+              <button id="btn-cam" class="hm-btn" type="button" tabindex="-1" aria-label="Switch camera view">Cam</button>
+              <button id="btn-line" class="hm-btn active" type="button" tabindex="-1" aria-label="Toggle dynamic braking racing line">Line</button>
+              <button id="btn-tel" class="hm-btn" type="button" tabindex="-1" aria-label="Toggle live telemetry">Tel</button>
+            </div>
+          </div>
+
+          <div class="hm-group">
+            <span class="hm-group-label">World &amp; System</span>
+            <div class="hm-grid">
+              <button id="btn-env" class="hm-btn" type="button" tabindex="-1" aria-label="Cycle time and weather">Env</button>
+              <button id="btn-qual" class="hm-btn" type="button" tabindex="-1" aria-label="Cycle graphics quality preset">Mid</button>
+              <button id="btn-radio" class="hm-btn" type="button" tabindex="-1" aria-label="Cycle Horizon Festival Radio station">Radio</button>
+              <button id="btn-audio" class="hm-btn" type="button" tabindex="-1" aria-label="Toggle engine audio">Audio</button>
+              <button id="btn-script" class="hm-btn" type="button" tabindex="-1" aria-label="View main.py script">main.py</button>
+              <button id="btn-pause" class="hm-btn hm-btn-amber" type="button" tabindex="-1" aria-label="Pause session">Pause</button>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Synchronized Countdown, Speed Trap, Drift Zone, Danger Sign, Bonus Board & Rewind Callouts -->
+      <div id="countdown-banner" class="countdown-banner hidden" aria-live="assertive">3</div>
+      <div id="trap-banner" class="trap-banner hidden" aria-live="polite">
+        <span class="trap-kicker">SPEED TRAP</span>
+        <span id="trap-speed" class="trap-speed">0 KM/H</span>
+        <span id="trap-stars" class="trap-stars">★</span>
+      </div>
+      <div id="dz-banner" class="dz-banner hidden" aria-live="polite">
+        <span id="dz-kicker" class="dz-kicker">DRIFT ZONE</span>
+        <span id="dz-points" class="dz-points">0 PTS</span>
+        <span id="dz-stars" class="trap-stars">☆☆☆</span>
+      </div>
+      <div id="jump-banner" class="jump-banner hidden" aria-live="polite">
+        <span id="jump-kicker" class="jump-kicker">DANGER SIGN</span>
+        <span id="jump-dist" class="dz-points">0.0 M</span>
+        <span id="jump-stars" class="trap-stars">☆☆☆</span>
+      </div>
+      <div id="sz-banner" class="sz-banner hidden" aria-live="polite">
+        <span id="sz-kicker" class="sz-kicker">SPEED ZONE</span>
+        <span id="sz-avg" class="dz-points">0 KM/H</span>
+        <span id="sz-stars" class="trap-stars">☆☆☆</span>
+      </div>
+      <div id="duel-banner" class="duel-banner hidden" aria-live="polite">
+        <span id="duel-kicker" class="duel-kicker">HEAD-TO-HEAD</span>
+        <span id="duel-target" class="duel-target">VS VALKYRIE</span>
+        <span id="duel-dist" class="duel-dist">400 M</span>
+        <span id="duel-gap" class="duel-gap">+0 M</span>
+      </div>
+      <div id="level-toast" class="level-toast hidden" aria-live="polite">
+        <span id="level-toast-kicker" class="level-toast-kicker">HORIZON LEVEL UP</span>
+        <span id="level-toast-text" class="level-toast-text">DRIVER LEVEL 2 · +2,500 CR</span>
+      </div>
+      <div id="board-banner" class="board-banner hidden" aria-live="polite">
+        <span class="board-kicker">XP</span>
+        <span id="board-banner-text" class="board-text">BONUS BOARD 1/5 · +1500 XP</span>
+      </div>
+      <div id="rewind-banner" class="rewind-banner hidden" aria-live="polite">« REWIND</div>
+      <div id="arcade-banner" class="arcade-banner hidden" aria-live="polite">
+        <div class="arcade-head">
+          <span id="arcade-kicker" class="arcade-kicker">HORIZON ARCADE · ROUND 1/3</span>
+          <span id="arcade-timer" class="arcade-timer">00:48</span>
+        </div>
+        <div id="arcade-title" class="arcade-title">SPEED BLITZ</div>
+        <div id="arcade-desc" class="arcade-desc">Hold 140+ km/h &amp; hit Speed Traps</div>
+        <div class="arcade-bar-track"><div id="arcade-bar-fill" class="arcade-bar-fill"></div></div>
+        <div id="arcade-pts" class="arcade-pts">0 / 1,200 PTS</div>
+      </div>
+      <div id="eliminator-banner" class="eliminator-banner hidden" aria-live="polite">
+        <div class="elim-head">
+          <span id="elim-kicker" class="elim-kicker">THE ELIMINATOR · ROUND 1/3</span>
+          <span id="elim-timer" class="elim-timer">00:36</span>
+        </div>
+        <div id="elim-title" class="elim-title">PACE SURVIVAL</div>
+        <div id="elim-desc" class="elim-desc">Hold 155+ km/h to survive the 1st knockout drop</div>
+        <div class="elim-bar-track"><div id="elim-bar-fill" class="elim-bar-fill"></div></div>
+        <div id="elim-meta" class="elim-meta">4 DRIVERS LEFT · 0 / 16 SEC</div>
+      </div>
+      <div id="mp-elim-banner" class="mp-elim-banner hidden" aria-live="polite">
+        <div class="mp-elim-top">
+          <span class="mp-elim-kicker">Elimination Race</span>
+          <span id="mp-elim-alive" class="mp-elim-alive">4/4 Active</span>
+        </div>
+        <div class="mp-elim-main">
+          <span id="mp-elim-status" class="mp-elim-status">Safe · P1 of 4</span>
+          <span id="mp-elim-countdown" class="mp-elim-countdown">30.0s</span>
+        </div>
+        <div class="mp-elim-track"><div id="mp-elim-bar" class="mp-elim-bar"></div></div>
+        <div id="mp-elim-last" class="mp-elim-last">Last place knocked out when timer hits 0</div>
+      </div>
+      <div id="drift-trial-banner" class="drift-trial-banner hidden" aria-live="polite">
+        <div class="dt-head">
+          <span class="dt-kicker">DRIFT CHALLENGE</span>
+          <span id="dt-timer" class="dt-timer">01:00</span>
+        </div>
+        <div class="dt-row">
+          <span id="dt-pts" class="dt-pts">0 / 6,000 PTS</span>
+          <span id="dt-stars" class="dt-stars">☆☆☆</span>
+        </div>
+        <div class="dt-bar-track"><div id="dt-bar-fill" class="dt-bar-fill"></div></div>
+      </div>
+      <div id="skillsong-banner" class="skillsong-banner hidden" aria-live="polite">
+        <span class="skillsong-icon">★</span>
+        <span id="skillsong-text">SKILL SONG ×2 FEVER · 60s</span>
+      </div>
+      <div id="radio-toast" class="radio-toast hidden" aria-live="polite">
+        <span class="radio-toast-kicker">HORIZON RADIO</span>
+        <span id="radio-toast-station" class="radio-toast-station">PULSE FM</span>
+      </div>
+
+      <!-- Live Engineering Telemetry Overlay (I / Tel) -->
+      <aside id="tel-panel" class="tel-panel hidden" aria-label="Live vehicle telemetry">
+        <div class="tel-head">
+          <span>TELEMETRY</span>
+          <span id="tel-gval" class="tel-val">0.0G</span>
+        </div>
+        <div class="tel-body">
+          <svg class="g-circle-svg" viewBox="0 0 60 60" width="58" height="58" aria-hidden="true">
+            <circle cx="30" cy="30" r="26" fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.16)" stroke-width="1" />
+            <circle cx="30" cy="30" r="13" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+            <line x1="30" y1="4" x2="30" y2="56" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+            <line x1="4" y1="30" x2="56" y2="30" stroke="rgba(255,255,255,0.12)" stroke-width="1" />
+            <circle id="tel-gdot" cx="30" cy="30" r="3.6" fill="#fbbf24" />
+          </svg>
+          <div class="tel-metrics">
+            <div class="tel-tires">
+              <div class="tire-cell"><span>FL</span><div class="tire-bar"><i id="tel-fl"></i></div></div>
+              <div class="tire-cell"><span>FR</span><div class="tire-bar"><i id="tel-fr"></i></div></div>
+              <div class="tire-cell"><span>RL</span><div class="tire-bar"><i id="tel-rl"></i></div></div>
+              <div class="tire-cell"><span>RR</span><div class="tire-bar"><i id="tel-rr"></i></div></div>
+            </div>
+            <div class="tel-stats-row">
+              <span>DF <strong id="tel-df">0</strong>kg</span>
+              <span>ALT <strong id="tel-alt">0.0</strong>m</span>
+              <span>XP <strong id="tel-boards">0/5</strong></span>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Bottom-Left: Clean Circular Frosted Minimap + Compact Car/Skill Line -->
+      <section class="hud-bottom-left" aria-label="Circuit minimap">
+        <div class="minimap-ring">
+          <svg id="minimap-svg" class="minimap-svg" viewBox="0 0 156 156" width="136" height="136">
+            <path id="minimap-track-bg" class="mm-track-bg" fill="none" />
+            <path id="minimap-track" class="mm-track" fill="none" />
+            <path id="minimap-drift-arc" class="mm-drift-arc" fill="none" />
+            <path id="minimap-speed-arc" class="mm-speed-arc" fill="none" />
+            <polygon id="minimap-trap" class="mm-trap" points="0,-5 5,0 0,5 -5,0" />
+            <g id="minimap-boards"></g>
+            <g id="minimap-traffic"></g>
+            <g id="minimap-rivals"></g>
+            <circle id="minimap-duel" class="mm-duel-ring" cx="-20" cy="-20" r="5.5" />
+            <circle id="minimap-ghost" cx="-20" cy="-20" r="3.6" fill="#22d3ee" opacity="0.85" />
+            <circle id="minimap-player" cx="78" cy="78" r="5.2" fill="#22d3ee" stroke="#0a0d13" stroke-width="2" />
+          </svg>
+        </div>
+        <div class="mm-caption">
+          <span id="hud-car-name">PORSCHE 911 CARRERA 4S</span>
+          <span class="mm-sep" aria-hidden="true">·</span>
+          <span id="hud-skill-bank">0 PTS</span>
+        </div>
+      </section>
+
+      <!-- Bottom-Right: Clean Circular Arc Speedometer + Gear + Subtle AUTO & N2O -->
+      <section class="hud-bottom-right" aria-label="Vehicle telemetry">
+        <div id="hud-draft" class="hud-draft hidden">SLIPSTREAM</div>
+        <div id="hud-launch" class="hud-launch hidden">LAUNCH CONTROL</div>
+        <div class="speedo-ring">
+          <svg class="tach-svg" viewBox="0 0 180 150" width="172" height="142">
+            <path d="M 28 118 A 66 66 0 1 1 152 118" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="7.5" stroke-linecap="round" />
+            <path id="tach-arc" d="M 28 118 A 66 66 0 1 1 152 118" fill="none" stroke="#22d3ee" stroke-width="7.5" stroke-linecap="round" stroke-dasharray="284" stroke-dashoffset="260" />
+            <path d="M 137 52 A 66 66 0 0 1 152 118" fill="none" stroke="#ef4444" stroke-width="7.5" stroke-linecap="round" opacity="0.48" />
+            <text x="90" y="76" text-anchor="middle" id="hud-speed" class="tach-speed-svg">0</text>
+            <text x="90" y="93" text-anchor="middle" class="tach-unit-svg">KM/H</text>
+            <rect id="tach-gear-box" x="74" y="106" width="32" height="24" rx="6" fill="rgba(34,211,238,0.16)" stroke="#22d3ee" stroke-width="1.35" />
+            <text x="90" y="123" text-anchor="middle" id="hud-gear" class="tach-gear-svg">1</text>
+          </svg>
+          <div class="speedo-footer">
+            <button id="btn-trans" class="trans-pill" type="button" tabindex="-1" aria-label="Toggle Auto or Manual transmission (M)">AUTO</button>
+            <span id="hud-shift-hint" class="shift-hint hidden">E/Z</span>
+            <div class="nitro-mini">
+              <span class="nitro-label">N2O</span>
+              <div class="bar-track"><div id="hud-nitro" class="bar-nitro"></div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Minimalist Frosted-Glass Mobile Racing Touch Controls -->
+      <div id="touch-pad" class="touch-pad" aria-label="Mobile racing touch controls">
+        <div class="touch-cluster touch-left-cluster">
+          <div class="touch-mini-bar">
+            <button id="t-steer-style" class="touch-pill-btn" type="button" tabindex="-1" aria-label="Switch steering layout">PADDLES</button>
+          </div>
+
+          <div id="touch-steer-pad" class="touch-steer-pad" role="group" aria-label="Analog slide steering">
+            <div class="touch-steer-track" aria-hidden="true">
+              <div id="touch-steer-needle" class="touch-steer-needle"></div>
+            </div>
+            <div class="touch-paddles-row">
+              <div id="t-left" class="touch-paddle touch-paddle-left" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M15.5 4.5L8 12l7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+              <div id="t-right" class="touch-paddle touch-paddle-right" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22"><path d="M8.5 4.5L16 12l-7.5 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </div>
+            </div>
+          </div>
+
+          <div id="touch-wheel-zone" class="touch-wheel-zone hidden" role="slider" aria-label="Virtual steering wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0">
+            <svg id="touch-wheel-svg" class="touch-wheel-svg" viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">
+              <circle cx="60" cy="60" r="48" fill="rgba(10,13,19,0.48)" stroke="rgba(226,232,240,0.42)" stroke-width="9" />
+              <rect x="55" y="6" width="10" height="10" rx="2" fill="#22d3ee" />
+              <path d="M16 58 H44 M76 58 H104 M60 76 V106" stroke="rgba(148,163,184,0.55)" stroke-width="7.5" stroke-linecap="round" />
+              <circle cx="60" cy="60" r="16" fill="rgba(10,13,19,0.88)" stroke="#22d3ee" stroke-width="2" />
+              <polygon points="52,65 59,54 63,54 56,65" fill="#fbbf24" />
+              <polygon points="60,65 65,56 70,56 64,65" fill="#22d3ee" />
+            </svg>
+          </div>
+        </div>
+
+        <div class="touch-cluster touch-right-cluster">
+          <div class="touch-mini-bar touch-mini-right">
+            <button id="t-autogas" class="touch-pill-btn" type="button" tabindex="-1" aria-label="Toggle auto accelerate">AUTO-GAS</button>
+          </div>
+          <div class="touch-pods-row">
+            <button id="t-drift" class="touch-pod touch-pod-drift" type="button" tabindex="-1" aria-label="Handbrake drift">DRIFT</button>
+            <button id="t-nitro" class="touch-pod touch-pod-nitro" type="button" tabindex="-1" aria-label="Nitro boost">N2O</button>
+          </div>
+          <div class="touch-pedals-row">
+            <button id="t-brake" class="touch-pedal touch-pedal-brake" type="button" tabindex="-1" aria-label="Brake and reverse pedal">
+              <span class="pedal-title">BRAKE</span>
+            </button>
+            <button id="t-gas" class="touch-pedal touch-pedal-gas" type="button" tabindex="-1" aria-label="Accelerator gas pedal">
+              <div id="t-gas-fill" class="pedal-fill" aria-hidden="true"></div>
+              <span class="pedal-title">GAS</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Forza Horizon Photo Mode Studio Overlay -->
+    <div id="photo-overlay" class="photo-overlay hidden" aria-label="Photo Mode controls">
+      <div id="shutter-flash" class="shutter-flash hidden"></div>
+      <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
+        <img id="photo-preview-img" class="photo-preview-img" alt="Captured snapshot" />
+        <div class="photo-preview-meta">
+          <span>SNAPSHOT READY</span>
+          <a id="photo-download-link" class="photo-dl-link" href="#" download="apex-horizon-photo.png">Save PNG</a>
+        </div>
+      </div>
+      <div class="photo-bar">
+        <div class="photo-brand">
+          <span class="photo-kicker">PHOTO MODE</span>
+          <span class="photo-hint">Drag / WASD Orbit · Q/E Zoom</span>
+        </div>
+        <div id="photo-filters" class="photo-filters" role="group" aria-label="Color grading filter">
+          <button class="filter-btn active" type="button" data-filter="0">Clean</button>
+          <button class="filter-btn" type="button" data-filter="1">Cinema</button>
+          <button class="filter-btn" type="button" data-filter="2">Synth</button>
+          <button class="filter-btn" type="button" data-filter="3">Golden</button>
+          <button class="filter-btn" type="button" data-filter="4">Noir</button>
+        </div>
+        <div class="photo-actions">
+          <button id="btn-photo-snap" class="primary-cta compact-cta" type="button">Snap PNG</button>
+          <button id="btn-photo-exit" class="ghost-cta compact-cta" type="button">Exit (Esc)</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Minimalist Forza Horizon Startup Screen (4 Options Only) -->
+    <main id="title-overlay" class="title-overlay">
+      <div class="forza-start-shell">
+        <div class="forza-brand">
+          <svg class="brand-emblem" viewBox="0 0 48 28" width="44" height="26" aria-hidden="true">
+            <polygon points="2,26 18,2 30,2 14,26" fill="#fbbf24" />
+            <polygon points="22,26 36,6 46,6 32,26" fill="#22d3ee" />
+          </svg>
+          <div class="forza-brand-text">
+            <h1 class="forza-title">APEX HORIZON</h1>
+            <span id="title-profile" class="forza-profile-line">LVL 1 · S1 896 · 3,000 CR</span>
+          </div>
+        </div>
+
+        <nav class="forza-menu-list" aria-label="Main menu">
+          <button id="btn-menu-single" class="forza-menu-item forza-menu-primary" data-start="true" type="button">
+            <span class="forza-item-label">Single Player</span>
+            <span class="forza-item-arrow" aria-hidden="true">›</span>
+          </button>
+          <button id="btn-menu-multi" class="forza-menu-item" type="button">
+            <span class="forza-item-label">Multiplayer</span>
+            <span class="forza-item-arrow" aria-hidden="true">›</span>
+          </button>
+          <button id="btn-menu-settings" class="forza-menu-item" type="button">
+            <span class="forza-item-label">Settings</span>
+            <span class="forza-item-arrow" aria-hidden="true">›</span>
+          </button>
+          <button id="btn-menu-exit" class="forza-menu-item forza-menu-exit" type="button">
+            <span class="forza-item-label">Exit</span>
+            <span class="forza-item-arrow" aria-hidden="true">›</span>
+          </button>
+        </nav>
+      </div>
+    </main>
+
+    <!-- Single Player Game Modes Modal -->
+    <div id="singleplayer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="sp-heading">
+      <div class="modal-card forza-sub-modal sp-modes-modal">
+        <div class="modal-head-row">
+          <div>
+            <h2 id="sp-heading" class="modal-title">SINGLE PLAYER MODES</h2>
+            <p class="lobby-sub">Select your circuit and game mode · Porsche 911 Carrera 4S ready</p>
+          </div>
+          <button id="btn-close-single" class="hm-close-btn" type="button" aria-label="Close Single Player Modes">×</button>
+        </div>
+
+        <div class="sp-circuit-section">
+          <span class="field-label">Circuit Map</span>
+          <div id="sp-circuit-strip" class="sp-circuit-strip" role="group" aria-label="Quick circuit select"></div>
+        </div>
+
+        <div id="sp-modes-grid" class="sp-modes-grid">
+          <button class="sp-mode-card sp-accent-amber" type="button" data-sp-mode="race">
+            <span class="sp-mode-tag">3 LAPS · 4 CARS</span>
+            <span class="sp-mode-title">CIRCUIT RACE</span>
+            <span class="sp-mode-desc">Grid countdown Grand Prix against AI rivals for podium credits</span>
+          </button>
+          <button class="sp-mode-card sp-accent-cyan" type="button" data-sp-mode="freeroam">
+            <span class="sp-mode-tag">OPEN FESTIVAL</span>
+            <span class="sp-mode-title">FREE ROAM</span>
+            <span class="sp-mode-desc">Cruise with live traffic, speed traps, drift zones &amp; barn finds</span>
+          </button>
+          <button class="sp-mode-card sp-accent-emerald" type="button" data-sp-mode="timeattack">
+            <span class="sp-mode-tag">SOLO HOTLAP</span>
+            <span class="sp-mode-title">TIME ATTACK</span>
+            <span class="sp-mode-desc">Clear circuit with racing line &amp; ghost car to chase lap records</span>
+          </button>
+          <button class="sp-mode-card sp-accent-orange" type="button" data-sp-mode="drift">
+            <span class="sp-mode-tag">60s · 6,000 PTS</span>
+            <span class="sp-mode-title">DRIFT CHALLENGE</span>
+            <span class="sp-mode-desc">Timed solo drift trial with drift tune &amp; 3-star credit payout</span>
+          </button>
+          <button class="sp-mode-card sp-accent-pink" type="button" data-sp-mode="arcade">
+            <span class="sp-mode-tag">3-ROUND BLITZ</span>
+            <span class="sp-mode-title">HORIZON ARCADE</span>
+            <span class="sp-mode-desc">Speed Blitz, Drift Showcase &amp; High-Speed Nitro Finale</span>
+          </button>
+          <button class="sp-mode-card sp-accent-red" type="button" data-sp-mode="eliminator">
+            <span class="sp-mode-tag">KNOCKOUT SURVIVAL</span>
+            <span class="sp-mode-title">THE ELIMINATOR</span>
+            <span class="sp-mode-desc">3-round pace survival &amp; hunter pursuit showdown</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Multiplayer Lobby Modal (Material You Android 16 · 3 Modes) -->
+    <div id="multiplayer-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="multi-heading">
+      <div class="modal-card forza-sub-modal mp-lobby-modal">
+        <div class="modal-head-row">
+          <div>
+            <h2 id="multi-heading" class="modal-title">Multiplayer Lobby</h2>
+            <p class="lobby-sub">Host or join an offline LAN session — choose Free Roam, Custom Laps, or Asphalt Elimination</p>
+          </div>
+          <button id="btn-close-multi" class="hm-close-btn" type="button" aria-label="Close Multiplayer">×</button>
+        </div>
+
+        <form id="join-form" class="lobby-form">
+          <div class="field-row">
+            <div class="field-col">
+              <label class="field-label" for="input-callsign">Driver Callsign</label>
+              <input id="input-callsign" class="field-input" type="text" maxlength="18" value="APEX-01" required />
+            </div>
+            <div class="field-col">
+              <label class="field-label" for="input-room">Room Code</label>
+              <input id="input-room" class="field-input" type="text" maxlength="12" value="HORIZON-1" required />
+            </div>
+          </div>
+
+          <div class="sp-circuit-section">
+            <span class="field-label">Circuit Map</span>
+            <div id="mp-circuit-strip" class="sp-circuit-strip" role="group" aria-label="Multiplayer circuit select"></div>
+          </div>
+
+          <div class="mp-mode-section">
+            <span class="field-label">Multiplayer Mode</span>
+            <div id="mp-mode-grid" class="mp-mode-grid" role="radiogroup" aria-label="Multiplayer mode select">
+              <button class="mp-mode-card active" type="button" role="radio" aria-checked="true" data-mp-mode="free_roam">
+                <span class="mp-mode-num">01 · Open World</span>
+                <span class="mp-mode-name">Actual Free Roam</span>
+                <span class="mp-mode-desc">Unlimited cruising with traffic, stunts &amp; friends — zero lap cutoff</span>
+              </button>
+              <button class="mp-mode-card" type="button" role="radio" aria-checked="false" data-mp-mode="custom_race">
+                <span class="mp-mode-num">02 · Grand Prix</span>
+                <span class="mp-mode-name">Custom Lap Race</span>
+                <span class="mp-mode-desc">Synchronized grid launch with custom 1–10 lap count</span>
+              </button>
+              <button class="mp-mode-card" type="button" role="radio" aria-checked="false" data-mp-mode="elimination">
+                <span class="mp-mode-num">03 · Asphalt Style</span>
+                <span class="mp-mode-name">Elimination Race</span>
+                <span class="mp-mode-desc">Last place is knocked out every countdown until one racer wins</span>
+              </button>
+            </div>
+          </div>
+
+          <div id="mp-laps-panel" class="mp-config-panel hidden">
+            <div class="mp-config-head">
+              <span class="field-label">Race Lap Count</span>
+              <span id="mp-laps-readout" class="mp-config-val">3 Laps</span>
+            </div>
+            <div class="mp-laps-controls">
+              <div class="mp-stepper" role="group" aria-label="Adjust lap count">
+                <button id="btn-laps-dec" class="mp-step-btn" type="button" aria-label="Decrease laps">−</button>
+                <span id="mp-laps-num" class="mp-step-val">3</span>
+                <button id="btn-laps-inc" class="mp-step-btn" type="button" aria-label="Increase laps">+</button>
+              </div>
+              <div id="mp-laps-presets" class="mp-presets" role="group" aria-label="Quick lap presets">
+                <button class="mp-preset-btn" type="button" data-laps="1">1</button>
+                <button class="mp-preset-btn" type="button" data-laps="2">2</button>
+                <button class="mp-preset-btn active" type="button" data-laps="3">3</button>
+                <button class="mp-preset-btn" type="button" data-laps="5">5</button>
+                <button class="mp-preset-btn" type="button" data-laps="8">8</button>
+                <button class="mp-preset-btn" type="button" data-laps="10">10</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="mp-elim-panel" class="mp-config-panel hidden">
+            <div class="mp-config-head">
+              <span class="field-label">Knockout Interval</span>
+              <span id="mp-elim-readout" class="mp-config-val">Every 30s</span>
+            </div>
+            <div id="mp-elim-presets" class="mp-presets" role="group" aria-label="Elimination timer interval">
+              <button class="mp-preset-btn" type="button" data-elim-sec="20">20s Blitz</button>
+              <button class="mp-preset-btn active" type="button" data-elim-sec="30">30s Standard</button>
+              <button class="mp-preset-btn" type="button" data-elim-sec="45">45s Endurance</button>
+            </div>
+          </div>
+
+          <div class="roster-wrap">
+            <div class="roster-head">
+              <span>LAN Grid Roster</span>
+              <span id="title-ws-status">Connecting...</span>
+            </div>
+            <div id="lobby-roster" class="lobby-roster">Join the room to see connected LAN racers...</div>
+          </div>
+
+          <div class="cta-row">
+            <button id="btn-join-lobby" class="secondary-cta" type="button">Join / Sync Room</button>
+            <button id="btn-start" class="primary-cta" type="submit">Enter Free Roam</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Normalized Tabbed Settings Modal -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-heading">
+      <div class="modal-card forza-sub-modal forza-settings-modal">
+        <div class="modal-head-row settings-head">
+          <div>
+            <h2 id="settings-heading" class="modal-title settings-title">SETTINGS</h2>
+            <p class="lobby-sub">Graphics preset, garage setup &amp; driving controls</p>
+          </div>
+          <button id="btn-close-settings" class="hm-close-btn" type="button" aria-label="Close Settings">×</button>
+        </div>
+
+        <div class="settings-tabs" role="tablist" aria-label="Settings categories">
+          <button id="tab-settings-graphics" class="settings-tab-btn active" type="button" role="tab" aria-selected="true" data-settings-tab="graphics">Graphics</button>
+          <button id="tab-settings-garage" class="settings-tab-btn" type="button" role="tab" aria-selected="false" data-settings-tab="garage">Garage</button>
+          <button id="tab-settings-controls" class="settings-tab-btn" type="button" role="tab" aria-selected="false" data-settings-tab="controls">World &amp; Controls</button>
+        </div>
+
+        <!-- Tab 1: Graphics & Atmosphere -->
+        <div id="settings-panel-graphics" class="settings-panel" role="tabpanel" aria-labelledby="tab-settings-graphics">
+          <section class="settings-block">
+            <div class="settings-block-head">
+              <span class="settings-label">Overall Graphics Preset</span>
+              <span id="qual-summary-tag" class="settings-meta-val">MID · BALANCED</span>
+            </div>
+            <div id="qual-preset-group" class="qual-preset-grid" role="radiogroup" aria-label="Overall graphics preset">
+              <button class="qual-preset-btn" type="button" role="radio" aria-checked="false" data-qual="low">
+                <span class="qual-preset-name">Low</span>
+                <span class="qual-preset-sub">Max FPS</span>
+              </button>
+              <button class="qual-preset-btn active" type="button" role="radio" aria-checked="true" data-qual="medium">
+                <span class="qual-preset-name">Mid</span>
+                <span class="qual-preset-sub">Balanced</span>
+              </button>
+              <button class="qual-preset-btn" type="button" role="radio" aria-checked="false" data-qual="high">
+                <span class="qual-preset-name">High</span>
+                <span class="qual-preset-sub">Full Detail</span>
+              </button>
+            </div>
+            <p id="qual-spec-line" class="settings-spec-line">1.5× Scale · 1024px Shadows · Bloom · 72% Foliage · 1050m View</p>
+          </section>
+
+          <div class="settings-divider" aria-hidden="true"></div>
+
+          <section class="settings-block">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-title">Time of Day</span>
+                <span class="settings-row-desc">Lighting angle and sky atmosphere</span>
+              </div>
+              <div id="tod-segmented" class="settings-seg" role="group" aria-label="Time of day">
+                <button class="settings-seg-btn active" type="button" data-tod="dusk">Dusk</button>
+                <button class="settings-seg-btn" type="button" data-tod="night">Night</button>
+                <button class="settings-seg-btn" type="button" data-tod="dawn">Dawn</button>
+                <button class="settings-seg-btn" type="button" data-tod="noon">Noon</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-title">Weather</span>
+                <span class="settings-row-desc">Dry tarmac or wet reflective asphalt</span>
+              </div>
+              <div id="weather-segmented" class="settings-seg" role="group" aria-label="Weather condition">
+                <button class="settings-seg-btn active" type="button" data-weather="clear">Clear</button>
+                <button class="settings-seg-btn" type="button" data-weather="rain">Rain</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Tab 2: Garage (Vehicle, Tuning, Paint) -->
+        <div id="settings-panel-garage" class="settings-panel hidden" role="tabpanel" aria-labelledby="tab-settings-garage">
+          <section class="settings-block">
+            <div class="settings-block-head">
+              <span class="settings-label">Vehicle</span>
+              <span id="garage-class-tag" class="settings-meta-val">S1 896 · GT</span>
+            </div>
+            <div id="vehicle-grid" class="vehicle-grid" role="group" aria-label="Choose vehicle"></div>
+          </section>
+
+          <div class="settings-divider" aria-hidden="true"></div>
+
+          <section class="settings-block">
+            <div class="settings-block-head">
+              <span class="settings-label">Tuning Setup</span>
+              <span id="tuning-summary-tag" class="settings-meta-val">BALANCED</span>
+            </div>
+            <div id="tuning-grid" class="tuning-grid" role="group" aria-label="Choose tuning preset"></div>
+          </section>
+
+          <div class="settings-divider" aria-hidden="true"></div>
+
+          <section class="settings-block">
+            <div class="settings-block-head">
+              <span class="settings-label">Paint Livery</span>
+              <span class="settings-meta-muted">Body coat</span>
+            </div>
+            <div id="livery-swatches" class="livery-swatches" role="group" aria-label="Choose paint livery"></div>
+          </section>
+        </div>
+
+        <!-- Tab 3: World & Controls -->
+        <div id="settings-panel-controls" class="settings-panel hidden" role="tabpanel" aria-labelledby="tab-settings-controls">
+          <section class="settings-block">
+            <div class="settings-block-head">
+              <span class="settings-label">Open-World Circuit</span>
+              <span id="circuit-sub-tag" class="settings-meta-val">OCEANFRONT</span>
+            </div>
+            <div id="circuit-grid" class="circuit-grid" role="group" aria-label="Choose circuit"></div>
+          </section>
+
+          <div class="settings-divider" aria-hidden="true"></div>
+
+          <section class="settings-block">
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-title">Touch Controls</span>
+                <span class="settings-row-desc">On-screen steering paddles and pedals</span>
+              </div>
+              <div id="touch-mode-segmented" class="settings-seg" role="group" aria-label="Touch controls mode">
+                <button class="settings-seg-btn active" type="button" data-touch-mode="auto">Auto</button>
+                <button class="settings-seg-btn" type="button" data-touch-mode="on">On</button>
+                <button class="settings-seg-btn" type="button" data-touch-mode="off">Off</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-title">Transmission</span>
+                <span class="settings-row-desc">Automatic shifting or manual E / Z gears</span>
+              </div>
+              <div id="trans-mode-segmented" class="settings-seg" role="group" aria-label="Transmission mode">
+                <button class="settings-seg-btn active" type="button" data-trans-mode="auto">Auto</button>
+                <button class="settings-seg-btn" type="button" data-trans-mode="manual">Manual</button>
+              </div>
+            </div>
+
+            <div class="settings-row">
+              <div class="settings-row-info">
+                <span class="settings-row-title">Server Source</span>
+                <span class="settings-row-desc">Inspect standalone Python LAN server</span>
+              </div>
+              <button id="btn-title-script" class="ghost-cta settings-inline-btn" type="button">View main.py</button>
+            </div>
+          </section>
+        </div>
+
+        <div class="settings-footer">
+          <button id="btn-title-shop" class="secondary-cta shop-cta" type="button">Upgrade Shop</button>
+          <button id="btn-settings-done" class="primary-cta settings-done-btn" type="button">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Exit Confirmation Modal -->
+    <div id="exit-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="exit-heading">
+      <div class="modal-card forza-sub-modal forza-exit-modal">
+        <h2 id="exit-heading" class="modal-title">EXIT APEX HORIZON</h2>
+        <p id="exit-sub" class="lobby-sub">Are you sure you want to leave the Horizon Festival?</p>
+        <div class="modal-actions">
+          <button id="btn-exit-confirm" class="primary-cta" type="button">Exit Game</button>
+          <button id="btn-exit-cancel" class="ghost-cta" type="button">Return to Menu</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pause Modal -->
+    <div id="pause-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="pause-heading">
+      <div class="modal-card">
+        <h2 id="pause-heading" class="modal-title">SESSION PAUSED</h2>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">TOP SPEED</span>
+            <span id="stat-top-speed" class="stat-value">0 km/h</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SPEED TRAP</span>
+            <span id="stat-trap" class="stat-value">0 km/h</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SKILL SCORE</span>
+            <span id="stat-skill" class="stat-value">0</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-resume" class="primary-cta" type="button">Resume Driving</button>
+          <button id="btn-restart" class="secondary-cta" type="button">Restart Grid</button>
+          <button id="btn-pause-script" class="secondary-cta" type="button">View GAME/main.py</button>
+          <button id="btn-to-title" class="ghost-cta" type="button">Garage &amp; Title</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Finish / Podium Results Modal -->
+    <div id="finish-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-heading">
+      <div class="modal-card">
+        <h2 id="finish-heading" class="modal-title">CHECKERED FLAG</h2>
+        <p id="finish-sub" class="lobby-sub">Finished P1 / 4</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <span class="stat-label">RACE TIME</span>
+            <span id="fin-time" class="stat-value">00:00.00</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">BEST LAP</span>
+            <span id="fin-lap" class="stat-value">--:--.--</span>
+          </div>
+          <div class="stat-box">
+            <span class="stat-label">SKILL SCORE</span>
+            <span id="fin-skill" class="stat-value">0</span>
+          </div>
+        </div>
+        <div class="modal-actions">
+          <button id="btn-race-again" class="primary-cta" data-start="true" type="button">Race Again</button>
+          <button id="btn-fin-title" class="ghost-cta" type="button">Garage &amp; Title</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Live Session Leaderboard Modal (Tab / Board) -->
+    <div id="board-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="board-heading">
+      <div class="modal-card board-card">
+        <div class="script-header">
+          <div>
+            <h2 id="board-heading" class="modal-title">LIVE GRID STANDINGS</h2>
+            <p id="board-sub" class="lobby-sub">Coastal Metropolis Loop · HORIZON-1</p>
+          </div>
+          <button id="btn-close-board" class="ghost-cta compact-cta" type="button">Close</button>
+        </div>
+        <table class="board-table">
+          <thead>
+            <tr>
+              <th>POS</th>
+              <th>DRIVER</th>
+              <th>CAR</th>
+              <th>TRAP</th>
+              <th>SPEED ZN</th>
+              <th>DRIFT ZN</th>
+              <th>JUMP</th>
+              <th>SKILL</th>
+            </tr>
+          </thead>
+          <tbody id="board-rows"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Horizon Driver Profile & Accolades Modal (H / Acc) -->
+    <div id="accolades-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="accolades-heading">
+      <div class="modal-card accolades-card">
+        <div class="script-header">
+          <div>
+            <h2 id="accolades-heading" class="modal-title">HORIZON DRIVER ACCOLADES</h2>
+            <p id="accolades-sub" class="lobby-sub">Persistent Driver Level, Horizon Credits (CR) &amp; Career Milestones</p>
+          </div>
+          <button id="btn-close-accolades" class="ghost-cta compact-cta" type="button">Close</button>
+        </div>
+        <div class="profile-hero">
+          <div class="profile-hero-stat">
+            <span class="stat-label">DRIVER LEVEL</span>
+            <span id="acc-level" class="profile-hero-num">LVL 1</span>
+          </div>
+          <div class="profile-hero-xp">
+            <div class="profile-xp-head">
+              <span id="acc-xp-text">0 / 1,000 XP</span>
+              <span id="acc-unlocked-count">0 / 8 ACCOLADES</span>
+            </div>
+            <div class="xp-bar-track"><div id="acc-xp-bar" class="xp-bar-fill"></div></div>
+          </div>
+          <div class="profile-hero-stat profile-hero-cr">
+            <span class="stat-label">HORIZON CREDITS</span>
+            <span id="acc-credits" class="profile-hero-num cr-num">0 CR</span>
+          </div>
+        </div>
+        <div class="profile-meta-row">
+          <span>ODOMETER <strong id="acc-km">0.0 km</strong></span>
+          <span>DUELS WON <strong id="acc-duels">0</strong></span>
+          <span>ELIMINATOR <strong id="acc-elim">0</strong></span>
+          <span>SKILL PTS <strong id="acc-sp">2 SP</strong></span>
+          <span>BARN FINDS <strong id="acc-barns">0 / 5</strong></span>
+          <span>FORZATHON <strong id="acc-fp">0 FP</strong></span>
+          <span>BEST TRAP <strong id="acc-best-trap">--</strong></span>
+        </div>
+        <div id="accolade-grid" class="accolade-grid"></div>
+      </div>
+    </div>
+
+    <!-- Horizon Performance Upgrade Shop & Festival Wheelspin Modal (U / B / Shop) -->
+    <div id="shop-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="shop-heading">
+      <div class="modal-card shop-card">
+        <div class="script-header">
+          <div>
+            <h2 id="shop-heading" class="modal-title">HORIZON UPGRADE SHOP &amp; WHEELSPIN</h2>
+            <p id="shop-sub" class="lobby-sub">Install Persistent Performance Parts, Neon Underglow &amp; Spin for Rare Rewards</p>
+          </div>
+          <div class="shop-header-meta">
+            <span id="shop-pi" class="pi-badge pi-s2">S2 926</span>
+            <span id="shop-sp" class="shop-sp-pill">2 SP</span>
+            <span id="shop-credits" class="shop-cr-pill">2,500 CR</span>
+            <span id="shop-vouchers" class="shop-voucher-pill hidden">0 VOUCHERS</span>
+            <button id="btn-close-shop" class="ghost-cta compact-cta" type="button">Close</button>
+          </div>
+        </div>
+
+        <div class="shop-tabs" role="tablist" aria-label="Horizon Shop sections">
+          <button id="tab-shop-upgrades" class="shop-tab-btn active" type="button" role="tab" aria-selected="true">Upgrades &amp; Spins</button>
+          <button id="tab-shop-autoshow" class="shop-tab-btn" type="button" role="tab" aria-selected="false">Autoshow (6)</button>
+          <button id="tab-shop-tuning" class="shop-tab-btn" type="button" role="tab" aria-selected="false">Pro Tuning</button>
+          <button id="tab-shop-paint" class="shop-tab-btn" type="button" role="tab" aria-selected="false">Paint Studio</button>
+          <button id="tab-shop-mastery" class="shop-tab-btn" type="button" role="tab" aria-selected="false">Car Mastery</button>
+        </div>
+
+        <div id="shop-panel-upgrades" class="shop-panel-stack">
+          <div id="upgrade-grid" class="upgrade-grid"></div>
+
+          <div class="underglow-box">
+            <div class="underglow-head">
+              <span class="field-label">FESTIVAL NEON UNDERGLOW KIT (N KEY TOGGLE)</span>
+              <span id="underglow-status" class="garage-tag">LOCKED · 1,200 CR</span>
+            </div>
+            <div id="underglow-row" class="underglow-row"></div>
+          </div>
+
+          <div class="wheelspin-box">
+            <div class="wheelspin-head">
+              <div>
+                <span class="field-label">HORIZON FESTIVAL WHEELSPIN</span>
+                <div id="wheelspin-result" class="wheelspin-result">Earn +1 Wheelspin every Driver Level-Up · Win CR Jackpots, Free Vouchers &amp; Rare Paints</div>
+              </div>
+              <div class="wheelspin-actions">
+                <span id="shop-spins-count" class="spins-badge">1 SPIN READY</span>
+                <button id="btn-spin-wheel" class="primary-cta compact-cta" type="button">Spin Wheel (B)</button>
+              </div>
+            </div>
+            <div id="wheelspin-reel" class="wheelspin-reel" aria-live="polite"></div>
+          </div>
+        </div>
+
+        <div id="shop-panel-autoshow" class="autoshow-panel hidden">
+          <div id="autoshow-grid" class="autoshow-grid"></div>
+        </div>
+
+        <div id="shop-panel-tuning" class="tuning-panel hidden">
+          <div class="pt-metrics-grid">
+            <div class="stat-box"><span class="stat-label">EST. TOP SPEED</span><span id="pt-top-speed" class="stat-value">324 km/h</span></div>
+            <div class="stat-box"><span class="stat-label">0–100 KM/H</span><span id="pt-zero-100" class="stat-value">2.21 s</span></div>
+            <div class="stat-box"><span class="stat-label">AERO @ 250</span><span id="pt-aero-kg" class="stat-value">286 kg</span></div>
+            <div class="stat-box"><span class="stat-label">LATERAL GRIP</span><span id="pt-lat-g" class="stat-value">1.37 G</span></div>
+          </div>
+          <div class="pt-presets-row">
+            <button id="btn-pt-drift" class="ug-btn" type="button">Drift King Spec</button>
+            <button id="btn-pt-speed" class="ug-btn" type="button">Top Speed 400+</button>
+            <button id="btn-pt-attack" class="ug-btn" type="button">Apex Time Attack</button>
+            <button id="btn-pt-reset" class="ghost-cta compact-cta" type="button">Reset Stock</button>
+          </div>
+          <div class="pt-sliders">
+            <div class="pt-row">
+              <div class="pt-row-head"><label for="sl-final-drive">Final Drive Gear Ratio (Accel ↔ Top Speed)</label><strong id="val-final-drive">1.00×</strong></div>
+              <input id="sl-final-drive" class="pt-range" type="range" min="0.82" max="1.18" step="0.02" value="1.00" />
+            </div>
+            <div class="pt-row">
+              <div class="pt-row-head"><label for="sl-aero">Aero Downforce (Low Drag ↔ High Cornering)</label><strong id="val-aero">50%</strong></div>
+              <input id="sl-aero" class="pt-range" type="range" min="0" max="100" step="5" value="50" />
+            </div>
+            <div class="pt-row">
+              <div class="pt-row-head"><label for="sl-grip">Tire Grip Bias (Loose Drift ↔ Razor Grip)</label><strong id="val-grip">0%</strong></div>
+              <input id="sl-grip" class="pt-range" type="range" min="-30" max="30" step="5" value="0" />
+            </div>
+            <div class="pt-row">
+              <div class="pt-row-head"><label for="sl-height">Suspension Ride Height (Slammed ↔ Rally Lift)</label><strong id="val-height">0 cm</strong></div>
+              <input id="sl-height" class="pt-range" type="range" min="-8" max="8" step="1" value="0" />
+            </div>
+            <div class="pt-row">
+              <div class="pt-row-head"><label for="sl-brake">Brake Pressure &amp; Balance (Smooth ↔ Track Bite)</label><strong id="val-brake">100%</strong></div>
+              <input id="sl-brake" class="pt-range" type="range" min="80" max="130" step="5" value="100" />
+            </div>
+          </div>
+        </div>
+
+        <div id="shop-panel-paint" class="paint-panel hidden">
+          <div class="paint-section">
+            <div class="underglow-head">
+              <span class="field-label">BODY PAINT FINISH (LIVE PBR SHADER)</span>
+              <span id="paint-finish-tag" class="garage-tag">METALLIC GLOSS</span>
+            </div>
+            <div id="paint-finish-row" class="underglow-row"></div>
+          </div>
+          <div class="paint-section">
+            <div class="underglow-head">
+              <span class="field-label">3D RACING STRIPES &amp; ACCENT COLOR</span>
+              <span id="paint-stripe-tag" class="garage-tag">NONE</span>
+            </div>
+            <div id="paint-stripe-row" class="underglow-row"></div>
+            <div id="paint-stripe-colors" class="underglow-row"></div>
+          </div>
+          <div class="paint-section">
+            <div class="underglow-head">
+              <span class="field-label">CUSTOM ALLOY RIM FINISH</span>
+              <span id="paint-rim-tag" class="garage-tag">ALLOY SILVER</span>
+            </div>
+            <div id="paint-rim-row" class="underglow-row"></div>
+          </div>
+          <div class="paint-section paint-plate-row">
+            <div class="field-col">
+              <label class="field-label" for="input-plate">CUSTOM 3D REAR LICENSE PLATE (MAX 8 CHARS)</label>
+              <input id="input-plate" class="field-input" type="text" maxlength="8" value="HORIZON" placeholder="HORIZON" />
+            </div>
+            <div class="plate-preview-box" aria-hidden="true">
+              <div class="plate-preview-top">APEX HORIZON FESTIVAL</div>
+              <div id="plate-preview-text" class="plate-preview-text">HORIZON</div>
+            </div>
+          </div>
+        </div>
+
+        <div id="shop-panel-mastery" class="mastery-panel hidden">
+          <div class="mastery-head">
+            <div>
+              <span class="field-label">CAR MASTERY SKILL TREE (PERSISTENT DRIVER PERKS)</span>
+              <div id="mastery-sub" class="mastery-sub">Earn +1 SP every 15,000 banked Skill Score, +1 SP on Level-Up, and +2 SP for winning The Eliminator</div>
+            </div>
+            <span id="mastery-unlocked-tag" class="garage-tag">0 / 8 PERKS ACTIVE</span>
+          </div>
+          <div id="mastery-grid" class="mastery-grid"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Horizon World Map & Instant Fast-Travel Modal (X / Map) -->
+    <div id="map-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="map-heading">
+      <div class="modal-card map-card">
+        <div class="script-header">
+          <div>
+            <h2 id="map-heading" class="modal-title">HORIZON WORLD MAP &amp; FAST-TRAVEL</h2>
+            <p id="map-sub" class="lobby-sub">Click any landmark pin or destination to Fast-Travel instantly · Switch Open-World Circuits live</p>
+          </div>
+          <button id="btn-close-map" class="ghost-cta compact-cta" type="button">Close</button>
+        </div>
+        <div id="map-circuit-tabs" class="map-circuit-tabs" role="group" aria-label="Switch Open-World Circuit"></div>
+        <div class="map-body">
+          <div class="map-svg-wrap">
+            <svg id="worldmap-svg" class="worldmap-svg" viewBox="0 0 420 300" width="420" height="300">
+              <path id="wm-track-bg" class="wm-track-bg" fill="none" />
+              <path id="wm-track" class="wm-track" fill="none" />
+              <path id="wm-drift-arc" class="wm-drift-arc" fill="none" />
+              <path id="wm-speed-arc" class="wm-speed-arc" fill="none" />
+              <g id="wm-boards"></g>
+              <g id="wm-rivals"></g>
+              <g id="wm-pins"></g>
+              <circle id="wm-player" cx="210" cy="150" r="7" fill="#f59e0b" stroke="#090b10" stroke-width="2.5" />
+            </svg>
+          </div>
+          <div class="map-dest-col">
+            <span class="field-label">INSTANT FAST-TRAVEL DESTINATIONS</span>
+            <div id="map-dest-list" class="map-dest-list"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Horizon Festival Playlist Modal (F / Fest) -->
+    <div id="playlist-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="playlist-heading">
+      <div class="modal-card playlist-card">
+        <div class="script-header">
+          <div>
+            <h2 id="playlist-heading" class="modal-title">HORIZON FESTIVAL PLAYLIST</h2>
+            <p class="lobby-sub">Complete Series Challenges to earn Festival PTS, Horizon Credits, Wheelspins &amp; Exclusive Liveries</p>
+          </div>
+          <div class="shop-header-meta">
+            <span id="pl-pts-badge" class="pi-badge pi-s2">0 / 50 PTS</span>
+            <button id="btn-close-playlist" class="ghost-cta compact-cta" type="button">Close</button>
+          </div>
+        </div>
+        <div class="pl-milestone-box">
+          <div class="pl-milestone-head">
+            <span>SERIES MILESTONE PROGRESS</span>
+            <span id="pl-milestone-status" class="garage-tag">20 PTS: FREE WHEELSPIN · 40 PTS: HYPER PRISM LIVERY + 10,000 CR</span>
+          </div>
+          <div class="xp-bar-track"><div id="pl-pts-bar" class="xp-bar-fill"></div></div>
+          <div class="pl-milestone-actions">
+            <button id="btn-pl-tier1" class="upgrade-buy-btn" type="button" disabled>20 PTS · CLAIM FREE WHEELSPIN</button>
+            <button id="btn-pl-tier2" class="upgrade-buy-btn" type="button" disabled>40 PTS · CLAIM PRISM LIVERY + 10,000 CR</button>
+            <button id="btn-launch-arcade" class="upgrade-buy-btn arcade-cta" type="button">LAUNCH HORIZON ARCADE LIVE (J)</button>
+            <button id="btn-launch-eliminator" class="upgrade-buy-btn elim-cta" type="button">LAUNCH THE ELIMINATOR (SHIFT+E)</button>
+            <button id="btn-trigger-skillsong" class="upgrade-buy-btn voucher" type="button">START SKILL SONG ×2 (SHIFT+K)</button>
+          </div>
+        </div>
+        <div id="playlist-grid" class="accolade-grid"></div>
+      </div>
+    </div>
+
+    <!-- Lightweight main.py Viewer Modal -->
+    <div id="script-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="script-heading">
+      <div class="modal-card script-card">
+        <div class="script-header">
+          <div>
+            <h2 id="script-heading" class="modal-title">LIGHTWEIGHT SERVER — GAME/main.py</h2>
+            <p class="lobby-sub">Pure Python 3.10+ stdlib server serving models &amp; client files directly from GAME/</p>
+          </div>
+          <div class="script-actions">
+            <button id="btn-copy-script" class="primary-cta compact-cta" type="button">Copy main.py</button>
+            <a id="btn-download-script" class="secondary-cta compact-cta" href="/source/main.py" download="main.py">Download main.py</a>
+            <button id="btn-close-script" class="ghost-cta compact-cta" type="button">Close</button>
+          </div>
+        </div>
+        <div class="cmd-strip">
+          <code>python3 GAME/main.py --test</code>
+          <span>·</span>
+          <code>python3 GAME/main.py --port 8080</code>
+        </div>
+        <pre id="script-code" class="script-pre">Loading GAME/main.py...</pre>
+      </div>
+    </div>
+
+    <script src="/js/textures.js"></script>
+    <script src="/js/track.js"></script>
+    <script src="/js/physics.js"></script>
+    <script src="/js/traffic.js"></script>
+    <script src="/js/audio.js"></script>
+    <script src="/js/net.js"></script>
+    <script type="module" src="/js/main.js"></script>
+  </body>
+</html>

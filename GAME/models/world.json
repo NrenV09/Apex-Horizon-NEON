@@ -1,0 +1,288 @@
+{
+  "defaultCircuit": "coastal",
+  "circuits": {
+    "coastal": {
+      "name": "Coastal Metropolis Loop",
+      "subtitle": "High-Speed Oceanfront Boulevard",
+      "roadHalfWidth": 9.8,
+      "subdivisions": 26,
+      "controlPoints": [
+        [0, 0.0, 0],
+        [0, 0.4, 130],
+        [48, 2.8, 255],
+        [168, 6.2, 310],
+        [292, 8.2, 245],
+        [350, 4.4, 115],
+        [310, 1.6, -60],
+        [195, 3.0, -172],
+        [60, 1.5, -162],
+        [-12, 0.3, -90]
+      ],
+      "speedTrapU": 0.14,
+      "speedZone": { "name": "Marina Bay Speed Zone", "startU": 0.72, "endU": 0.88, "targets": [145, 190, 235] },
+      "driftZone": { "name": "Harbor Sweep Drift Zone", "startU": 0.42, "endU": 0.62, "targets": [900, 2200, 4000] },
+      "barnFind": { "id": "bf-coastal", "name": "Marina Boatyard Barn", "relic": "1968 Coastal GT Prototype", "u": 0.33, "lateral": 13.5, "rewardCr": 4000 },
+      "bonusBoards": [
+        { "id": "c1", "u": 0.028, "lateral": -5.8, "xp": 1500 },
+        { "id": "c2", "u": 0.24, "lateral": 6.4, "xp": 2000 },
+        { "id": "c3", "u": 0.48, "lateral": -6.2, "xp": 2500 },
+        { "id": "c4", "u": 0.72, "lateral": 6.0, "xp": 3000 },
+        { "id": "c5", "u": 0.90, "lateral": -5.5, "xp": 5000 }
+      ],
+      "ground": {
+        "ocean": { "center": [170, -4.6, 60], "size": [1800, 1.0, 1800], "color": [0.06, 0.14, 0.25] },
+        "mainland": { "center": [170, -3.2, 60], "size": [640, 1.2, 640], "color": [0.10, 0.17, 0.15] }
+      },
+      "skylineTowers": [
+        { "x": 110, "z": 395, "w": 28, "h": 128 },
+        { "x": 162, "z": 420, "w": 34, "h": 168 },
+        { "x": 220, "z": 405, "w": 26, "h": 112 },
+        { "x": 62, "z": 382, "w": 24, "h": 92 },
+        { "x": 415, "z": 160, "w": 30, "h": 138 },
+        { "x": 430, "z": 82, "w": 26, "h": 102 },
+        { "x": 390, "z": -105, "w": 28, "h": 118 },
+        { "x": -92, "z": 195, "w": 26, "h": 98 },
+        { "x": -78, "z": 270, "w": 24, "h": 136 }
+      ],
+      "mountainPeaks": [
+        { "x": -220, "z": -120, "w": 140, "h": 68 },
+        { "x": 490, "z": -190, "w": 160, "h": 76 }
+      ]
+    },
+    "touge": {
+      "name": "Kurogane Mountain Touge",
+      "subtitle": "Alpine Switchbacks & Drift Hairpins",
+      "roadHalfWidth": 8.6,
+      "subdivisions": 28,
+      "controlPoints": [
+        [0, 0.0, 0],
+        [4, 2.5, 115],
+        [68, 9.5, 205],
+        [15, 16.5, 290],
+        [135, 23.0, 345],
+        [255, 26.0, 270],
+        [210, 18.0, 155],
+        [295, 12.0, 40],
+        [225, 6.0, -95],
+        [95, 2.5, -140],
+        [-22, 0.8, -80]
+      ],
+      "speedTrapU": 0.44,
+      "speedZone": { "name": "Summit Ridge Speed Zone", "startU": 0.68, "endU": 0.85, "targets": [125, 165, 205] },
+      "driftZone": { "name": "Kurogane Hairpins Drift Zone", "startU": 0.16, "endU": 0.38, "targets": [1200, 2800, 5000] },
+      "barnFind": { "id": "bf-touge", "name": "Kurogane Timber Shed", "relic": "1986 Touge Group-B Chassis", "u": 0.62, "lateral": -12.8, "rewardCr": 4500 },
+      "bonusBoards": [
+        { "id": "t1", "u": 0.05, "lateral": 5.2, "xp": 1500 },
+        { "id": "t2", "u": 0.22, "lateral": -5.4, "xp": 2000 },
+        { "id": "t3", "u": 0.47, "lateral": 5.4, "xp": 2500 },
+        { "id": "t4", "u": 0.70, "lateral": -5.2, "xp": 3000 },
+        { "id": "t5", "u": 0.88, "lateral": 5.0, "xp": 5000 }
+      ],
+      "ground": {
+        "ocean": { "center": [150, -6.5, 80], "size": [1900, 1.0, 1900], "color": [0.05, 0.10, 0.16] },
+        "mainland": { "center": [140, -4.2, 90], "size": [760, 1.4, 760], "color": [0.09, 0.14, 0.12] }
+      },
+      "skylineTowers": [
+        { "x": 145, "z": 450, "w": 24, "h": 92 },
+        { "x": 205, "z": 460, "w": 28, "h": 116 }
+      ],
+      "mountainPeaks": [
+        { "x": -110, "z": 180, "w": 110, "h": 95 },
+        { "x": 85, "z": 430, "w": 150, "h": 122 },
+        { "x": 380, "z": 240, "w": 135, "h": 112 },
+        { "x": 365, "z": -60, "w": 120, "h": 88 },
+        { "x": -115, "z": -155, "w": 130, "h": 92 }
+      ]
+    },
+    "neon-city": {
+      "name": "Neo-Tokyo Bay Highway",
+      "subtitle": "Expressway Loops & Neon Megatowers",
+      "roadHalfWidth": 11.2,
+      "subdivisions": 24,
+      "controlPoints": [
+        [0, 1.5, 0],
+        [0, 2.2, 180],
+        [32, 4.0, 340],
+        [170, 5.5, 395],
+        [330, 4.5, 340],
+        [395, 2.8, 175],
+        [375, 2.0, -40],
+        [240, 2.4, -175],
+        [75, 2.0, -165],
+        [-10, 1.6, -75]
+      ],
+      "speedTrapU": 0.12,
+      "speedZone": { "name": "Skyline Express Speed Zone", "startU": 0.24, "endU": 0.42, "targets": [165, 215, 265] },
+      "driftZone": { "name": "Bayfront Interchange Drift Zone", "startU": 0.50, "endU": 0.72, "targets": [1000, 2400, 4400] },
+      "barnFind": { "id": "bf-neon", "name": "Dockyard Container Vault", "relic": "1994 Wangan Twin-Turbo Spec", "u": 0.82, "lateral": 15.0, "rewardCr": 4500 },
+      "bonusBoards": [
+        { "id": "n1", "u": 0.03, "lateral": 6.8, "xp": 1500 },
+        { "id": "n2", "u": 0.26, "lateral": -7.2, "xp": 2000 },
+        { "id": "n3", "u": 0.52, "lateral": 7.0, "xp": 2500 },
+        { "id": "n4", "u": 0.76, "lateral": -6.8, "xp": 3000 },
+        { "id": "n5", "u": 0.91, "lateral": 6.5, "xp": 5000 }
+      ],
+      "ground": {
+        "ocean": { "center": [190, -5.0, 95], "size": [2000, 1.0, 2000], "color": [0.04, 0.08, 0.16] },
+        "mainland": { "center": [190, -3.5, 95], "size": [720, 1.2, 720], "color": [0.08, 0.10, 0.14] }
+      },
+      "skylineTowers": [
+        { "x": -72, "z": 95, "w": 30, "h": 148 },
+        { "x": -76, "z": 220, "w": 34, "h": 182 },
+        { "x": 85, "z": 475, "w": 32, "h": 170 },
+        { "x": 165, "z": 490, "w": 40, "h": 215 },
+        { "x": 250, "z": 480, "w": 34, "h": 164 },
+        { "x": 472, "z": 255, "w": 36, "h": 188 },
+        { "x": 478, "z": 110, "w": 30, "h": 152 },
+        { "x": 465, "z": -70, "w": 32, "h": 142 },
+        { "x": 165, "z": 110, "w": 36, "h": 165 },
+        { "x": 230, "z": 160, "w": 30, "h": 135 }
+      ],
+      "mountainPeaks": []
+    },
+    "alpine": {
+      "name": "Alpine Horizon Pass",
+      "subtitle": "Glacier Switchbacks & High-Altitude Peaks",
+      "roadHalfWidth": 9.2,
+      "subdivisions": 26,
+      "controlPoints": [
+        [0, 1.0, 0],
+        [8, 4.5, 135],
+        [95, 14.0, 235],
+        [225, 24.0, 250],
+        [325, 29.0, 145],
+        [275, 22.0, 15],
+        [340, 14.5, -110],
+        [210, 9.0, -210],
+        [75, 5.5, -180],
+        [-35, 2.5, -95]
+      ],
+      "speedTrapU": 0.22,
+      "speedZone": { "name": "Glacier Chute Speed Zone", "startU": 0.62, "endU": 0.80, "targets": [140, 185, 230] },
+      "driftZone": { "name": "Avalanche Hairpins Drift Zone", "startU": 0.34, "endU": 0.54, "targets": [1100, 2600, 4600] },
+      "barnFind": { "id": "bf-alpine", "name": "Glacier Outpost Garage", "relic": "1974 Alpine Rally Stratos", "u": 0.57, "lateral": -13.2, "rewardCr": 5000 },
+      "bonusBoards": [
+        { "id": "a1", "u": 0.035, "lateral": -5.6, "xp": 1500 },
+        { "id": "a2", "u": 0.27, "lateral": 5.8, "xp": 2000 },
+        { "id": "a3", "u": 0.49, "lateral": -5.8, "xp": 2500 },
+        { "id": "a4", "u": 0.71, "lateral": 5.6, "xp": 3000 },
+        { "id": "a5", "u": 0.90, "lateral": -5.4, "xp": 5000 }
+      ],
+      "ground": {
+        "ocean": { "center": [165, -7.0, 30], "size": [2000, 1.0, 2000], "color": [0.07, 0.14, 0.24] },
+        "mainland": { "center": [165, -4.0, 30], "size": [780, 1.4, 780], "color": [0.42, 0.48, 0.56] }
+      },
+      "skylineTowers": [
+        { "x": 165, "z": 385, "w": 24, "h": 72 },
+        { "x": 215, "z": 390, "w": 22, "h": 58 }
+      ],
+      "mountainPeaks": [
+        { "x": -145, "z": 165, "w": 150, "h": 148 },
+        { "x": 80, "z": 410, "w": 175, "h": 165 },
+        { "x": 455, "z": 240, "w": 165, "h": 152 },
+        { "x": 465, "z": -125, "w": 160, "h": 142 },
+        { "x": 135, "z": -345, "w": 180, "h": 158 },
+        { "x": -165, "z": -190, "w": 155, "h": 136 }
+      ]
+    },
+    "canyon": {
+      "name": "Sahara Red-Rock Canyon",
+      "subtitle": "Red-Rock Mesa Sweepers & Desert Switchbacks",
+      "roadHalfWidth": 9.8,
+      "subdivisions": 26,
+      "controlPoints": [
+        [0, 0.5, 0],
+        [-10, 2.0, 155],
+        [75, 6.5, 290],
+        [235, 11.0, 305],
+        [370, 9.5, 195],
+        [345, 5.0, 35],
+        [255, 8.0, -55],
+        [330, 10.5, -185],
+        [185, 6.0, -250],
+        [35, 2.5, -155]
+      ],
+      "speedTrapU": 0.16,
+      "speedZone": { "name": "Red-Rock Straight Speed Zone", "startU": 0.28, "endU": 0.45, "targets": [165, 210, 255] },
+      "driftZone": { "name": "Mesa Switchback Drift Zone", "startU": 0.58, "endU": 0.77, "targets": [1200, 2700, 4800] },
+      "barnFind": { "id": "bf-canyon", "name": "Red-Rock Mesa Hangar", "relic": "1969 Sahara V12 Barchetta Relic", "u": 0.51, "lateral": 13.8, "rewardCr": 5500 },
+      "bonusBoards": [
+        { "id": "c1", "u": 0.04, "lateral": 6.0, "xp": 1500 },
+        { "id": "c2", "u": 0.22, "lateral": -6.2, "xp": 2000 },
+        { "id": "c3", "u": 0.50, "lateral": 6.1, "xp": 2500 },
+        { "id": "c4", "u": 0.72, "lateral": -6.0, "xp": 3000 },
+        { "id": "c5", "u": 0.93, "lateral": 5.8, "xp": 5000 }
+      ],
+      "ground": {
+        "ocean": { "center": [175, -7.2, 35], "size": [2000, 1.0, 2000], "color": [0.44, 0.24, 0.14] },
+        "mainland": { "center": [175, -4.0, 35], "size": [860, 1.4, 860], "color": [0.64, 0.34, 0.20] }
+      },
+      "skylineTowers": [
+        { "x": 195, "z": 430, "w": 36, "h": 58 },
+        { "x": 255, "z": 420, "w": 32, "h": 46 }
+      ],
+      "mountainPeaks": [
+        { "x": -165, "z": 180, "w": 170, "h": 118 },
+        { "x": 115, "z": 455, "w": 195, "h": 132 },
+        { "x": 495, "z": 265, "w": 185, "h": 124 },
+        { "x": 485, "z": -145, "w": 175, "h": 116 },
+        { "x": 140, "z": -385, "w": 190, "h": 128 },
+        { "x": -140, "z": -220, "w": 165, "h": 112 }
+      ]
+    }
+  },
+  "timePresets": {
+    "dusk": {
+      "label": "Golden Dusk",
+      "zenith": [0.05, 0.08, 0.18],
+      "midSky": [0.19, 0.17, 0.32],
+      "horizon": [0.88, 0.45, 0.24],
+      "sunDir": [0.52, 0.36, 0.77],
+      "sunScreen": [0.72, 0.64],
+      "sunColor": [1.0, 0.76, 0.52],
+      "ambientLow": [0.11, 0.13, 0.19],
+      "ambientHigh": [0.38, 0.46, 0.68],
+      "fogColor": [0.34, 0.25, 0.34],
+      "nightGlow": 0.75
+    },
+    "night": {
+      "label": "Midnight Neon",
+      "zenith": [0.02, 0.03, 0.08],
+      "midSky": [0.05, 0.07, 0.16],
+      "horizon": [0.12, 0.14, 0.26],
+      "sunDir": [-0.35, 0.55, 0.65],
+      "sunScreen": [0.28, 0.78],
+      "sunColor": [0.46, 0.58, 0.88],
+      "ambientLow": [0.05, 0.07, 0.12],
+      "ambientHigh": [0.16, 0.22, 0.38],
+      "fogColor": [0.07, 0.09, 0.17],
+      "nightGlow": 1.35
+    },
+    "dawn": {
+      "label": "Coastal Dawn",
+      "zenith": [0.09, 0.16, 0.34],
+      "midSky": [0.32, 0.36, 0.52],
+      "horizon": [0.95, 0.66, 0.52],
+      "sunDir": [0.68, 0.28, 0.62],
+      "sunScreen": [0.76, 0.58],
+      "sunColor": [1.0, 0.84, 0.68],
+      "ambientLow": [0.15, 0.17, 0.22],
+      "ambientHigh": [0.48, 0.56, 0.76],
+      "fogColor": [0.46, 0.40, 0.46],
+      "nightGlow": 0.45
+    },
+    "noon": {
+      "label": "Pacific Noon",
+      "zenith": [0.12, 0.34, 0.72],
+      "midSky": [0.34, 0.58, 0.86],
+      "horizon": [0.74, 0.84, 0.94],
+      "sunDir": [0.28, 0.88, 0.38],
+      "sunScreen": [0.58, 0.84],
+      "sunColor": [1.0, 0.96, 0.90],
+      "ambientLow": [0.22, 0.25, 0.30],
+      "ambientHigh": [0.64, 0.74, 0.90],
+      "fogColor": [0.58, 0.70, 0.84],
+      "nightGlow": 0.20
+    }
+  }
+}

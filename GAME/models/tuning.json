@@ -1,0 +1,33 @@
+{
+  "defaultPreset": "balanced",
+  "presets": {
+    "balanced": {
+      "label": "Balanced",
+      "gripScale": 1.0,
+      "driftBias": 1.0,
+      "gearRatio": 1.0,
+      "nitroPower": 1.0
+    },
+    "drift": {
+      "label": "Drift Spec",
+      "gripScale": 0.78,
+      "driftBias": 1.38,
+      "gearRatio": 0.92,
+      "nitroPower": 1.08
+    },
+    "topspeed": {
+      "label": "Top Speed",
+      "gripScale": 0.96,
+      "driftBias": 0.9,
+      "gearRatio": 1.15,
+      "nitroPower": 1.2
+    },
+    "track": {
+      "label": "Track Attack",
+      "gripScale": 1.24,
+      "driftBias": 0.78,
+      "gearRatio": 1.02,
+      "nitroPower": 1.05
+    }
+  }
+}
