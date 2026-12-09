@@ -61,6 +61,8 @@
     let nearMissEarned = 0;
     let collided = false;
     let lastCollision = null;
+    let npcWrecked = null;
+    let playerWrecked = false;
     const isRain = weather === "rain";
     const physics = typeof window !== "undefined" ? window.ApexPhysics : null;
     const railLimit = typeof track.RAIL_LIMIT === "number" ? track.RAIL_LIMIT : (track.ROAD_HALF_WIDTH + 1.17);
@@ -72,18 +74,19 @@
 
       if (c.nearMissCooldown > 0) c.nearMissCooldown = Math.max(0, c.nearMissCooldown - dt);
       if (c.hitCooldown > 0) c.hitCooldown = Math.max(0, c.hitCooldown - dt);
+      if (c.spawnGhostTimer > 0) c.spawnGhostTimer = Math.max(0, c.spawnGhostTimer - dt);
 
-      if (c.knockTimer > 0) {
-        // Free-body knockback skid after being pushed away by a collision
-        c.knockTimer = Math.max(0, c.knockTimer - dt);
-        const skidDrag = Math.exp(-1.55 * dt);
+      if (c.wrecked || c.knockTimer > 0) {
+        // Free-body knockback skid or dramatic 360-degree 3D wreck tumble
+        c.knockTimer = Math.max(0, (c.knockTimer || 0) - dt);
+        c.wreckScraping = false;
+        const skidDrag = Math.exp((c.wrecked ? -1.40 : -1.55) * dt);
         c.vx *= skidDrag;
         c.vz *= skidDrag;
         c.x += c.vx * dt;
         c.z += c.vz * dt;
         c.yaw += (c.yawVel || 0) * dt;
-        c.yawVel = (c.yawVel || 0) * Math.exp(-2.8 * dt);
-        c.roll = Math.max(-0.24, Math.min(0.24, (c.yawVel || 0) * 0.045));
+        c.yawVel = (c.yawVel || 0) * Math.exp((c.wrecked ? -1.25 : -2.8) * dt);
 
         const proj = track.projectPoint(c.x, c.z);
         if (Math.abs(proj.lateral) > railLimit) {
@@ -95,13 +98,76 @@
           const nz = proj.sample.rz * sign;
           const vInto = c.vx * nx + c.vz * nz;
           if (vInto > 0) {
-            c.vx -= 1.35 * vInto * nx;
-            c.vz -= 1.35 * vInto * nz;
+            c.vx -= 1.25 * vInto * nx;
+            c.vz -= 1.25 * vInto * nz;
+            c.yawVel = -(c.yawVel || 0) * 0.72;
           }
         }
         c.u = proj.u;
-        c.y = proj.sample.y;
-        c.pitch = -proj.sample.ty * 0.5 * c.dir;
+        const groundYTr = proj.sample.y;
+
+        if (c.wrecked) {
+          c.wreckTimer = Math.max(0, (c.wreckTimer || 0) - dt);
+          c.vy = (c.vy || 0) - 20.5 * dt;
+          c.y = (c.y !== undefined ? c.y : groundYTr) + c.vy * dt;
+          c.roll = (c.roll || 0) + (c.rollVel || 0) * dt;
+          c.pitch = (c.pitch || 0) + (c.pitchVel || 0) * dt;
+
+          const lift = physics && typeof physics.computeWreckChassisLift === "function"
+            ? physics.computeWreckChassisLift(c.roll, c.pitch)
+            : 0;
+          const minFloorTr = groundYTr + lift;
+          if (c.y <= minFloorTr) {
+            c.y = minFloorTr;
+            const hitSpd = -(c.vy || 0);
+            if (hitSpd > 2.0) {
+              c.vy = hitSpd * 0.36;
+              c.vx *= 0.88;
+              c.vz *= 0.88;
+              c.rollVel = (c.rollVel || 0) * 0.78;
+              c.pitchVel = (c.pitchVel || 0) * 0.72;
+            } else {
+              c.vy = 0;
+              c.rollVel = (c.rollVel || 0) * Math.exp(-3.4 * dt);
+              c.pitchVel = (c.pitchVel || 0) * Math.exp(-4.0 * dt);
+              const wr = Math.atan2(Math.sin(c.roll), Math.cos(c.roll));
+              const tgt = Math.abs(wr) > Math.PI * 0.5 ? (wr >= 0 ? Math.PI : -Math.PI) : 0;
+              if (Math.abs(c.rollVel) < 2.2) {
+                c.rollVel += ((c.roll + (tgt - wr)) - c.roll) * 14.0 * dt;
+              }
+              c.pitch += (0 - Math.atan2(Math.sin(c.pitch), Math.cos(c.pitch))) * (1 - Math.exp(-5.0 * dt));
+            }
+            if (Math.hypot(c.vx, c.vz) > 3.2) {
+              c.wreckScraping = true;
+            }
+          }
+          if (c.wreckTimer <= 0) {
+            c.wrecked = false;
+            c.wreckScraping = false;
+            c.knockTimer = 0;
+            c.vy = 0;
+            c.roll = 0;
+            c.rollVel = 0;
+            c.pitchVel = 0;
+            c.yawVel = 0;
+            c.spawnGhostTimer = 2.0;
+            c.lane = typeof c.homeLane === "number" ? c.homeLane : c.lane;
+            c.u = ((c.u + 0.14 * c.dir) % 1 + 1) % 1;
+            const rs = track.sampleAtProgress(c.u);
+            c.x = rs.x + rs.rx * c.lane;
+            c.y = rs.y;
+            c.z = rs.z + rs.rz * c.lane;
+            c.speedMps = c.cruiseSpeedMps || 20;
+            c.vx = rs.tx * c.dir * c.speedMps;
+            c.vz = rs.tz * c.dir * c.speedMps;
+            c.yaw = Math.atan2(rs.tx * c.dir, rs.tz * c.dir);
+            c.pitch = -rs.ty * 0.5 * c.dir;
+          }
+        } else {
+          c.roll = Math.max(-0.24, Math.min(0.24, (c.yawVel || 0) * 0.045));
+          c.y = groundYTr;
+          c.pitch = -proj.sample.ty * 0.5 * c.dir;
+        }
         c.speedMps = Math.hypot(c.vx, c.vz);
         c.momentumKgMps = massKg * c.speedMps;
         c.lane = Math.max(-(track.ROAD_HALF_WIDTH - 1.5), Math.min(track.ROAD_HALF_WIDTH - 1.5, proj.lateral));
@@ -145,12 +211,12 @@
         c.roll *= Math.exp(-6 * dt);
       }
 
-      if (!player) continue;
+      if (!player || player.wrecked) continue;
       const dx = player.x - c.x;
       const dz = player.z - c.z;
       const dist = Math.hypot(dx, dz);
 
-      if (dist < 2.35 && dist > 0.01) {
+      if (dist < 2.35 && dist > 0.01 && Math.abs((player.y || 0) - (c.y || 0)) < 2.6) {
         if (c.hitCooldown <= 0) {
           let col = null;
           if (physics && typeof physics.resolveVehicleCollision === "function") {
@@ -161,22 +227,28 @@
             player.z += (dz / dist) * push;
             player.vx *= 0.707;
             player.vz *= 0.707;
-            c.hitCooldown = 0.35;
+            c.hitCooldown = 0.42;
           }
           if (col) {
             lastCollision = col;
             player.impactStrength = Math.max(player.impactStrength || 0, col.highSpeedKeTransfer ? 0.82 : 0.45);
             collided = true;
             c.nearMissCooldown = 2.0;
+            if (col.npcWrecked) {
+              npcWrecked = { x: c.x, y: (c.y || 0) + 0.7, z: c.z, vx: c.vx || 0, vz: c.vz || 0, color: c.livery || "#cbd5e1" };
+            }
+            if (col.playerWrecked) {
+              playerWrecked = true;
+            }
           }
         }
-      } else if (dist < 4.4 && player.speedKmh > 115 && c.nearMissCooldown <= 0) {
+      } else if (dist < 4.4 && player.speedKmh > 115 && c.nearMissCooldown <= 0 && !c.wrecked) {
         c.nearMissCooldown = 3.0;
         nearMissEarned += Math.round(200 + player.speedKmh * 1.4);
       }
     }
 
-    return { nearMissEarned, collided, lastCollision };
+    return { nearMissEarned, collided, lastCollision, npcWrecked, playerWrecked };
   }
 
   window.ApexTraffic = { createTraffic, stepTraffic, TRAFFIC_SPEC };

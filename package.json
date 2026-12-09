@@ -9,7 +9,7 @@
     "build": "python3 GAME/main.py --test",
     "preview": "python3 GAME/main.py --port 3000",
     "clean": "rm -rf dist",
-    "lint": "python3 -m py_compile GAME/main.py && python3 -c \"import json; [json.load(open(f)) for f in ('GAME/models/cars.json', 'GAME/models/world.json', 'GAME/models/tuning.json')]\" && node --check GAME/client/js/textures.js && node --check GAME/client/js/track.js && node --check GAME/client/js/physics.js && node --check GAME/client/js/traffic.js && node --check GAME/client/js/engine.js && node --check GAME/client/js/audio.js && node --check GAME/client/js/net.js && node --check GAME/client/js/main.js"
+    "lint": "python3 -m py_compile GAME/main.py && python3 -c \"import json; [json.load(open(f)) for f in ('GAME/models/cars.json', 'GAME/models/world.json', 'GAME/models/tuning.json')]\" && node --check GAME/client/js/textures.js && node --check GAME/client/js/track.js && node --check GAME/client/js/physics.js && node --check GAME/client/js/traffic.js && node --check GAME/client/js/graphicsPresets.js && node --check GAME/client/js/garage.js && node --check GAME/client/js/engine.js && node --check GAME/client/js/audio.js && node --check GAME/client/js/net.js && node --check GAME/client/js/input.js && node --check GAME/client/js/main.js"
   },
   "dependencies": {
     "@google/genai": "^2.4.0",

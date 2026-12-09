@@ -16,6 +16,7 @@ import argparse
 import asyncio
 import base64
 import hashlib
+import ipaddress
 import json
 import math
 import mimetypes
@@ -25,6 +26,8 @@ import secrets
 import signal
 import socket
 import struct
+import subprocess
+import sys
 import threading
 import time
 import unittest
@@ -41,15 +44,19 @@ def _resolve_game_dir() -> str:
     candidates: list[str] = []
     if "__file__" in globals() and __file__:
         candidates.append(os.path.dirname(os.path.abspath(__file__)))
+    if sys.argv and sys.argv[0]:
+        candidates.append(os.path.dirname(os.path.abspath(sys.argv[0])))
     try:
         cwd = os.getcwd()
         candidates.append(cwd)
         candidates.append(os.path.join(cwd, "GAME"))
+        candidates.append(os.path.join(cwd, "game"))
     except OSError:
         pass
     home_docs = os.path.expanduser("~/Documents")
     candidates.append(home_docs)
     candidates.append(os.path.join(home_docs, "GAME"))
+    candidates.append(os.path.join(home_docs, "game"))
     for cand in candidates:
         if os.path.isdir(os.path.join(cand, "client")) and os.path.isdir(os.path.join(cand, "models")):
             return os.path.abspath(cand)
@@ -61,8 +68,10 @@ CLIENT_DIR = os.path.join(GAME_DIR, "client")
 MODELS_DIR = os.path.join(GAME_DIR, "models")
 
 PROTOCOL_VERSION = 1
-TICK_HZ = 20.0
+TICK_HZ = 25.0
 TICK_INTERVAL = 1.0 / TICK_HZ
+SPAWN_MIN_RADIUS_M = 6.0
+SPAWN_GHOST_MS = 3000
 MAX_HTTP_HEADER_BYTES = 16_384
 MAX_WS_FRAME_BYTES = 65_536
 MAX_PACKET_BYTES = 16_384
@@ -74,8 +83,23 @@ MIME_TYPES: dict[str, str] = {
     ".html": "text/html; charset=utf-8",
     ".css": "text/css; charset=utf-8",
     ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
     ".json": "application/json; charset=utf-8",
+    ".webmanifest": "application/manifest+json; charset=utf-8",
     ".svg": "image/svg+xml",
+    ".ico": "image/x-icon",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".webp": "image/webp",
+    ".ttf": "font/ttf",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".wasm": "application/wasm",
+    ".mp3": "audio/mpeg",
+    ".wav": "audio/wav",
+    ".ogg": "audio/ogg",
+    ".txt": "text/plain; charset=utf-8",
     ".py": "text/plain; charset=utf-8",
 }
 
@@ -84,11 +108,11 @@ DEFAULT_LIVERIES: tuple[str, ...] = (
     "#f8fafc", "#a855f7", "#fb7185", "#38bdf8",
 )
 
-VALID_CIRCUITS = ("coastal", "touge", "neon-city", "alpine", "canyon")
+VALID_CIRCUITS = ("coastal", "touge", "neon-city", "alpine", "canyon", "proving-grounds")
 VALID_TOD_PRESETS = ("dusk", "night", "dawn", "noon")
 VALID_WEATHERS = ("clear", "rain")
 VALID_TUNINGS = ("balanced", "drift", "topspeed", "track")
-VALID_MP_MODES = ("free_roam", "custom_race", "elimination")
+VALID_MP_MODES = ("free_roam", "custom_race", "sprint", "drift", "elimination", "arena")
 MIN_CUSTOM_LAPS = 1
 MAX_CUSTOM_LAPS = 10
 MIN_ELIM_INTERVAL_S = 15
@@ -100,6 +124,56 @@ QUICK_EMOTES: dict[str, str] = {
     "drift": "Let's Drift!",
     "gg": "Good Race!",
 }
+
+
+def yaw_to_quat(yaw: float) -> list[float]:
+    half = yaw * 0.5
+    return [0.0, round(math.sin(half), 5), 0.0, round(math.cos(half), 5)]
+
+
+def get_spawn_pads(circuit: str, mp_mode: str = "free_roam") -> list[tuple[float, float, float, float]]:
+    """Deterministic staggered spawn pads (>=10m apart) per map & mode."""
+    if circuit == "proving-grounds":
+        pads: list[tuple[float, float, float, float]] = []
+        radius = 195.0 if mp_mode == "arena" else 348.0
+        for i in range(12):
+            ang = (i / 12.0) * math.tau
+            x = math.cos(ang) * radius
+            z = math.sin(ang) * radius
+            yaw = math.atan2(-x, -z) if mp_mode == "arena" else math.atan2(-math.sin(ang), math.cos(ang))
+            pads.append((round(x, 2), 0.0, round(z, 2), round(yaw, 4)))
+        return pads
+    # Side-by-side 2-column motorsport starting grid (6.8m lateral separation, 9.5m row spacing)
+    return [
+        (round(-3.4 if i % 2 == 0 else 3.4, 2), 0.0, round(8.0 - (i // 2) * 9.5, 2), 0.0)
+        for i in range(12)
+    ]
+
+
+def resolve_safe_spawn_pad(
+    preferred_index: int,
+    circuit: str,
+    mp_mode: str,
+    occupied_positions: list[list[float]],
+    min_radius: float = SPAWN_MIN_RADIUS_M,
+) -> tuple[int, tuple[float, float, float], float]:
+    """Check radial proximity (< 6m) against active vehicles and pick the next free pad."""
+    pads = get_spawn_pads(circuit, mp_mode)
+    n = len(pads)
+    start_idx = max(0, preferred_index) % n
+    for offset in range(n):
+        idx = (start_idx + offset) % n
+        px, py, pz, yaw = pads[idx]
+        blocked = False
+        for op in occupied_positions:
+            if len(op) >= 3 and math.hypot(px - op[0], pz - op[2]) < min_radius:
+                blocked = True
+                break
+        if not blocked:
+            return idx, (px, py, pz), yaw
+    # Fallback: expand outward along the pad vector so vehicles never overlap
+    px, py, pz, yaw = pads[start_idx]
+    return start_idx, (px + min_radius * 1.5, py, pz - min_radius * 1.5), yaw
 
 
 def load_livery_palette() -> tuple[str, ...]:
@@ -121,6 +195,8 @@ def resolve_game_file(url_path: str) -> str | None:
     decoded = unquote(url_path)
     if decoded in ("", "/"):
         decoded = "/index.html"
+    elif decoded == "/apple-touch-icon-precomposed.png":
+        decoded = "/apple-touch-icon.png"
 
     if decoded.startswith("/models/"):
         base_dir = MODELS_DIR
@@ -191,17 +267,32 @@ def validate_vehicle_state(data: dict[str, Any]) -> dict[str, Any]:
         pos = [0.0, 0.0, 0.0]
     if not isinstance(vel, list) or len(vel) != 3:
         vel = [0.0, 0.0, 0.0]
+    raw_q = data.get("q")
+    yaw = _fnum(data.get("yaw", 0.0), 0, -1000, 1000)
+    if isinstance(raw_q, list) and len(raw_q) == 4:
+        qx, qy, qz, qw = (_fnum(raw_q[i], 0.0 if i < 3 else 1.0, -1.0, 1.0) for i in range(4))
+        qlen = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+        quat = [qx / qlen, qy / qlen, qz / qlen, qw / qlen] if qlen > 1e-4 else yaw_to_quat(yaw)
+    else:
+        quat = yaw_to_quat(yaw)
     gear = data.get("gear", 1)
     gear = max(-1, min(8, gear)) if isinstance(gear, int) and not isinstance(gear, bool) else 1
     lap = data.get("lap", 1)
     lap = max(1, min(999, lap)) if isinstance(lap, int) and not isinstance(lap, bool) else 1
+    arena_score = data.get("arena_score", 0)
+    arena_score = max(0, min(9_999_999, int(arena_score))) if isinstance(arena_score, (int, float)) and not isinstance(arena_score, bool) else 0
+    drift_score = data.get("drift_score", 0)
+    drift_score = max(0, min(9_999_999, int(drift_score))) if isinstance(drift_score, (int, float)) and not isinstance(drift_score, bool) else 0
     return {
         "pos": [_fnum(pos[0], 0, -50_000, 50_000), _fnum(pos[1], 0, -500, 5_000), _fnum(pos[2], 0, -50_000, 50_000)],
         "vel": [_fnum(vel[0], 0, -220, 220), _fnum(vel[1], 0, -100, 100), _fnum(vel[2], 0, -220, 220)],
-        "yaw": _fnum(data.get("yaw", 0.0), 0, -1000, 1000),
+        "q": quat,
+        "yaw": yaw,
         "pitch": _fnum(data.get("pitch", 0.0), 0, -1.6, 1.6),
         "roll": _fnum(data.get("roll", 0.0), 0, -1.6, 1.6),
         "steer": _fnum(data.get("steer", 0.0), 0, -1.0, 1.0),
+        "wheel_spin": _fnum(data.get("wheel_spin", 0.0), 0, -1e6, 1e6),
+        "brake_lights": bool(data.get("brake_lights", data.get("brake", 0.0) > 0.1)),
         "throttle": _fnum(data.get("throttle", 0.0), 0, 0.0, 1.0),
         "brake": _fnum(data.get("brake", 0.0), 0, 0.0, 1.0),
         "handbrake": bool(data.get("handbrake", False)),
@@ -211,6 +302,9 @@ def validate_vehicle_state(data: dict[str, Any]) -> dict[str, Any]:
         "drift_angle": _fnum(data.get("drift_angle", 0.0), 0, -3.2, 3.2),
         "lap": lap,
         "progress": _fnum(data.get("progress", 0.0), 0.0, 0.0, 1000.0),
+        "arena_score": arena_score,
+        "has_crown": bool(data.get("has_crown", False)),
+        "drift_score": drift_score,
     }
 
 
@@ -242,10 +336,13 @@ class PlayerSession:
     last_seq: int = 0
     pos: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
     vel: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0])
+    quat: list[float] = field(default_factory=lambda: [0.0, 0.0, 0.0, 1.0])
     yaw: float = 0.0
     pitch: float = 0.0
     roll: float = 0.0
     steer: float = 0.0
+    wheel_spin: float = 0.0
+    brake_lights: bool = False
     throttle: float = 0.0
     brake: float = 0.0
     handbrake: bool = False
@@ -269,16 +366,30 @@ class PlayerSession:
     race_progress: float = 0.0
     eliminated: bool = False
     eliminated_place: int = 0
+    spawn_index: int = 0
+    spawn_yaw: float = 0.0
+    ghost_until_ms: int = 0
+    arena_score: int = 0
+    has_crown: bool = False
+    drift_score: int = 0
 
-    def reset_spawn(self) -> None:
+    def reset_spawn(self, now_ms: int | None = None) -> None:
+        ts = now_ms if now_ms is not None else int(time.time() * 1000)
         self.pos = [self.spawn[0], self.spawn[1], self.spawn[2]]
         self.vel = [0.0, 0.0, 0.0]
-        self.yaw = self.pitch = self.roll = self.speed_mps = 0.0
+        self.yaw = self.spawn_yaw
+        self.quat = yaw_to_quat(self.spawn_yaw)
+        self.pitch = self.roll = self.speed_mps = self.steer = self.wheel_spin = 0.0
+        self.brake_lights = False
         self.gear, self.rpm = 1, 950.0
         self.lap = 1
         self.race_progress = 0.0
         self.eliminated = False
         self.eliminated_place = 0
+        self.ghost_until_ms = ts + SPAWN_GHOST_MS
+        self.arena_score = 0
+        self.has_crown = False
+        self.drift_score = 0
 
     def to_lobby(self) -> dict[str, Any]:
         return {
@@ -290,10 +401,17 @@ class PlayerSession:
             "ready": self.ready,
             "is_host": self.is_host,
             "slot": self.slot,
+            "spawn_index": self.spawn_index,
+            "spawn": [round(v, 2) for v in self.spawn],
+            "spawn_yaw": round(self.spawn_yaw, 4),
+            "ghost_until_ms": self.ghost_until_ms,
             "eliminated": self.eliminated,
             "eliminated_place": self.eliminated_place,
             "lap": self.lap,
             "progress": round(self.race_progress, 4),
+            "arena_score": self.arena_score,
+            "has_crown": self.has_crown,
+            "drift_score": self.drift_score,
             "best_trap": round(self.best_speed_trap_kmh, 1),
             "best_speed_zone": round(self.best_speed_zone_kmh, 1),
             "best_drift_zone": self.best_drift_zone,
@@ -306,16 +424,20 @@ class PlayerSession:
             "pi_rating": self.pi_rating,
         }
 
-    def to_snapshot(self) -> dict[str, Any]:
+    def to_snapshot(self, now_ms: int = 0) -> dict[str, Any]:
+        gh_rem = max(0, self.ghost_until_ms - now_ms) if now_ms > 0 else 0
         return {
             "id": self.player_id,
             "p": [round(v, 3) for v in self.pos],
             "v": [round(v, 3) for v in self.vel],
+            "q": [round(v, 4) for v in self.quat],
             "y": round(self.yaw, 4), "pt": round(self.pitch, 4), "rl": round(self.roll, 4),
-            "st": round(self.steer, 3), "th": round(self.throttle, 2), "br": round(self.brake, 2),
+            "st": round(self.steer, 3), "ws": round(self.wheel_spin, 2), "bl": self.brake_lights,
+            "th": round(self.throttle, 2), "br": round(self.brake, 2),
             "hb": self.handbrake, "no": self.nitro, "rpm": round(self.rpm, 1),
             "g": self.gear, "da": round(self.drift_angle, 3), "sp": round(self.speed_mps, 2),
             "lp": self.lap, "pr": round(self.race_progress, 4), "el": self.eliminated,
+            "si": self.spawn_index, "gh": gh_rem, "as": self.arena_score, "cr": self.has_crown, "ds": self.drift_score,
         }
 
 
@@ -337,6 +459,25 @@ class GameRoom:
         self.tod_preset = "dusk"
         self.weather = "clear"
         self.race_start_ts = 0
+
+    def assign_player_spawn(self, p: PlayerSession, now_ms: int | None = None) -> None:
+        occupied = [other.pos for oid, other in self.players.items() if oid != p.player_id]
+        idx, pos_tuple, yaw = resolve_safe_spawn_pad(p.slot, self.circuit, self.mp_mode, occupied)
+        p.spawn_index = idx
+        p.spawn = pos_tuple
+        p.spawn_yaw = yaw
+        p.reset_spawn(now_ms=now_ms)
+
+    def reassign_all_spawns(self, now_ms: int | None = None) -> None:
+        placed: list[list[float]] = []
+        ordered = sorted(self.players.values(), key=lambda x: x.slot)
+        for p in ordered:
+            idx, pos_tuple, yaw = resolve_safe_spawn_pad(p.slot, self.circuit, self.mp_mode, placed)
+            p.spawn_index = idx
+            p.spawn = pos_tuple
+            p.spawn_yaw = yaw
+            p.reset_spawn(now_ms=now_ms)
+            placed.append(list(pos_tuple))
 
     def add_player(
         self,
@@ -360,9 +501,13 @@ class GameRoom:
             raise ValueError(f"Room '{self.code}' is full")
         used = {p.slot for p in self.players.values()}
         slot = next(i for i in range(self.max_players + 1) if i not in used)
-        spawn = (-3.4 if slot % 2 == 0 else 3.4, 0.0, 6.0 - (slot // 2) * 9.5)
+        occupied = [other.pos for other in self.players.values()]
+        spawn_index, spawn, spawn_yaw = resolve_safe_spawn_pad(slot, self.circuit, self.mp_mode, occupied)
         chosen_livery = clean_livery or self.palette[slot % len(self.palette)]
-        player = PlayerSession(pid, callsign, chosen_livery, slot, spawn, vehicle, clean_tuning, is_host=not self.players)
+        player = PlayerSession(
+            pid, callsign, chosen_livery, slot, spawn, vehicle, clean_tuning,
+            is_host=not self.players, spawn_index=spawn_index, spawn_yaw=spawn_yaw,
+        )
         player.reset_spawn()
         self.players[pid] = player
         return player
@@ -376,7 +521,29 @@ class GameRoom:
             new_host = nxt.player_id
         return removed, new_host
 
+    def summary_payload(self) -> dict[str, Any]:
+        return {
+            "room": self.code,
+            "circuit": self.circuit,
+            "mp_mode": self.mp_mode,
+            "phase": self.phase,
+            "players": len(self.players),
+            "max_players": self.max_players,
+        }
+
     def state_payload(self) -> dict[str, Any]:
+        players_out: list[dict[str, Any]] = []
+        for p in sorted(self.players.values(), key=lambda x: x.slot):
+            entry = p.to_lobby()
+            if p.eliminated:
+                entry["status"] = "OUT"
+            elif self.phase in ("racing", "countdown"):
+                entry["status"] = "RACING"
+            elif p.is_host:
+                entry["status"] = "HOST"
+            else:
+                entry["status"] = "READY"
+            players_out.append(entry)
         return {
             "room": self.code,
             "phase": self.phase,
@@ -392,7 +559,7 @@ class GameRoom:
             "tod_preset": self.tod_preset,
             "weather": self.weather,
             "race_start_ts": self.race_start_ts,
-            "players": [p.to_lobby() for p in self.players.values()],
+            "players": players_out,
         }
 
     def snapshot_payload(self, ts_ms: int) -> dict[str, Any]:
@@ -407,7 +574,7 @@ class GameRoom:
             "tod": round(self.tod, 3),
             "tod_preset": self.tod_preset,
             "weather": self.weather,
-            "players": [p.to_snapshot() for p in self.players.values()],
+            "players": [p.to_snapshot(ts_ms) for p in self.players.values()],
         }
 
 
@@ -417,6 +584,35 @@ class LobbyManager:
         self.player_to_room: dict[str, str] = {}
         self.anti_cheat = anti_cheat or AntiCheatConfig()
         self.palette = load_livery_palette()
+
+    def generate_room_code(self) -> str:
+        alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+        for _ in range(64):
+            code = "".join(secrets.choice(alphabet) for _ in range(4))
+            if code not in self.rooms:
+                return code
+        return "".join(secrets.choice(alphabet) for _ in range(4))
+
+    def host_room(
+        self,
+        pid: str,
+        raw_callsign: str,
+        vehicle: str = "apex-v10",
+        livery: str | None = None,
+        tuning: str = "balanced",
+        circuit: str | None = None,
+        mp_mode: str | None = None,
+    ) -> tuple[GameRoom, PlayerSession]:
+        if pid in self.player_to_room:
+            self.leave_room(pid)
+        code = self.generate_room_code()
+        room, player = self.join_room(pid, code, raw_callsign, vehicle, livery, tuning)
+        if circuit in VALID_CIRCUITS:
+            room.circuit = circuit
+        if mp_mode in VALID_MP_MODES:
+            room.mp_mode = mp_mode
+        room.reassign_all_spawns()
+        return room, player
 
     def join_room(
         self,
@@ -453,8 +649,7 @@ class LobbyManager:
             room.weather = weather
         if circuit in VALID_CIRCUITS:
             room.circuit = circuit
-            for p in room.players.values():
-                p.reset_spawn()
+            room.reassign_all_spawns()
         return room
 
     def set_room_mode(
@@ -488,7 +683,7 @@ class LobbyManager:
             return None
         if mp_mode in VALID_MP_MODES:
             room.mp_mode = mp_mode
-        elif room.mp_mode not in ("custom_race", "elimination"):
+        elif room.mp_mode not in ("custom_race", "sprint", "drift", "elimination", "arena"):
             room.mp_mode = "custom_race"
         if isinstance(custom_laps, int) and not isinstance(custom_laps, bool):
             room.custom_laps = max(MIN_CUSTOM_LAPS, min(MAX_CUSTOM_LAPS, custom_laps))
@@ -496,8 +691,7 @@ class LobbyManager:
             room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
 
         ts = now_ms if now_ms is not None else int(time.time() * 1000)
-        for p in room.players.values():
-            p.reset_spawn()
+        room.reassign_all_spawns(now_ms=ts)
 
         if room.mp_mode == "free_roam":
             room.phase = "free_roam"
@@ -512,13 +706,44 @@ class LobbyManager:
             room.next_elim_ts = room.race_start_ts + room.elim_interval_ms
             room.elim_winner_id = ""
         else:
-            room.mp_mode = "custom_race"
             room.phase = "countdown"
             room.race_start_ts = ts + 3200
             room.next_elim_ts = 0
             room.elim_round = 0
             room.elim_winner_id = ""
         return room
+
+    def list_rooms(self) -> list[dict[str, Any]]:
+        return [r.summary_payload() for r in sorted(self.rooms.values(), key=lambda x: (-len(x.players), x.code))]
+
+    def reset_player_vehicle(
+        self,
+        pid: str,
+        pos: list[float] | None = None,
+        yaw: float | None = None,
+        now_ms: int | None = None,
+    ) -> tuple[GameRoom | None, PlayerSession | None]:
+        room, p = self.get_player(pid)
+        if not room or not p:
+            return None, None
+        ts = now_ms if now_ms is not None else int(time.time() * 1000)
+        if isinstance(pos, list) and len(pos) == 3:
+            nx, ny, nz = _fnum(pos[0], 0, -50_000, 50_000), _fnum(pos[1], 0, -500, 5_000), _fnum(pos[2], 0, -50_000, 50_000)
+            # Only nudge laterally if directly overlapping (< 3.5m); preserve side-by-side 6.8m grid alignment
+            for oid, other in room.players.items():
+                if oid != pid and math.hypot(nx - other.pos[0], nz - other.pos[2]) < 3.5:
+                    nx += 6.8
+            p.pos = [nx, ny, nz]
+        else:
+            p.pos = [p.spawn[0], p.spawn[1], p.spawn[2]]
+        p.vel = [0.0, 0.0, 0.0]
+        p.yaw = _fnum(yaw, p.spawn_yaw, -1000, 1000) if yaw is not None else p.spawn_yaw
+        p.quat = yaw_to_quat(p.yaw)
+        p.pitch = p.roll = p.speed_mps = p.steer = 0.0
+        p.violations = 0
+        p.ghost_until_ms = ts + SPAWN_GHOST_MS
+        p.last_packet_at = time.monotonic()
+        return room, p
 
     def step_elimination(self, room: GameRoom, now_ms: int) -> list[dict[str, Any]]:
         """Authoritative Asphalt-style elimination tick: eliminate last-place active driver when timer hits 0."""
@@ -669,11 +894,17 @@ class LobbyManager:
             p.violations -= 1
 
         p.pos, p.vel = [nx, ny, nz], [vx, vy, vz]
+        p.quat = c["q"]
         p.yaw, p.pitch, p.roll, p.steer = c["yaw"], c["pitch"], c["roll"], c["steer"]
+        p.wheel_spin = c["wheel_spin"]
+        p.brake_lights = c["brake_lights"]
         p.throttle, p.brake, p.handbrake, p.nitro = c["throttle"], c["brake"], c["handbrake"], c["nitro"]
         p.rpm, p.gear, p.drift_angle, p.speed_mps = c["rpm"], c["gear"], c["drift_angle"], speed
         p.lap = c["lap"]
         p.race_progress = c["progress"]
+        p.arena_score = max(p.arena_score, c["arena_score"])
+        p.has_crown = c["has_crown"]
+        p.drift_score = max(p.drift_score, c["drift_score"])
         p.last_packet_at = t
         if seq > 0:
             p.last_seq = seq
@@ -716,15 +947,74 @@ async def read_ws_frame(reader: asyncio.StreamReader) -> tuple[bool, int, bytes]
     return fin, op, bytes(b ^ mask[i & 3] for i, b in enumerate(raw)) if masked and raw else raw
 
 
-def detect_lan_ip() -> str:
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+def _ip_priority(ip_str: str) -> tuple[int, str]:
     try:
-        s.connect(("10.255.255.255", 1))
-        return str(s.getsockname()[0])
+        addr = ipaddress.IPv4Address(ip_str)
+    except ValueError:
+        return (9, ip_str)
+    if addr.is_loopback or addr.is_unspecified:
+        return (8, ip_str)
+    if addr.is_link_local:
+        if ip_str.startswith("169.254.169."):
+            return (7, ip_str)
+        return (4, ip_str)
+    if addr.is_private:
+        if ip_str.startswith("192.168."):
+            return (0, ip_str)
+        if ip_str.startswith("10."):
+            return (1, ip_str)
+        return (2, ip_str)
+    return (3, ip_str)
+
+
+def detect_lan_ips() -> list[str]:
+    """Discover offline LAN IPv4 addresses without requiring internet connectivity."""
+    found: set[str] = set()
+    # 1. UDP routing-table probes (sends zero packets; checks OS routing for common LAN subnets)
+    for target in ("192.168.1.255", "192.168.0.255", "192.168.43.1", "172.16.0.1", "10.255.255.255", "224.0.0.251"):
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            s.connect((target, 9))
+            ip = str(s.getsockname()[0])
+            if ip and not ip.startswith("127.") and ip != "0.0.0.0":
+                found.add(ip)
+        except OSError:
+            pass
+        finally:
+            s.close()
+
+    # 2. Local hostname resolution (offline /etc/hosts & OS interface resolver)
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = str(info[4][0])
+            if ip and not ip.startswith("127.") and ip != "0.0.0.0":
+                found.add(ip)
     except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
+        pass
+
+    # 3. OS interface command fallback (fast, zero-internet, skipped silently if unavailable)
+    if not any(_ip_priority(ip)[0] <= 2 for ip in found):
+        for cmd in (["hostname", "-I"], ["ifconfig"]):
+            try:
+                out = subprocess.check_output(cmd, stderr=subprocess.DEVNULL, timeout=0.35, text=True)
+                for m in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}\b", out):
+                    try:
+                        addr = ipaddress.IPv4Address(m)
+                    except ValueError:
+                        continue
+                    if not addr.is_loopback and not addr.is_unspecified and not addr.is_multicast and not m.endswith(".255"):
+                        found.add(m)
+                if found:
+                    break
+            except (OSError, subprocess.SubprocessError):
+                continue
+
+    ordered = sorted(found, key=_ip_priority)
+    return ordered if ordered else ["127.0.0.1"]
+
+
+def detect_lan_ip() -> str:
+    return detect_lan_ips()[0]
 
 
 class WSConnection:
@@ -773,6 +1063,8 @@ class WSConnection:
 class ApexHorizonServer:
     def __init__(self, host: str = "0.0.0.0", port: int = 8080) -> None:
         self.host, self.port = host, port
+        self.bound_port = port
+        self.lan_ips: list[str] = []
         self.lobby = LobbyManager()
         self.conns: dict[str, WSConnection] = {}
         self._running = False
@@ -781,12 +1073,20 @@ class ApexHorizonServer:
 
     async def start(self) -> None:
         self._running = True
-        self._server = await asyncio.start_server(self._on_client, self.host, self.port, reuse_address=True)
+        srv_kwargs: dict[str, Any] = {}
+        if os.name != "nt":
+            srv_kwargs["reuse_address"] = True
+        self._server = await asyncio.start_server(self._on_client, self.host, self.port, **srv_kwargs)
+        if self._server.sockets:
+            self.bound_port = int(self._server.sockets[0].getsockname()[1])
         self._tick_task = asyncio.create_task(self._tick_loop())
-        ip = detect_lan_ip()
-        print(f"\nAPEX HORIZON — Lightweight Server ({GAME_DIR})", flush=True)
-        print(f"  Local : http://127.0.0.1:{self.port}/", flush=True)
-        print(f"  LAN   : http://{ip}:{self.port}/  |  WS: ws://{ip}:{self.port}/ws\n", flush=True)
+        self.lan_ips = detect_lan_ips()
+        print(f"\nAPEX HORIZON — Offline & LAN Server ({GAME_DIR})", flush=True)
+        print(f"  Local : http://127.0.0.1:{self.bound_port}/", flush=True)
+        for ip in self.lan_ips:
+            if ip != "127.0.0.1":
+                print(f"  LAN   : http://{ip}:{self.bound_port}/  |  WS: ws://{ip}:{self.bound_port}/ws", flush=True)
+        print("", flush=True)
 
     async def stop(self) -> None:
         self._running = False
@@ -799,9 +1099,24 @@ class ApexHorizonServer:
             self._server.close()
             await self._server.wait_closed()
 
-    async def _send_http(self, writer: asyncio.StreamWriter, status: int, ctype: str, body: bytes, head_only: bool = False) -> None:
+    async def _send_http(
+        self,
+        writer: asyncio.StreamWriter,
+        status: int,
+        ctype: str,
+        body: bytes,
+        head_only: bool = False,
+        cache_control: str = "no-cache",
+    ) -> None:
         reason = {200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed"}.get(status, "OK")
-        hdr = f"HTTP/1.1 {status} {reason}\r\nContent-Type: {ctype}\r\nContent-Length: {len(body)}\r\nCache-Control: no-cache\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n".encode("ascii")
+        hdr = (
+            f"HTTP/1.1 {status} {reason}\r\n"
+            f"Content-Type: {ctype}\r\n"
+            f"Content-Length: {len(body)}\r\n"
+            f"Cache-Control: {cache_control}\r\n"
+            f"X-Content-Type-Options: nosniff\r\n"
+            f"Connection: close\r\n\r\n"
+        ).encode("ascii")
         try:
             writer.write(hdr if head_only else hdr + body)
             await writer.drain()
@@ -833,17 +1148,25 @@ class ApexHorizonServer:
             return
 
         head_only = method == "HEAD"
+        lan_ips = self.lan_ips or detect_lan_ips()
+        lan_urls = [f"http://{ip}:{self.bound_port}/" for ip in lan_ips]
         if path == "/health":
-            body = encode_packet("health", {"status": "ok", "rooms": len(self.lobby.rooms), "players": len(self.conns)}).encode("utf-8")
+            body = encode_packet("health", {
+                "status": "ok",
+                "offline": True,
+                "rooms": len(self.lobby.rooms),
+                "players": len(self.conns),
+                "lan_urls": lan_urls,
+            }).encode("utf-8")
             await self._send_http(writer, 200, "application/json; charset=utf-8", body, head_only)
             return
-        if path == "/source/main.py":
-            src_path = os.path.abspath(__file__) if "__file__" in globals() and __file__ else os.path.join(GAME_DIR, "main.py")
-            if os.path.isfile(src_path):
-                with open(src_path, "rb") as fh:
-                    await self._send_http(writer, 200, "text/plain; charset=utf-8", fh.read(), head_only)
-            else:
-                await self._send_http(writer, 404, "text/plain; charset=utf-8", b"404 Not Found", head_only)
+        if path == "/api/rooms":
+            body = json.dumps({
+                "rooms": self.lobby.list_rooms(),
+                "online": len(self.conns),
+                "lan_urls": lan_urls,
+            }, separators=(",", ":")).encode("utf-8")
+            await self._send_http(writer, 200, "application/json; charset=utf-8", body, head_only)
             return
 
         file_path = resolve_game_file(path)
@@ -852,8 +1175,9 @@ class ApexHorizonServer:
             return
         ext = os.path.splitext(file_path)[1].lower()
         ctype = MIME_TYPES.get(ext) or mimetypes.guess_type(file_path)[0] or "application/octet-stream"
+        cache_ctl = "public, max-age=3600" if path.startswith(("/fonts/", "/vendor/")) else "no-cache"
         with open(file_path, "rb") as fh:
-            await self._send_http(writer, 200, ctype, fh.read(), head_only)
+            await self._send_http(writer, 200, ctype, fh.read(), head_only, cache_control=cache_ctl)
 
     async def _handle_ws(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, ws_key: str) -> None:
         writer.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {compute_ws_accept(ws_key)}\r\n\r\n".encode("ascii"))
@@ -894,6 +1218,28 @@ class ApexHorizonServer:
         mtype, seq, data = decode_packet(text)
         if mtype == "ping":
             await conn.send_packet("pong", {"client_ts": data.get("client_ts", 0), "server_ts": int(time.time() * 1000)})
+        elif mtype == "host_room":
+            try:
+                room, _ = self.lobby.host_room(
+                    conn.player_id,
+                    str(data.get("callsign", "DRIVER")),
+                    str(data.get("vehicle", "apex-v10")),
+                    str(data.get("livery", "")) or None,
+                    str(data.get("tuning", "balanced")),
+                    str(data.get("circuit", "")) or None,
+                    str(data.get("mp_mode", "")) or None,
+                )
+                await self._broadcast(room.code, "room_state", room.state_payload())
+                await conn.send_packet("rooms_list", {"rooms": self.lobby.list_rooms(), "online": len(self.conns)})
+            except ValueError as exc:
+                await conn.send_packet("error", {"message": str(exc)})
+        elif mtype == "leave_room":
+            room, removed, new_host = self.lobby.leave_room(conn.player_id)
+            if room and removed and room.players:
+                await self._broadcast(room.code, "race_event", {"event": "peer_left", "player_id": conn.player_id})
+                await self._broadcast(room.code, "room_state", room.state_payload())
+                if new_host:
+                    await self._broadcast(room.code, "race_event", {"event": "host_migrated", "host_id": new_host})
         elif mtype == "join_room":
             try:
                 room, _ = self.lobby.join_room(
@@ -936,6 +1282,8 @@ class ApexHorizonServer:
                 elim_interval_s=req_elim_s,
             )
             if room:
+                # Broadcast authoritative room_state FIRST so every client has its exact side-by-side spawn_index
+                await self._broadcast(room.code, "room_state", room.state_payload())
                 if room.mp_mode == "free_roam":
                     await self._broadcast(room.code, "race_event", {
                         "event": "mp_mode_start",
@@ -952,7 +1300,6 @@ class ApexHorizonServer:
                         "elim_interval_ms": room.elim_interval_ms,
                         "next_elim_ts": room.next_elim_ts,
                     })
-                await self._broadcast(room.code, "room_state", room.state_payload())
         elif mtype == "submit_result":
             room = self.lobby.record_telemetry_best(
                 conn.player_id,
@@ -1021,6 +1368,22 @@ class ApexHorizonServer:
                     "circuit": room.circuit,
                     "ts": int(time.time() * 1000),
                 })
+        elif mtype == "list_rooms":
+            await conn.send_packet("rooms_list", {"rooms": self.lobby.list_rooms(), "online": len(self.conns)})
+        elif mtype == "reset_vehicle":
+            room, p = self.lobby.reset_player_vehicle(
+                conn.player_id,
+                data.get("pos") if isinstance(data.get("pos"), list) else None,
+                data.get("yaw") if isinstance(data.get("yaw"), (int, float)) else None,
+            )
+            if room and p:
+                await self._broadcast(room.code, "race_event", {
+                    "event": "player_reset",
+                    "player_id": p.player_id,
+                    "pos": p.pos,
+                    "yaw": p.yaw,
+                    "ghost_until_ms": p.ghost_until_ms,
+                })
         elif mtype == "vehicle_state":
             ok, note = self.lobby.apply_state(conn.player_id, seq, data)
             if ok and note:
@@ -1034,6 +1397,7 @@ class ApexHorizonServer:
             await conn.close()
         room, removed, new_host = self.lobby.leave_room(pid)
         if room and removed and room.players:
+            await self._broadcast(room.code, "race_event", {"event": "peer_left", "player_id": pid})
             await self._broadcast(room.code, "room_state", room.state_payload())
             if new_host:
                 await self._broadcast(room.code, "race_event", {"event": "host_migrated", "host_id": new_host})
@@ -1088,15 +1452,27 @@ class _SelfTests(unittest.TestCase):
     def test_game_folder_assets_and_security(self) -> None:
         required_urls = (
             "/",
+            "/favicon.svg",
+            "/favicon.ico",
+            "/apple-touch-icon.png",
+            "/apple-touch-icon-precomposed.png",
             "/css/hud.css",
+            "/css/shop.css",
+            "/fonts/Rajdhani-Medium.ttf",
+            "/fonts/Rajdhani-SemiBold.ttf",
+            "/fonts/Rajdhani-Bold.ttf",
+            "/fonts/Exo2-Variable.ttf",
             "/vendor/three-bundle.js",
             "/js/textures.js",
             "/js/track.js",
             "/js/physics.js",
             "/js/traffic.js",
+            "/js/garage.js",
+            "/js/graphicsPresets.js",
             "/js/engine.js",
             "/js/audio.js",
             "/js/net.js",
+            "/js/input.js",
             "/js/main.js",
             "/models/cars.json",
             "/models/world.json",
@@ -1106,29 +1482,92 @@ class _SelfTests(unittest.TestCase):
             resolved = resolve_game_file(url)
             self.assertIsNotNone(resolved, f"Missing asset for {url}")
             self.assertTrue(os.path.isfile(str(resolved)))
+            self.assertGreater(os.path.getsize(str(resolved)), 0, f"Empty asset for {url}")
+
+        # Verify zero external http/https/CDN references in any shipped client runtime file
+        allowed_ns = ("http://www.w3.org/2000/svg", "http://www.w3.org/1999/xhtml")
+        for root_dir, _, files in os.walk(CLIENT_DIR):
+            for fname in files:
+                if fname.endswith(".test.mjs"):
+                    continue
+                if not fname.endswith((".html", ".css", ".js", ".mjs", ".svg")):
+                    continue
+                fpath = os.path.join(root_dir, fname)
+                with open(fpath, "r", encoding="utf-8", errors="ignore") as fh:
+                    text = fh.read()
+                for m in re.findall(r"https?://[^\s'\"`<>)]+", text):
+                    self.assertIn(m, allowed_ns, f"External URL {m} found in {fpath}")
+                self.assertNotIn("fonts.googleapis.com", text, f"External Google Fonts link in {fpath}")
+                self.assertNotIn("fonts.gstatic.com", text, f"External Google Fonts static link in {fpath}")
+
+        # Verify every <link>/<script> asset inside index.html and every url(...) in CSS exists locally
         with open(os.path.join(CLIENT_DIR, "index.html"), "r", encoding="utf-8") as fh:
             index_html = fh.read()
-        self.assertNotIn("http://", index_html)
-        self.assertNotIn("https://", index_html)
-        with open(os.path.join(MODELS_DIR, "cars.json"), "r", encoding="utf-8") as fh:
-            cars = json.load(fh).get("vehicles", {})
-        self.assertIn("raiden-rally", cars)
-        self.assertIn("titan-v12", cars)
-        with open(os.path.join(MODELS_DIR, "world.json"), "r", encoding="utf-8") as fh:
-            circuits = json.load(fh).get("circuits", {})
-        for ckey in VALID_CIRCUITS:
-            self.assertIn("barnFind", circuits.get(ckey, {}))
-        self.assertIsNone(resolve_game_file("/../main.py"))
+        for ref in re.findall(r"""(?:src|href)=["'](/[^"']+)["']""", index_html):
+            self.assertIsNotNone(resolve_game_file(ref), f"index.html asset missing: {ref}")
+        for css_name in ("css/hud.css", "css/shop.css"):
+            with open(os.path.join(CLIENT_DIR, css_name), "r", encoding="utf-8") as fh:
+                css_text = fh.read()
+            for u in re.findall(r"""url\(["']?([^)"']+)["']?\)""", css_text):
+                if not u.startswith("data:"):
+                    self.assertIsNotNone(resolve_game_file(u), f"{css_name} url missing: {u}")
+
+        # Verify local JSON models load cleanly offline
         with open(os.path.join(MODELS_DIR, "cars.json"), "r", encoding="utf-8") as fh:
             cars_data = json.load(fh)
-        self.assertIn("raiden-rally", cars_data["vehicles"])
-        self.assertIn("titan-v12", cars_data["vehicles"])
-        self.assertGreaterEqual(len(cars_data["vehicles"]), 6)
+        cars = cars_data.get("vehicles", {})
+        self.assertIn("raiden-rally", cars)
+        self.assertIn("titan-v12", cars)
+        self.assertGreaterEqual(len(cars), 6)
         with open(os.path.join(MODELS_DIR, "world.json"), "r", encoding="utf-8") as fh:
             world_data = json.load(fh)
+        circuits = world_data.get("circuits", {})
         for ckey in VALID_CIRCUITS:
-            self.assertIn("barnFind", world_data["circuits"][ckey])
+            self.assertIn("barnFind", circuits.get(ckey, {}))
+        with open(os.path.join(MODELS_DIR, "tuning.json"), "r", encoding="utf-8") as fh:
+            tuning_data = json.load(fh)
+        self.assertIn("presets", tuning_data)
+        self.assertIsNone(resolve_game_file("/../main.py"))
         self.assertIsNone(resolve_game_file("/models/../../etc/passwd"))
+
+    def test_offline_lan_ip_and_http_asset_responses(self) -> None:
+        ips = detect_lan_ips()
+        self.assertGreaterEqual(len(ips), 1)
+        for ip in ips:
+            ipaddress.IPv4Address(ip)
+
+        async def check_http() -> None:
+            srv = ApexHorizonServer("127.0.0.1", 0)
+            await srv.start()
+            try:
+                port = srv.bound_port
+                self.assertGreater(port, 0)
+                checks = [
+                    ("/", "text/html"),
+                    ("/favicon.svg", "image/svg+xml"),
+                    ("/favicon.ico", "image/x-icon"),
+                    ("/apple-touch-icon.png", "image/png"),
+                    ("/css/hud.css", "text/css"),
+                    ("/vendor/three-bundle.js", "application/javascript"),
+                    ("/fonts/Rajdhani-Bold.ttf", "font/ttf"),
+                    ("/models/world.json", "application/json"),
+                    ("/api/rooms", "application/json"),
+                ]
+                for path, expected_ctype in checks:
+                    r, w = await asyncio.open_connection("127.0.0.1", port)
+                    w.write(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode("ascii"))
+                    await w.drain()
+                    raw = await r.read()
+                    w.close()
+                    head, _, body = raw.partition(b"\r\n\r\n")
+                    head_txt = head.decode("iso-8859-1")
+                    self.assertIn("200 OK", head_txt, f"Expected 200 OK for {path}, got {head_txt}")
+                    self.assertIn(expected_ctype, head_txt, f"Unexpected Content-Type for {path}")
+                    self.assertGreater(len(body), 0, f"Empty HTTP body for {path}")
+            finally:
+                await srv.stop()
+
+        asyncio.run(check_http())
 
     def test_lobby_circuits_race_and_anticheat(self) -> None:
         lm = LobbyManager(AntiCheatConfig(max_speed_mps=100.0, teleport_slack_m=10.0))
@@ -1243,6 +1682,57 @@ class _SelfTests(unittest.TestCase):
         t.join(timeout=3.0)
         self.assertFalse(t.is_alive())
         self.assertEqual(errors, [])
+
+    def test_spawn_grid_overlap_ghost_and_proving_grounds(self) -> None:
+        lm = LobbyManager()
+        room, p1 = lm.join_room("p1", "ARENA-1", "Alpha")
+        lm.set_room_env("p1", "dusk", "clear", "proving-grounds")
+        lm.trigger_race_start("p1", now_ms=20_000, mp_mode="arena")
+        self.assertEqual((room.circuit, room.mp_mode, room.phase), ("proving-grounds", "arena", "countdown"))
+        self.assertEqual(p1.ghost_until_ms, 20_000 + SPAWN_GHOST_MS)
+        # Move p1 directly onto pad 1 so p2 must automatically shift to pad 2 (>= 6m separation)
+        pads = get_spawn_pads("proving-grounds", "arena")
+        p1.pos = [pads[1][0], pads[1][1], pads[1][2]]
+        _, p2 = lm.join_room("p2", "ARENA-1", "Bravo")
+        self.assertNotEqual(p2.spawn_index, 1)
+        self.assertGreaterEqual(math.hypot(p2.pos[0] - p1.pos[0], p2.pos[2] - p1.pos[2]), SPAWN_MIN_RADIUS_M)
+        # Disconnecting p1 frees slot 0 for p3
+        lm.leave_room("p1")
+        _, p3 = lm.join_room("p3", "ARENA-1", "Charlie")
+        self.assertEqual(p3.slot, 0)
+        # Reset vehicle grants 3s ghost protection without anti-cheat violation
+        _, p3_after = lm.reset_player_vehicle("p3", [42.0, 4.2, -12.0], 1.2, now_ms=30_000)
+        self.assertIsNotNone(p3_after)
+        self.assertEqual(p3_after.ghost_until_ms, 30_000 + SPAWN_GHOST_MS)
+        self.assertEqual(p3_after.violations, 0)
+        rooms = lm.list_rooms()
+        self.assertEqual(len(rooms), 1)
+        self.assertEqual(rooms[0]["room"], "ARENA-1")
+        self.assertEqual(rooms[0]["players"], 2)
+
+    def test_host_room_4_letter_code_status_and_side_by_side_grid(self) -> None:
+        lm = LobbyManager()
+        room, host = lm.host_room("p1", "KAI_APEX", "apex-v10", "#e11d48", "balanced", "coastal", "custom_race")
+        self.assertRegex(room.code, r"^[A-Z]{4}$")
+        self.assertTrue(host.is_host)
+        _, guest = lm.join_room("p2", room.code, "RIVAL_TWO", "porsche-911", "#00f0ff", "track")
+        state = room.state_payload()
+        self.assertEqual(len(state["players"]), 2)
+        self.assertEqual(state["players"][0]["callsign"], "KAI_APEX")
+        self.assertEqual(state["players"][0]["status"], "HOST")
+        self.assertEqual(state["players"][1]["callsign"], "RIVAL_TWO")
+        self.assertEqual(state["players"][1]["status"], "READY")
+        # Road starting grid pads 0 and 1 sit cleanly side-by-side (same z, 6.8m apart)
+        pads = get_spawn_pads("coastal", "custom_race")
+        self.assertEqual(pads[0][2], pads[1][2])
+        self.assertAlmostEqual(abs(pads[1][0] - pads[0][0]), 6.8, places=2)
+        # Side-by-side track-space grid sync via reset_player_vehicle preserves exact coordinates
+        lm.reset_player_vehicle("p1", [240.0, 0.0, 12.0], 0.0, now_ms=50_000)
+        lm.reset_player_vehicle("p2", [246.8, 0.0, 12.0], 0.0, now_ms=50_000)
+        self.assertEqual(host.pos, [240.0, 0.0, 12.0])
+        self.assertEqual(guest.pos, [246.8, 0.0, 12.0])
+        ok, note = lm.apply_state("p2", 1, {"pos": [246.8, 0.0, 13.0], "vel": [0, 0, 25]}, now=guest.last_packet_at + 0.05)
+        self.assertTrue(ok and note is None)
 
 
 async def _serve(host: str, port: int, stop_event: asyncio.Event | None = None) -> None:

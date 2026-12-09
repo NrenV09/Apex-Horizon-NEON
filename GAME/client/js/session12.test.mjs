@@ -36,11 +36,11 @@ function makeMockCarModels() {
     vehicles: {
       "apex-v10": {
         name: "Apex V10",
-        maxSpeedMps: 94,
+        maxSpeedMps: 50,
         driveForce: 38,
         gripPeak: 26,
         brakeForce: 54,
-        gearThresholdsKmh: [0, 72, 130, 195, 255, 310, 360],
+        gearThresholdsKmh: [0, 46, 82, 118, 154, 190, 224],
       },
     },
   };
@@ -73,10 +73,10 @@ test("estimateCarMetrics reflects real Final Drive, Aero, and Tire Grip tradeoff
   ApexPhysics.setProTune(car, { finalDrive: 1.0, aeroDownforce: 0.5, tireGripBias: 0.0, rideHeight: 0.0, brakeBias: 1.0 });
   const stock = ApexPhysics.estimateCarMetrics(car);
 
-  // Top Speed 400+ style setup: tall final drive + low aero
+  // Top Speed setup: tall final drive + low aero (respecting < 220 km/h cap)
   ApexPhysics.setProTune(car, { finalDrive: 1.18, aeroDownforce: 0.1, tireGripBias: 0.0, rideHeight: -0.04, brakeBias: 1.0 });
   const topSpeed = ApexPhysics.estimateCarMetrics(car);
-  assert.ok(topSpeed.topSpeedKmh > stock.topSpeedKmh + 40, `Expected much higher top speed (${topSpeed.topSpeedKmh} vs ${stock.topSpeedKmh})`);
+  assert.ok(topSpeed.topSpeedKmh > stock.topSpeedKmh + 25 && topSpeed.topSpeedKmh < 220, `Expected higher capped top speed (${topSpeed.topSpeedKmh} vs ${stock.topSpeedKmh})`);
   assert.ok(topSpeed.aeroKgAt250 < stock.aeroKgAt250, "Low aero should reduce downforce at 250 km/h");
 
   // Apex Time Attack setup: max aero + max grip bias

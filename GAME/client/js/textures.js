@@ -96,6 +96,43 @@
     return canvas;
   }
 
+  function heightFieldToAoCanvas(heights, width, height, strength) {
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    const img = ctx.createImageData(width, height);
+    const d = img.data;
+    const s = strength || 1.25;
+
+    for (let y = 0; y < height; y++) {
+      const ym = (y - 1 + height) % height;
+      const yp = (y + 1) % height;
+      for (let x = 0; x < width; x++) {
+        const xm = (x - 1 + width) % width;
+        const xp = (x + 1) % width;
+        const center = heights[y * width + x];
+        const avgNbr = (
+          heights[ym * width + x] +
+          heights[yp * width + x] +
+          heights[y * width + xm] +
+          heights[y * width + xp]
+        ) * 0.25;
+        // Crevices (lower than neighbors) darken subtly for realistic PBR micro-occlusion
+        const cavity = Math.max(0, avgNbr - center);
+        const ao = Math.max(0.42, Math.min(1.0, 0.96 - cavity * s * 2.4 + (center - 0.5) * 0.14));
+        const byte = clampByte(ao * 255);
+        const idx = (y * width + x) * 4;
+        d[idx] = byte;
+        d[idx + 1] = byte;
+        d[idx + 2] = byte;
+        d[idx + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return canvas;
+  }
+
   function makeCanvas(w, h) {
     const c = document.createElement("canvas");
     c.width = w;
@@ -140,24 +177,27 @@
         const h = fbm * 0.34 + gravel * 0.32 + microGrit * 0.34 - wear * 0.09 - crack * 0.35;
         heights[y * size + x] = h;
 
-        const sparkle = microGrit > 0.94 ? 14 : 0;
-        const baseLum = 44 + (fbm - 0.5) * 18 + (gravel - 0.5) * 14 + (microGrit - 0.5) * 16 - wear * 10 - crack * 24 + sparkle;
+        const sparkle = microGrit > 0.93 ? 16 : 0;
+        // Deep obsidian wet street-racing asphalt for dramatic neon & headlight reflections
+        const baseLum = 27 + (fbm - 0.5) * 14 + (gravel - 0.5) * 11 + (microGrit - 0.5) * 12 - wear * 8 - crack * 16 + sparkle;
         const idx = (y * size + x) * 4;
-        aImg.data[idx] = clampByte(baseLum * 0.96);
-        aImg.data[idx + 1] = clampByte(baseLum * 1.0);
-        aImg.data[idx + 2] = clampByte(baseLum * 1.08);
+        aImg.data[idx] = clampByte(baseLum * 0.92);
+        aImg.data[idx + 1] = clampByte(baseLum * 0.98);
+        aImg.data[idx + 2] = clampByte(baseLum * 1.14);
         aImg.data[idx + 3] = 255;
 
-        const dryR = Math.max(0.46, Math.min(0.96, 0.85 - wear * 0.22 + (microGrit - 0.5) * 0.16 - crack * 0.28));
+        // Damp reflective street-racing tarmac with mirror sheen tire tracks & organic puddles
+        const puddleMask = Math.max(0, Math.min(1, (nPuddle + wear * 0.18 - 0.44) * 5.4));
+        const dryR = Math.max(0.08, Math.min(0.46, (0.36 - wear * 0.14 + (microGrit - 0.5) * 0.10 - crack * 0.18) * (1 - puddleMask * 0.65) + 0.08 * puddleMask));
         const dryByte = clampByte(dryR * 255);
         drImg.data[idx] = dryByte;
         drImg.data[idx + 1] = dryByte;
         drImg.data[idx + 2] = dryByte;
         drImg.data[idx + 3] = 255;
 
-        const puddleMask = Math.max(0, Math.min(1, (nPuddle + wear * 0.14 - 0.48) * 5.2));
-        const wetR = (0.36 + (microGrit - 0.5) * 0.10) * (1 - puddleMask) + 0.05 * puddleMask;
-        const wetByte = clampByte(Math.max(0.05, Math.min(0.54, wetR)) * 255);
+        // Mirror-like wet puddle roughness map (0.04 in puddles, 0.24 on damp aggregate)
+        const wetR = (0.24 + (microGrit - 0.5) * 0.08) * (1 - puddleMask) + 0.04 * puddleMask;
+        const wetByte = clampByte(Math.max(0.04, Math.min(0.36, wetR)) * 255);
         wrImg.data[idx] = wetByte;
         wrImg.data[idx + 1] = wetByte;
         wrImg.data[idx + 2] = wetByte;
@@ -196,7 +236,8 @@
     aCtx.fillRect(0, 384, size, 2);
 
     const normalCanvas = heightFieldToNormalCanvas(heights, size, size, 1.35);
-    return { albedoCanvas, normalCanvas, dryRoughCanvas, wetRoughCanvas };
+    const aoCanvas = heightFieldToAoCanvas(heights, size, size, 1.35);
+    return { albedoCanvas, normalCanvas, dryRoughCanvas, wetRoughCanvas, aoCanvas };
   }
 
   // 2. Concrete Road Shoulders & Painted Motorsport Rumble Curbs PBR Suite (256x256)
@@ -483,8 +524,8 @@
 
         if (lit) {
           const pick = rand();
-          const cTop = pick > 0.72 ? "#8ce8ff" : pick > 0.25 ? "#ffe1ad" : "#f6f9ff";
-          const cBot = pick > 0.72 ? "#42a5d6" : pick > 0.25 ? "#d99748" : "#b8cde8";
+          const cTop = pick > 0.78 ? "#00f0ff" : pick > 0.62 ? "#ff2a78" : pick > 0.28 ? "#ffd99a" : "#e6f4ff";
+          const cBot = pick > 0.78 ? "#007aa6" : pick > 0.62 ? "#9e0042" : pick > 0.28 ? "#c97b2b" : "#7fa9d9";
           const grad = aCtx.createLinearGradient(wx, wy, wx, wy + wh);
           grad.addColorStop(0, cTop);
           grad.addColorStop(1, cBot);
@@ -497,22 +538,28 @@
           eCtx.fillStyle = eGrad;
           eCtx.fillRect(wx, wy, ww, wh);
         } else {
-          // Dark reflective sky-tinted architectural curtain glass with subtle blind lines
+          // Deep obsidian-blue reflective cyberpunk tower glass
           const grad = aCtx.createLinearGradient(wx, wy, wx, wy + wh);
-          grad.addColorStop(0, "#243550");
-          grad.addColorStop(0.55, "#19263c");
-          grad.addColorStop(1, "#2a3b58");
+          grad.addColorStop(0, "#101828");
+          grad.addColorStop(0.55, "#090d16");
+          grad.addColorStop(1, "#142034");
           aCtx.fillStyle = grad;
           aCtx.fillRect(wx, wy, ww, wh);
         }
 
         // Center vertical sub-mullion bar
-        aCtx.fillStyle = "#192232";
+        aCtx.fillStyle = "#0b0f17";
         aCtx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
         eCtx.fillStyle = "#000000";
         eCtx.fillRect(wx + ww * 0.5 - 1, wy, 2, wh);
       }
     }
+
+    // Crisp horizontal neon accent bands on metro skyline towers
+    eCtx.fillStyle = "#00f0ff";
+    eCtx.fillRect(0, 6, w, 3);
+    eCtx.fillStyle = "#ff0055";
+    eCtx.fillRect(0, 260, w, 3);
 
     // Subtle concrete & glass micro-grain pass on albedo
     const aData = aCtx.getImageData(0, 0, w, h);
@@ -1303,6 +1350,217 @@
     return tex;
   }
 
+  function buildHighwaySignCanvas(routeCode, destination, subline, accentColor) {
+    const w = 512;
+    const h = 192;
+    const canvas = makeCanvas(w, h);
+    const ctx = canvas.getContext("2d");
+
+    // Deep retroreflective highway green / oceanic blue sign panel
+    ctx.fillStyle = accentColor || "#0f5132";
+    ctx.fillRect(0, 0, w, h);
+
+    // Subtle metallic brushed sheen
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "rgba(255,255,255,0.12)");
+    grad.addColorStop(0.5, "rgba(255,255,255,0.0)");
+    grad.addColorStop(1, "rgba(0,0,0,0.22)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+
+    // Crisp reflective white border
+    ctx.strokeStyle = "#f1f5f9";
+    ctx.lineWidth = 7;
+    ctx.strokeRect(10, 10, w - 20, h - 20);
+
+    // Route shield badge on left
+    ctx.fillStyle = "#f8fafc";
+    ctx.fillRect(28, 34, 96, 78);
+    ctx.fillStyle = "#0f172a";
+    ctx.fillRect(32, 38, 88, 22);
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "800 13px sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("HWY", 76, 49);
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "900 34px sans-serif";
+    ctx.fillText(routeCode || "01", 76, 86);
+
+    // Destination text
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#f8fafc";
+    ctx.font = "900 32px sans-serif";
+    ctx.fillText(String(destination || "APEX BAY").slice(0, 18), 144, 62);
+    ctx.fillStyle = "#cbd5e1";
+    ctx.font = "700 20px sans-serif";
+    ctx.fillText(String(subline || "SCENIC PASS · 2 KM").slice(0, 24), 144, 102);
+
+    // Twin downward lane arrows
+    ctx.fillStyle = "#f8fafc";
+    for (const ax of [190, 360]) {
+      ctx.fillRect(ax - 7, 126, 14, 24);
+      ctx.beginPath();
+      ctx.moveTo(ax - 20, 148);
+      ctx.lineTo(ax + 20, 148);
+      ctx.lineTo(ax, 170);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return canvas;
+  }
+
+  // 16. Industrial Garage Showroom: Wet Reflective Concrete (Oil/Water Puddles), Radial Brushed Turntable & Midnight City Windows
+  function buildGarageFloorSuite() {
+    const size = 512;
+    const heights = new Float32Array(size * size);
+    const albedo = makeCanvas(size, size);
+    const aCtx = albedo.getContext("2d");
+    const aImg = aCtx.createImageData(size, size);
+
+    const roughness = makeCanvas(size, size);
+    const rCtx = roughness.getContext("2d");
+    const rImg = rCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const macro = tileableFbm(u, v, 4, 4, 211);
+        const micro = tileableFbm(u, v, 16, 3, 239);
+        const grit = seededHash(x, y, 257);
+        const puddleField = tileableFbm(u, v, 3, 4, 283);
+        const oilSwirl = tileableFbm(u + macro * 0.14, v - macro * 0.12, 5, 3, 307);
+
+        // Concrete slab expansion joints (2x2 poured concrete panels per tile)
+        const gx = Math.min(Math.abs((u * 2) % 1), 1 - Math.abs((u * 2) % 1));
+        const gy = Math.min(Math.abs((v * 2) % 1), 1 - Math.abs((v * 2) % 1));
+        const joint = (gx < 0.0085 || gy < 0.0085) ? 1.0 : 0.0;
+
+        // Smooth oil/water puddle mask
+        const puddleRaw = Math.max(0, Math.min(1, (puddleField - 0.44) / 0.20));
+        const puddleMask = puddleRaw * puddleRaw * (3 - 2 * puddleRaw);
+        const oilMask = Math.max(0, Math.min(1, (oilSwirl - 0.56) / 0.18)) * puddleMask;
+
+        // Flatten surface normals cleanly inside puddles so reflections streak sharp
+        const dryH = macro * 0.42 + micro * 0.36 + grit * 0.22 - joint * 0.55;
+        const h = dryH * (1.0 - puddleMask * 0.88) + 0.48 * (puddleMask * 0.88);
+        heights[y * size + x] = h;
+
+        // Dark architectural wet concrete base with subtle cool-slate & faint oil sheen tint
+        const shade = (24 + macro * 17 + micro * 10 + grit * 5) * (1 - puddleMask * 0.36) * (1 - joint * 0.52);
+        const oilR = oilMask * 8;
+        const oilG = oilMask * 14;
+        const oilB = oilMask * 20;
+
+        const idx = (y * size + x) * 4;
+        aImg.data[idx] = clampByte(shade * 0.88 + oilR);
+        aImg.data[idx + 1] = clampByte(shade * 0.96 + oilG);
+        aImg.data[idx + 2] = clampByte(shade * 1.12 + oilB);
+        aImg.data[idx + 3] = 255;
+
+        // Roughness map (multiplied by MeshPhysicalMaterial.roughness = 0.15):
+        // Puddles -> ultra-glossy mirror sheen; damp concrete surrounds -> richer contrast
+        const rNorm = (0.86 + micro * 0.14 + joint * 0.14) * (1.0 - puddleMask * 0.88) + 0.08 * puddleMask;
+        const rByte = clampByte(Math.max(0.06, Math.min(1.0, rNorm)) * 255);
+        rImg.data[idx] = rByte;
+        rImg.data[idx + 1] = rByte;
+        rImg.data[idx + 2] = rByte;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normal = heightFieldToNormalCanvas(heights, size, size, 0.95);
+    return { albedo, normal, roughness };
+  }
+
+  function buildTurntableSuite() {
+    const size = 512;
+    const heights = new Float32Array(size * size);
+    const albedo = makeCanvas(size, size);
+    const aCtx = albedo.getContext("2d");
+    const aImg = aCtx.createImageData(size, size);
+
+    const roughness = makeCanvas(size, size);
+    const rCtx = roughness.getContext("2d");
+    const rImg = rCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const nx = (x / size) * 2 - 1;
+        const ny = (y / size) * 2 - 1;
+        const r = Math.hypot(nx, ny);
+        const ang = Math.atan2(ny, nx);
+
+        // Sleek architectural satin-brushed gunmetal steel (zero high-frequency moiré rings)
+        const satinGrad = 0.5 + Math.sin(r * 26) * 0.06;
+        const fineGrain = seededHash(x, y, 331) * 0.05;
+        const angSector = ((ang + Math.PI) / (Math.PI * 2)) * 8;
+        const seamDist = Math.min(angSector % 1, 1 - (angSector % 1));
+        const radialSeam = (seamDist < 0.006 && r > 0.28 && r < 0.96) ? 1.0 : 0.0;
+        const ringGroove = (Math.abs(r - 0.88) < 0.006 || Math.abs(r - 0.56) < 0.005) ? 1.0 : 0.0;
+        const outerBand = r > 0.89 && r < 0.985 ? 1.0 : 0.0;
+
+        const h = 0.5 + satinGrad * 0.08 + fineGrain - radialSeam * 0.28 - ringGroove * 0.30;
+        heights[y * size + x] = h;
+
+        const base = (30 + satinGrad * 14 + fineGrain * 18 - outerBand * 7) * (1 - radialSeam * 0.42) * (1 - ringGroove * 0.40);
+        const cyanTrim = (Math.abs(r - 0.88) < 0.0035) ? 1.0 : 0.0;
+
+        const idx = (y * size + x) * 4;
+        aImg.data[idx] = clampByte(base * 0.90 + cyanTrim * 10);
+        aImg.data[idx + 1] = clampByte(base * 0.98 + cyanTrim * 125);
+        aImg.data[idx + 2] = clampByte(base * 1.12 + cyanTrim * 145);
+        aImg.data[idx + 3] = 255;
+
+        const rough = Math.max(0.16, Math.min(0.55, 0.24 + outerBand * 0.14 + radialSeam * 0.25 + fineGrain));
+        const rByte = clampByte(rough * 255);
+        rImg.data[idx] = rByte;
+        rImg.data[idx + 1] = rByte;
+        rImg.data[idx + 2] = rByte;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normal = heightFieldToNormalCanvas(heights, size, size, 0.32);
+    return { albedo, normal, roughness };
+  }
+
+  function buildGarageCityEmissiveCanvas() {
+    const w = 256;
+    const h = 512;
+    const c = makeCanvas(w, h);
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#04070e";
+    ctx.fillRect(0, 0, w, h);
+
+    const cols = 16;
+    const rows = 44;
+    const cellW = w / cols;
+    const cellH = h / rows;
+    for (let r = 1; r < rows - 1; r++) {
+      const bandOn = seededHash(3, r, 409) > 0.28;
+      for (let col = 1; col < cols - 1; col++) {
+        const rnd = seededHash(col, r, 419);
+        if (!bandOn && rnd < 0.72) continue;
+        if (rnd < 0.44) continue;
+        const huePick = seededHash(col + 19, r + 7, 433);
+        let fill = "#7dd3fc";
+        if (huePick > 0.86) fill = "#fbbf24";
+        else if (huePick > 0.76) fill = "#f472b6";
+        else if (huePick > 0.48) fill = "#e0f7ff";
+        else fill = "#38bdf8";
+        ctx.globalAlpha = 0.32 + seededHash(col, r, 449) * 0.68;
+        ctx.fillStyle = fill;
+        ctx.fillRect(col * cellW + 2, r * cellH + 2.5, cellW - 4, cellH - 5);
+      }
+    }
+    ctx.globalAlpha = 1.0;
+    return c;
+  }
+
   const TEXTURE_COLORSPACE_SPEC = {
     srgb: [
       "asphaltAlbedo", "shoulderAlbedo", "curbAlbedo",
@@ -1312,12 +1570,13 @@
       "foliageBranchAlbedo", "palmFrondAlbedo", "shrubAlbedo", "cactusAlbedo", "grassAlpha",
       "carbonAlbedo", "tireAlbedo",
       "woodAlbedo", "metalDeckAlbedo", "particleSprite",
+      "garageFloorAlbedo", "turntableAlbedo", "garageCityEmissive",
     ],
     linear: [
-      "asphaltNormal", "asphaltDryRoughness", "asphaltWetRoughness",
+      "asphaltNormal", "asphaltDryRoughness", "asphaltWetRoughness", "asphaltAo",
       "shoulderNormal", "shoulderRoughness",
       "curbNormal", "curbRoughness",
-      "terrainNormal", "terrainRoughness",
+      "terrainNormal", "terrainRoughness", "terrainAo",
       "rockNormal", "rockRoughness",
       "facadeNormal", "facadeRoughness", "facadeMetalness",
       "barkNormal", "barkRoughness", "foliageNormal", "foliageRoughness",
@@ -1333,6 +1592,8 @@
       "woodNormal", "woodRoughness",
       "metalDeckNormal", "metalDeckRoughness",
       "waterNormal", "contactShadow",
+      "garageFloorNormal", "garageFloorRoughness",
+      "turntableNormal", "turntableRoughness",
     ],
   };
 
@@ -1353,13 +1614,17 @@
     const metal = buildAutomotiveMetalSuite();
     const tire = buildTireSuite();
     const timberSteel = buildTimberAndSteelSuite();
+    const garageFloor = buildGarageFloorSuite();
+    const turntable = buildTurntableSuite();
+    const garageCityEmissiveCanvas = buildGarageCityEmissiveCanvas();
 
     return {
-      // Road Asphalt (Dry & Wet Puddle Roughness)
+      // Road Asphalt (Dry & Wet Puddle Roughness + Micro-Crevice AO)
       asphaltAlbedo: configureTexture(THREE, asphalt.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso }),
       asphaltNormal: configureTexture(THREE, asphalt.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
       asphaltDryRoughness: configureTexture(THREE, asphalt.dryRoughCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
       asphaltWetRoughness: configureTexture(THREE, asphalt.wetRoughCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
+      asphaltAo: configureTexture(THREE, asphalt.aoCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
 
       // Shoulders & Rumble Curbs
       shoulderAlbedo: configureTexture(THREE, sc.shoulderAlbedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [2, 1] }),
@@ -1369,10 +1634,11 @@
       curbNormal: configureTexture(THREE, sc.curbNormal, { repeat: true, srgb: false, anisotropy: aniso }),
       curbRoughness: configureTexture(THREE, sc.curbRoughness, { repeat: true, srgb: false, anisotropy: aniso }),
 
-      // Mainland Biome Terrain
+      // Mainland Biome Terrain (+ Procedural AO)
       terrainAlbedo: configureTexture(THREE, terrain.albedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [44, 44] }),
       terrainNormal: configureTexture(THREE, terrain.normal, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [44, 44] }),
       terrainRoughness: configureTexture(THREE, terrain.roughness, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [44, 44] }),
+      terrainAo: configureTexture(THREE, terrain.roughness, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [44, 44] }),
 
       // Alpine Granite & Canyon Sandstone Strata
       rockAlbedo: configureTexture(THREE, rock.rockAlbedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [3, 2] }),
@@ -1431,10 +1697,19 @@
       waterNormal: configureTexture(THREE, buildWaterNormalCanvas(), { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [40, 40] }),
       contactShadow: configureTexture(THREE, buildSoftShadowCanvas(), { repeat: false, srgb: false, anisotropy: 1 }),
       particleSprite: configureTexture(THREE, buildParticleSpriteCanvas(), { repeat: false, srgb: true, anisotropy: 1 }),
+
+      // Main Menu Industrial Garage Showroom: Wet Concrete (Oil/Water Puddles), Radial Brushed Turntable & Midnight City Windows
+      garageFloorAlbedo: configureTexture(THREE, garageFloor.albedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [7, 7] }),
+      garageFloorNormal: configureTexture(THREE, garageFloor.normal, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [7, 7] }),
+      garageFloorRoughness: configureTexture(THREE, garageFloor.roughness, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [7, 7] }),
+      turntableAlbedo: configureTexture(THREE, turntable.albedo, { repeat: false, srgb: true, anisotropy: aniso }),
+      turntableNormal: configureTexture(THREE, turntable.normal, { repeat: false, srgb: false, anisotropy: aniso }),
+      turntableRoughness: configureTexture(THREE, turntable.roughness, { repeat: false, srgb: false, anisotropy: aniso }),
+      garageCityEmissive: configureTexture(THREE, garageCityEmissiveCanvas, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [1, 2] }),
     };
   }
 
-  const api = { createPbrTextures, TEXTURE_COLORSPACE_SPEC };
+  const api = { createPbrTextures, buildHighwaySignCanvas, TEXTURE_COLORSPACE_SPEC };
   if (typeof window !== "undefined") {
     window.ApexTextures = api;
   }

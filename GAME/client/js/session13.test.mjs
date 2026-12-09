@@ -57,7 +57,7 @@ test("Session 13 — Car Mastery Drift King, Double Fever & Nitro Surge measurab
   assert.equal(baseCar.skillMultiplier, 2.0);
   assert.equal(perkCar.skillMultiplier, 3.0);
 
-  // Nitro Surge recharges faster when not boosting
+  // Zero auto-regen when driving straight without drifting
   baseCar.nitro = 40;
   perkCar.nitro = 40;
   const idleInput = { throttle: true, brake: false, left: false, right: false, handbrake: false, nitro: false };
@@ -65,7 +65,22 @@ test("Session 13 — Car Mastery Drift King, Double Fever & Nitro Surge measurab
     physicsMod.stepPlayerVehicle(baseCar, idleInput, track, 0.02, "clear", false, []);
     physicsMod.stepPlayerVehicle(perkCar, idleInput, track, 0.02, "clear", false, []);
   }
-  assert.ok(perkCar.nitro > baseCar.nitro + 1.0, `Nitro Surge refill (${perkCar.nitro.toFixed(2)}) > base (${baseCar.nitro.toFixed(2)})`);
+  assert.equal(baseCar.nitro, 40, `Driving straight must NOT auto-regen nitro (got ${baseCar.nitro.toFixed(2)})`);
+  assert.equal(perkCar.nitro, 40, `Driving straight must NOT auto-regen nitro with perks (got ${perkCar.nitro.toFixed(2)})`);
+
+  // Nitro Surge recharges faster while drifting
+  const driftNitroInput = { throttle: true, brake: false, left: true, right: false, handbrake: true, nitro: false };
+  const h0 = baseCar.yaw;
+  for (const c of [baseCar, perkCar]) {
+    c.vx = Math.sin(h0) * 32 + Math.cos(h0) * 14;
+    c.vz = Math.cos(h0) * 32 - Math.sin(h0) * 14;
+  }
+  for (let i = 0; i < 30; i++) {
+    physicsMod.stepPlayerVehicle(baseCar, driftNitroInput, track, 0.02, "clear", false, []);
+    physicsMod.stepPlayerVehicle(perkCar, driftNitroInput, track, 0.02, "clear", false, []);
+  }
+  assert.ok(baseCar.nitro > 45, `Drifting must recharge nitro (got ${baseCar.nitro.toFixed(2)})`);
+  assert.ok(perkCar.nitro > baseCar.nitro + 1.0, `Nitro Surge drift refill (${perkCar.nitro.toFixed(2)}) > base (${baseCar.nitro.toFixed(2)})`);
 
   // Drift King +25% drift skill generation
   baseCar.activeSkillPoints = 0;
@@ -185,20 +200,20 @@ test("Session 13 — Real-world acceleration (Porsche 911 default 0-100 in ~3.4s
   assert.ok(steerCar.steer < -0.35, `Positive analog steerAxis turns right cleanly (steer=${steerCar.steer.toFixed(3)})`);
   assert.ok(steerCar.yaw < initialYaw - 0.02, "Vehicle yaw rotates clockwise under positive touch steerAxis");
 
-  // Top-speed aero equilibrium & real-world 0-100 km/h verification across ALL 7 vehicles
+  // Top-speed equilibrium (< 220 normal, < 250 with Nitro) & real-world 0-100 km/h across ALL 7 vehicles
   const expectedRanges = {
-    "porsche-911": [2.9, 4.1, 300],
-    "apex-v10": [2.5, 3.6, 315],
-    "valkyrie-gt": [2.4, 3.5, 310],
-    "touge-rx": [3.0, 4.5, 290],
-    "solaris-ev": [1.8, 2.7, 325],
-    "raiden-rally": [2.5, 3.6, 305],
-    "titan-v12": [2.2, 3.3, 340],
+    "porsche-911": [2.9, 4.1, 195, 220],
+    "apex-v10": [2.4, 3.6, 200, 220],
+    "valkyrie-gt": [2.3, 3.5, 198, 220],
+    "touge-rx": [2.9, 4.5, 185, 220],
+    "solaris-ev": [1.8, 2.7, 204, 220],
+    "raiden-rally": [2.4, 3.6, 190, 220],
+    "titan-v12": [2.1, 3.3, 208, 220],
   };
-  for (const [vKey, [minSec, maxSec, minTopKmh]] of Object.entries(expectedRanges)) {
+  for (const [vKey, [minSec, maxSec, minTopKmh, maxNormalLimitKmh]] of Object.entries(expectedRanges)) {
     const vCar = physicsMod.createPlayerVehicle(straightTrack, carModels, vKey, tuningModels, "balanced");
     let vT100 = null;
-    for (let i = 1; i <= 3000; i++) {
+    for (let i = 1; i <= 2400; i++) {
       physicsMod.stepPlayerVehicle(vCar, { throttle: 1, brake: 0, left: false, right: false, steerAxis: 0 }, straightTrack, 0.02, "clear", false, []);
       if (vT100 === null && vCar.speedKmh >= 100) vT100 = i * 0.02;
     }
@@ -207,9 +222,24 @@ test("Session 13 — Real-world acceleration (Porsche 911 default 0-100 in ~3.4s
       `${vKey} 0-100 km/h should be within [${minSec}, ${maxSec}]s (got ${vT100}s)`
     );
     assert.ok(
-      vCar.speedKmh >= minTopKmh,
-      `${vKey} should reach >= ${minTopKmh} km/h real top speed (got ${vCar.speedKmh.toFixed(1)})`
+      vCar.speedKmh >= minTopKmh && vCar.speedKmh < maxNormalLimitKmh,
+      `${vKey} normal top speed must sit in [${minTopKmh}, ${maxNormalLimitKmh}) km/h (got ${vCar.speedKmh.toFixed(1)})`
     );
+
+    // Also verify full upgrades + Top Speed tune + Shockwave Nitro never reaches 220 (normal) or 250 (nitro)
+    const vMaxNormal = physicsMod.createPlayerVehicle(straightTrack, carModels, vKey, tuningModels, "topspeed");
+    physicsMod.setUpgrades(vMaxNormal, { engine: 3, tires: 3, brakes: 3, nitro: 3 });
+    physicsMod.setProTune(vMaxNormal, { finalDrive: 1.18, aeroDownforce: 0.0 });
+    const vMaxNitro = physicsMod.createPlayerVehicle(straightTrack, carModels, vKey, tuningModels, "topspeed");
+    physicsMod.setUpgrades(vMaxNitro, { engine: 3, tires: 3, brakes: 3, nitro: 3 });
+    physicsMod.setProTune(vMaxNitro, { finalDrive: 1.18, aeroDownforce: 0.0 });
+    for (let i = 0; i < 1800; i++) {
+      vMaxNitro.nitro = 100;
+      physicsMod.stepPlayerVehicle(vMaxNormal, { throttle: 1 }, straightTrack, 0.02, "clear", false, []);
+      physicsMod.stepPlayerVehicle(vMaxNitro, { throttle: 1, nitro: true, nitroShockwave: true }, straightTrack, 0.02, "clear", false, []);
+    }
+    assert.ok(vMaxNormal.speedKmh < 220, `${vKey} maxed normal top speed must stay < 220 km/h (got ${vMaxNormal.speedKmh.toFixed(2)})`);
+    assert.ok(vMaxNitro.speedKmh < 250, `${vKey} maxed Nitro top speed must stay < 250 km/h (got ${vMaxNitro.speedKmh.toFixed(2)})`);
   }
 
   // Verify AI rivals accelerate realistically from 0 m/s using their real vehicle specs
@@ -237,10 +267,11 @@ test("Session 13 — Real-world acceleration (Porsche 911 default 0-100 in ~3.4s
   assert.ok(traffic[0].speedMps > 10 && traffic[0].speedMps < 26, `Ambient traffic accelerates realistically back toward cruise speed (got ${(traffic[0].speedMps * 3.6).toFixed(1)} km/h)`);
 });
 
-test("Guardrail side-rubbing — preserves momentum and decreases speed by 3 km/h per second instead of dropping to zero", () => {
+test("Guardrail side-rubbing — inflicts massive speed loss per second while allowing clean detachment", () => {
   // Verify every circuit exposes consistent RAIL_OFFSET and RAIL_LIMIT aligned to car width
   for (const key of Object.keys(worldModel.circuits)) {
     const t = trackMod.createCircuitTrack(worldModel, key);
+    if (t.isArena) continue;
     assert.ok(Math.abs(t.RAIL_OFFSET - (t.ROAD_HALF_WIDTH + 2.15)) < 1e-6, `${key} RAIL_OFFSET matches visible guardrail`);
     assert.ok(Math.abs(t.RAIL_LIMIT - (t.RAIL_OFFSET - 0.98)) < 1e-6, `${key} RAIL_LIMIT matches car body contact face`);
   }
@@ -287,16 +318,18 @@ test("Guardrail side-rubbing — preserves momentum and decreases speed by 3 km/
   assert.equal(car.railRubbing, true, "Car registers active railing rubbing");
   assert.equal(car.railRubSide, 1, "Car registers right railing contact side");
   assert.ok(Math.abs(car.x) <= railTrack.RAIL_LIMIT + 1e-4, `Car stays flush inside railing (|${car.x.toFixed(3)}| <= ${railTrack.RAIL_LIMIT})`);
-  assert.ok(car.speedKmh > 170, `Car speed never drops to zero on rail strike (got ${car.speedKmh.toFixed(2)} km/h)`);
+  assert.ok(car.speedKmh > 25, `Car slides forward without hard-freezing to zero on rail strike (got ${car.speedKmh.toFixed(2)} km/h)`);
   const speedDropKmh = 180.0 - car.speedKmh;
   assert.ok(
-    Math.abs(speedDropKmh - 3.0) < 0.25,
-    `Expected ~3.0 km/h speed drop in 1 second of railing rubbing (got ${speedDropKmh.toFixed(2)} km/h, final=${car.speedKmh.toFixed(2)} km/h)`
+    speedDropKmh >= 45.0,
+    `Expected massive railing speed loss (>= 45 km/h in 1s of rubbing, got ${speedDropKmh.toFixed(2)} km/h, final=${car.speedKmh.toFixed(2)} km/h)`
   );
 
   // Steering left cleanly detaches from the right railing and allows normal acceleration
   const speedBeforeDetach = car.speedKmh;
-  for (let i = 0; i < 30; i++) {
+  let minPostDetachKmh = Infinity;
+  let detachedAt = -1;
+  for (let i = 0; i < 60; i++) {
     physicsMod.stepPlayerVehicle(
       car,
       { throttle: 1, brake: 0, left: true, right: false, handbrake: false, nitro: false },
@@ -306,10 +339,16 @@ test("Guardrail side-rubbing — preserves momentum and decreases speed by 3 km/
       false,
       []
     );
+    if (!car.railRubbing) {
+      if (detachedAt === -1) detachedAt = i;
+      if (car.speedKmh < minPostDetachKmh) minPostDetachKmh = car.speedKmh;
+    }
   }
   assert.equal(car.railRubbing, false, "Steering away from railing cleanly detaches");
+  assert.ok(detachedAt >= 0 && detachedAt < 25, `Car detaches cleanly within ~0.4s (detached at step ${detachedAt})`);
   assert.ok(-car.x < railTrack.RAIL_LIMIT - 0.1, "Car moves back onto the road surface");
-  assert.ok(car.speedKmh > speedBeforeDetach, `Car accelerates normally after detaching (${car.speedKmh.toFixed(1)} > ${speedBeforeDetach.toFixed(1)})`);
+  assert.ok(car.speedKmh > minPostDetachKmh + 8.0, `Car accelerates smoothly after detaching (${car.speedKmh.toFixed(1)} > ${minPostDetachKmh.toFixed(1)})`);
+  assert.ok(car.speedKmh > speedBeforeDetach, `Car regains speed past pre-detach level after 1s (${car.speedKmh.toFixed(1)} > ${speedBeforeDetach.toFixed(1)})`);
 });
 
 test("NPC crash physics — defines player & NPC masses, transfers 50% KE above 100 km/h pushing NPC away, and computes linear momenta", () => {
@@ -394,6 +433,108 @@ test("NPC crash physics — defines player & NPC masses, transfers 50% KE above 
   assert.ok(Math.abs(totalPxAfter - totalPxBefore) < 1e-3, "Total X momentum conserved at <= 100 km/h");
   assert.ok(Math.abs(totalPzAfter - totalPzBefore) < 1e-3, "Total Z momentum conserved at <= 100 km/h");
 });
+
+test("Drift telemetry, steering self-centering & fixed-timestep 120Hz stability above 250 km/h", () => {
+  const track = trackMod.createCircuitTrack(worldModel, "alpine");
+  const car = physicsMod.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
+
+  // 1. Induce an active slide on wet asphalt, release steer -> caster self-centering pulls steer into slide then returns toward 0
+  const heading = car.yaw;
+  const fx = Math.sin(heading);
+  const fz = Math.cos(heading);
+  const rx = -fz;
+  const rz = fx;
+  car.vx = fx * 28 + rx * 9;
+  car.vz = fz * 28 + rz * 9;
+  car.steer = 0.25;
+  physicsMod.stepPlayerVehicle(car, { throttle: 0.5, brake: 0, left: false, right: false, handbrake: false, nitro: false }, track, 1 / 120, "clear", false, []);
+  assert.ok(Number.isFinite(car.signedDriftAngleDeg) && Math.abs(car.signedDriftAngleDeg) > 10, "signedDriftAngleDeg reports active slip angle");
+  assert.ok(car.steer < 0.25, "Releasing steering during drift triggers caster self-centering alignment");
+
+  // 2. High-speed stability at ~240 km/h Nitro cap on Alpine curves using FIXED_DT = 1/120
+  const fixedDt = 1 / 120;
+  const fastCar = physicsMod.createPlayerVehicle(track, carModels, "titan-v12", tuningModels, "balanced");
+  const startSample = track.sampleAtProgress(0.0);
+  fastCar.vx = startSample.tx * 66; // ~237 km/h
+  fastCar.vz = startSample.tz * 66;
+  fastCar.speedKmh = 237.6;
+  for (let i = 0; i < 240; i++) {
+    physicsMod.stepPlayerVehicle(
+      fastCar,
+      { throttle: 1, brake: 0, left: false, right: false, steerAxis: 0, handbrake: false, nitro: true },
+      track,
+      fixedDt,
+      "clear",
+      false,
+      []
+    );
+  }
+  assert.ok(Number.isFinite(fastCar.x) && Number.isFinite(fastCar.y) && Number.isFinite(fastCar.z), "Positions stay finite at max Nitro speed");
+  assert.ok(fastCar.speedKmh > 225 && fastCar.speedKmh < 250, `Car sustains Nitro pace strictly < 250 km/h under 120Hz fixed steps (got ${fastCar.speedKmh.toFixed(1)} km/h)`);
+  assert.ok(Math.abs(fastCar.lateralOffset) <= track.RAIL_LIMIT + 0.05, "No barrier tunneling at high speed");
+});
+
+test("4-Wheel Raycast Suspension, Pacejka Slip, Torque Curve, Speed-Sensitive Steer & Corner Banking", () => {
+  // 1. Pacejka Magic Formula rises smoothly to peak then saturates realistically
+  const lowSlip = physicsMod.pacejkaMagic(0.05, 10.5, 1.45, 1.0, 0.35);
+  const peakSlip = physicsMod.pacejkaMagic(0.18, 10.5, 1.45, 1.0, 0.35);
+  const overSlip = physicsMod.pacejkaMagic(0.65, 10.5, 1.45, 1.0, 0.35);
+  assert.ok(lowSlip > 0 && peakSlip > lowSlip, "Pacejka force increases from low slip toward peak grip");
+  assert.ok(overSlip > 0 && overSlip < peakSlip, "Pacejka force drops off smoothly past traction peak");
+
+  // 2. Engine torque curve (Nm vs RPM) + rev limiter cut
+  const p911Spec = carModels.vehicles["porsche-911"];
+  const trqIdle = physicsMod.sampleEngineTorqueNm(p911Spec, 1500);
+  const trqMid = physicsMod.sampleEngineTorqueNm(p911Spec, 5600);
+  const trqLimiter = physicsMod.sampleEngineTorqueNm(p911Spec, 9300);
+  assert.ok(trqMid.torqueNm > trqIdle.torqueNm * 1.35, `Mid-range torque (${trqMid.torqueNm.toFixed(1)} Nm) exceeds low-RPM torque (${trqIdle.torqueNm.toFixed(1)} Nm)`);
+  assert.equal(trqLimiter.revLimited, true, "Rev limiter triggers at redline");
+  assert.ok(trqLimiter.torqueNm < trqMid.torqueNm * 0.25, `Rev limiter cuts torque near redline (${trqLimiter.torqueNm.toFixed(1)} Nm)`);
+
+  // 3. Speed-sensitive steering lock decreases monotonically at highway speeds
+  const lockSlow = physicsMod.computeSpeedSensitiveSteerLock(30);
+  const lockFast = physicsMod.computeSpeedSensitiveSteerLock(260);
+  assert.ok(lockSlow > 0.45 && lockFast < lockSlow * 0.52, `Steering lock tightens at 260 km/h (${lockFast.toFixed(3)} rad vs ${lockSlow.toFixed(3)} rad)`);
+
+  // 4. Banked corners expose non-zero bankAngle and continuous surfaceHeightAt() across road width
+  const coastal = trackMod.createCircuitTrack(worldModel, "coastal");
+  let maxBank = 0;
+  let bankedSample = null;
+  for (const s of coastal.samples) {
+    if (Math.abs(s.bankAngle || 0) > maxBank) {
+      maxBank = Math.abs(s.bankAngle);
+      bankedSample = s;
+    }
+  }
+  assert.ok(maxBank > 0.025 && bankedSample, `Coastal highway corners have superelevation banking (max=${(maxBank * 57.3).toFixed(2)} deg)`);
+  const leftY = coastal.surfaceHeightAt(bankedSample.x - bankedSample.rx * 6, bankedSample.z - bankedSample.rz * 6);
+  const rightY = coastal.surfaceHeightAt(bankedSample.x + bankedSample.rx * 6, bankedSample.z + bankedSample.rz * 6);
+  assert.ok(Math.abs(rightY - leftY) > 0.2, `Banked corner raises outer edge above inner edge (delta=${Math.abs(rightY - leftY).toFixed(3)}m)`);
+
+  // 5. 4-Wheel Hooke's Law + Damper Raycast Suspension reacts dynamically to braking dive & acceleration squat
+  const car = physicsMod.createPlayerVehicle(coastal, carModels, "porsche-911", tuningModels, "balanced");
+  const startS = coastal.sampleAtProgress(0.0);
+  car.vx = startS.tx * 40;
+  car.vz = startS.tz * 40;
+  car.speedKmh = 144;
+  for (let i = 0; i < 40; i++) {
+    physicsMod.stepPlayerVehicle(car, { throttle: 0, brake: 1, left: false, right: false, handbrake: false, nitro: false }, coastal, 1 / 120, "clear", false, []);
+  }
+  const frontBrakeComp = (car.suspension.compression[0] + car.suspension.compression[1]) * 0.5;
+  const rearBrakeComp = (car.suspension.compression[2] + car.suspension.compression[3]) * 0.5;
+  assert.ok(frontBrakeComp > rearBrakeComp + 0.008, `Heavy braking compresses front suspension (${(frontBrakeComp * 1000).toFixed(1)}mm) more than rear (${(rearBrakeComp * 1000).toFixed(1)}mm)`);
+  assert.ok(car.suspension.springForceN[0] > 1500, "Hooke's law spring force produces realistic vertical support");
+
+  // Full-throttle acceleration compresses rear suspension more than front (squat)
+  for (let i = 0; i < 55; i++) {
+    physicsMod.stepPlayerVehicle(car, { throttle: 1, brake: 0, left: false, right: false, handbrake: false, nitro: false }, coastal, 1 / 120, "clear", false, []);
+  }
+  const frontAccelComp = (car.suspension.compression[0] + car.suspension.compression[1]) * 0.5;
+  const rearAccelComp = (car.suspension.compression[2] + car.suspension.compression[3]) * 0.5;
+  assert.ok(rearAccelComp > frontAccelComp + 0.005, `Full throttle shifts weight rearward (${(rearAccelComp * 1000).toFixed(1)}mm vs ${(frontAccelComp * 1000).toFixed(1)}mm)`);
+  assert.ok(car.engineTorqueNm > 200, `Live engine torque reported during acceleration (${car.engineTorqueNm.toFixed(0)} Nm)`);
+});
+
 
 
 

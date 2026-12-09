@@ -19,7 +19,7 @@
         [-12, 0.3, -90]
       ],
       "speedTrapU": 0.14,
-      "speedZone": { "name": "Marina Bay Speed Zone", "startU": 0.72, "endU": 0.88, "targets": [145, 190, 235] },
+      "speedZone": { "name": "Marina Bay Speed Zone", "startU": 0.72, "endU": 0.88, "targets": [125, 165, 198] },
       "driftZone": { "name": "Harbor Sweep Drift Zone", "startU": 0.42, "endU": 0.62, "targets": [900, 2200, 4000] },
       "barnFind": { "id": "bf-coastal", "name": "Marina Boatyard Barn", "relic": "1968 Coastal GT Prototype", "u": 0.33, "lateral": 13.5, "rewardCr": 4000 },
       "bonusBoards": [
@@ -68,7 +68,7 @@
         [-22, 0.8, -80]
       ],
       "speedTrapU": 0.44,
-      "speedZone": { "name": "Summit Ridge Speed Zone", "startU": 0.68, "endU": 0.85, "targets": [125, 165, 205] },
+      "speedZone": { "name": "Summit Ridge Speed Zone", "startU": 0.68, "endU": 0.85, "targets": [115, 150, 185] },
       "driftZone": { "name": "Kurogane Hairpins Drift Zone", "startU": 0.16, "endU": 0.38, "targets": [1200, 2800, 5000] },
       "barnFind": { "id": "bf-touge", "name": "Kurogane Timber Shed", "relic": "1986 Touge Group-B Chassis", "u": 0.62, "lateral": -12.8, "rewardCr": 4500 },
       "bonusBoards": [
@@ -112,7 +112,7 @@
         [-10, 1.6, -75]
       ],
       "speedTrapU": 0.12,
-      "speedZone": { "name": "Skyline Express Speed Zone", "startU": 0.24, "endU": 0.42, "targets": [165, 215, 265] },
+      "speedZone": { "name": "Skyline Express Speed Zone", "startU": 0.24, "endU": 0.42, "targets": [140, 178, 212] },
       "driftZone": { "name": "Bayfront Interchange Drift Zone", "startU": 0.50, "endU": 0.72, "targets": [1000, 2400, 4400] },
       "barnFind": { "id": "bf-neon", "name": "Dockyard Container Vault", "relic": "1994 Wangan Twin-Turbo Spec", "u": 0.82, "lateral": 15.0, "rewardCr": 4500 },
       "bonusBoards": [
@@ -158,7 +158,7 @@
         [-35, 2.5, -95]
       ],
       "speedTrapU": 0.22,
-      "speedZone": { "name": "Glacier Chute Speed Zone", "startU": 0.62, "endU": 0.80, "targets": [140, 185, 230] },
+      "speedZone": { "name": "Glacier Chute Speed Zone", "startU": 0.62, "endU": 0.80, "targets": [125, 162, 195] },
       "driftZone": { "name": "Avalanche Hairpins Drift Zone", "startU": 0.34, "endU": 0.54, "targets": [1100, 2600, 4600] },
       "barnFind": { "id": "bf-alpine", "name": "Glacier Outpost Garage", "relic": "1974 Alpine Rally Stratos", "u": 0.57, "lateral": -13.2, "rewardCr": 5000 },
       "bonusBoards": [
@@ -203,7 +203,7 @@
         [35, 2.5, -155]
       ],
       "speedTrapU": 0.16,
-      "speedZone": { "name": "Red-Rock Straight Speed Zone", "startU": 0.28, "endU": 0.45, "targets": [165, 210, 255] },
+      "speedZone": { "name": "Red-Rock Straight Speed Zone", "startU": 0.28, "endU": 0.45, "targets": [138, 175, 208] },
       "driftZone": { "name": "Mesa Switchback Drift Zone", "startU": 0.58, "endU": 0.77, "targets": [1200, 2700, 4800] },
       "barnFind": { "id": "bf-canyon", "name": "Red-Rock Mesa Hangar", "relic": "1969 Sahara V12 Barchetta Relic", "u": 0.51, "lateral": 13.8, "rewardCr": 5500 },
       "bonusBoards": [
@@ -228,6 +228,67 @@
         { "x": 485, "z": -145, "w": 175, "h": 116 },
         { "x": 140, "z": -385, "w": 190, "h": 128 },
         { "x": -140, "z": -220, "w": 165, "h": 112 }
+      ]
+    },
+    "proving-grounds": {
+      "name": "Apex Proving Grounds",
+      "subtitle": "800m Stadium Arena · Mega-Ramps, Drift Figure-8, Container Slalom & Banked Oval",
+      "theme": "arena",
+      "isArena": true,
+      "arenaRadius": 400,
+      "roadHalfWidth": 22.0,
+      "subdivisions": 20,
+      "speedTrapU": 0.25,
+      "driftZone": { "name": "Figure-8 Drift Pad", "startU": 0.44, "endU": 0.62, "targets": [1200, 3000, 5500] },
+      "speedZone": { "name": "Banked Oval High-Speed", "startU": 0.08, "endU": 0.28, "targets": [155, 195, 230] },
+      "barnFind": {
+        "id": "bf-arena",
+        "name": "Proving Grounds Test Bunker",
+        "relic": "1998 GT1 Carbon Prototype",
+        "u": 0.86,
+        "lateral": -18.0,
+        "rewardCr": 6500
+      },
+      "controlPoints": [
+        [355, 0.0, 0],
+        [328, 0.0, 136],
+        [251, 0.0, 251],
+        [136, 0.0, 328],
+        [0, 0.0, 355],
+        [-136, 0.0, 328],
+        [-251, 0.0, 251],
+        [-328, 0.0, 136],
+        [-355, 0.0, 0],
+        [-328, 0.0, -136],
+        [-251, 0.0, -251],
+        [-136, 0.0, -328],
+        [0, 0.0, -355],
+        [136, 0.0, -328],
+        [251, 0.0, -251],
+        [328, 0.0, -136]
+      ],
+      "bonusBoards": [
+        { "id": "pg1", "u": 0.05, "lateral": -6.0, "xp": 1500 },
+        { "id": "pg2", "u": 0.27, "lateral": 5.5, "xp": 2000 },
+        { "id": "pg3", "u": 0.50, "lateral": -5.5, "xp": 2500 },
+        { "id": "pg4", "u": 0.72, "lateral": 6.0, "xp": 3000 },
+        { "id": "pg5", "u": 0.92, "lateral": -4.0, "xp": 5000 }
+      ],
+      "ground": {
+        "ocean": { "center": [0, -14.0, 0], "size": [2200, 1.0, 2200], "color": [0.10, 0.12, 0.16] },
+        "mainland": { "center": [0, -7.2, 0], "size": [940, 1.4, 940], "color": [0.16, 0.18, 0.22] }
+      },
+      "skylineTowers": [
+        { "x": -460, "z": -380, "w": 42, "h": 95 },
+        { "x": 470, "z": -360, "w": 38, "h": 110 },
+        { "x": 450, "z": 390, "w": 44, "h": 88 },
+        { "x": -450, "z": 380, "w": 40, "h": 102 }
+      ],
+      "mountainPeaks": [
+        { "x": -560, "z": 0, "w": 220, "h": 115 },
+        { "x": 560, "z": 0, "w": 220, "h": 122 },
+        { "x": 0, "z": -560, "w": 240, "h": 118 },
+        { "x": 0, "z": 560, "w": 240, "h": 125 }
       ]
     }
   },

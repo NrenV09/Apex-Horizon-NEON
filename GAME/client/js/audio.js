@@ -15,8 +15,12 @@
     let ctx = null;
     let osc1 = null;
     let osc2 = null;
+    let osc3 = null;
     let engineFilter = null;
     let engineGain = null;
+    let exhaustFilter = null;
+    let exhaustGain = null;
+    let screechFilter = null;
     let screechGain = null;
     let scrapeGain = null;
     let rainGain = null;
@@ -41,29 +45,54 @@
 
       osc1 = ctx.createOscillator();
       osc2 = ctx.createOscillator();
+      osc3 = ctx.createOscillator();
+      osc3.type = "triangle";
+
       engineFilter = ctx.createBiquadFilter();
       engineFilter.type = "lowpass";
       engineFilter.frequency.value = 460;
+      engineFilter.Q.value = 1.8;
 
       engineGain = ctx.createGain();
       engineGain.gain.value = 0.0;
 
+      const osc3Gain = ctx.createGain();
+      osc3Gain.gain.value = 0.55;
+
       osc1.connect(engineFilter);
       osc2.connect(engineFilter);
+      osc3.connect(osc3Gain);
+      osc3Gain.connect(engineFilter);
       engineFilter.connect(engineGain);
       engineGain.connect(ctx.destination);
       osc1.start();
       osc2.start();
+      osc3.start();
 
       const bufferSize = ctx.sampleRate;
       const noiseBuf = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
       const data = noiseBuf.getChannelData(0);
       for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
 
+      // Filtered noise exhaust rumble tracking RPM & throttle load
+      const exhaustSrc = ctx.createBufferSource();
+      exhaustSrc.buffer = noiseBuf;
+      exhaustSrc.loop = true;
+      exhaustFilter = ctx.createBiquadFilter();
+      exhaustFilter.type = "lowpass";
+      exhaustFilter.frequency.value = 165;
+      exhaustFilter.Q.value = 2.4;
+      exhaustGain = ctx.createGain();
+      exhaustGain.gain.value = 0.0;
+      exhaustSrc.connect(exhaustFilter);
+      exhaustFilter.connect(exhaustGain);
+      exhaustGain.connect(ctx.destination);
+      exhaustSrc.start();
+
       const screechSrc = ctx.createBufferSource();
       screechSrc.buffer = noiseBuf;
       screechSrc.loop = true;
-      const screechFilter = ctx.createBiquadFilter();
+      screechFilter = ctx.createBiquadFilter();
       screechFilter.type = "bandpass";
       screechFilter.frequency.value = 1480;
       screechFilter.Q.value = 6.5;
@@ -111,6 +140,7 @@
       const p = PROFILES[activeProfile];
       osc1.type = p.wave1;
       osc2.type = p.wave2;
+      if (osc3) osc3.type = activeProfile === "ev" ? "sine" : "triangle";
     }
 
     function playTone(freqStart, freqEnd, dur, gainVal, type) {
@@ -273,6 +303,7 @@
       if (!ctx) return;
       const now = ctx.currentTime;
       if (engineGain) engineGain.gain.setTargetAtTime(0, now, 0.03);
+      if (exhaustGain) exhaustGain.gain.setTargetAtTime(0, now, 0.03);
       if (screechGain) screechGain.gain.setTargetAtTime(0, now, 0.03);
       if (scrapeGain) scrapeGain.gain.setTargetAtTime(0, now, 0.03);
       if (rainGain) rainGain.gain.setTargetAtTime(0, now, 0.04);
@@ -309,14 +340,44 @@
       const p = PROFILES[activeProfile];
       const rpmNorm = Math.max(0, Math.min(1, (car.rpm - 900) / 8200));
       const baseFreq = p.baseHz + rpmNorm * p.spanHz;
-      osc1.frequency.setTargetAtTime(baseFreq, now, 0.03);
-      osc2.frequency.setTargetAtTime(baseFreq * p.harmonic, now, 0.03);
-      engineFilter.frequency.setTargetAtTime(320 + rpmNorm * p.filterMax + (car.nitroActive ? 520 : 0), now, 0.04);
-      engineGain.gain.setTargetAtTime(0.042 + (throttleActive ? 0.052 : 0.0), now, 0.04);
+      const limiterFlutter = car.revLimiterActive ? (Math.sin(now * 92) > 0 ? 1.0 : 0.42) : 1.0;
+      const throttleLoad = throttleActive ? 1.0 : 0.0;
 
+      osc1.frequency.setTargetAtTime(baseFreq, now, 0.025);
+      osc2.frequency.setTargetAtTime(baseFreq * p.harmonic, now, 0.025);
+      if (osc3) {
+        osc3.frequency.setTargetAtTime(baseFreq * 0.5, now, 0.025);
+      }
+      engineFilter.frequency.setTargetAtTime(
+        300 + rpmNorm * p.filterMax + throttleLoad * 380 + (car.nitroActive ? 540 : 0),
+        now,
+        0.035
+      );
+      engineGain.gain.setTargetAtTime((0.038 + throttleLoad * 0.052 + rpmNorm * 0.015) * limiterFlutter, now, 0.035);
+
+      // Filtered noise exhaust rumble tracks RPM and throttle load (suppressed on EVs)
+      if (exhaustFilter && exhaustGain) {
+        const isEv = activeProfile === "ev";
+        const exhaustHz = 115 + rpmNorm * 360 + throttleLoad * 185 + (car.nitroActive ? 160 : 0);
+        const exhaustLevel = isEv ? 0.0 : (0.014 + throttleLoad * 0.036 + rpmNorm * 0.016) * limiterFlutter;
+        exhaustFilter.frequency.setTargetAtTime(exhaustHz, now, 0.04);
+        exhaustGain.gain.setTargetAtTime(exhaustLevel, now, 0.04);
+      }
+
+      // Tire screech pitch and volume driven directly by lateral slip angle & per-wheel slip ratio
       if (screechGain) {
-        const slipLevel = car.speedKmh > 35 && car.driftAngleDeg > 11 ? Math.min(0.07, (car.driftAngleDeg - 10) * 0.003) : 0;
-        screechGain.gain.setTargetAtTime(slipLevel, now, 0.05);
+        const slipArr = car.tireSlip || [0, 0, 0, 0];
+        const maxSlip = Math.max(slipArr[0] || 0, slipArr[1] || 0, slipArr[2] || 0, slipArr[3] || 0);
+        const latDeg = Math.max(car.driftAngleDeg || 0, Math.abs(car.rearSlipDeg || 0), Math.abs(car.frontSlipDeg || 0));
+        const speedGate = car.speedKmh > 20 ? Math.min(1, (car.speedKmh - 20) / 45) : 0;
+        const wetDamp = weather === "rain" ? 0.42 : 1.0;
+        const slipIntensity = Math.max(0, (latDeg - 6.5) / 26, (maxSlip - 0.16) / 0.65);
+        const screechLevel = Math.min(0.075, slipIntensity * 0.068 * speedGate * wetDamp);
+        if (screechFilter) {
+          const targetScreechHz = 1180 + Math.min(1.0, slipIntensity) * 620 + Math.min(260, (car.speedKmh || 0) * 1.1);
+          screechFilter.frequency.setTargetAtTime(targetScreechHz, now, 0.04);
+        }
+        screechGain.gain.setTargetAtTime(screechLevel, now, 0.04);
       }
       if (scrapeGain) {
         const rubLevel = car.railRubbing && car.speedKmh > 10 ? Math.min(0.065, 0.016 + (car.speedKmh / 260) * 0.048) : 0;
