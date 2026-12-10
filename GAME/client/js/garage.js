@@ -602,7 +602,7 @@ function buildGarageStudioEnv(THREE, pmremGenerator) {
 // MAIN GARAGE SHOWROOM BUILDER
 // =========================================================================
 
-export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSoftwareGl) {
+export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSoftwareGl, isTouchHighDpr = false) {
   const root = new THREE.Group();
   root.name = "ApexGarageShowroom";
   root.visible = false;
@@ -679,12 +679,11 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     metalness: 0.35,
     envMapIntensity: 0.95,
   });
-  const extinguisherRedMat = new THREE.MeshPhysicalMaterial({
+  const extinguisherRedMat = new THREE.MeshStandardMaterial({
     color: 0xc81e24,
-    roughness: 0.28,
-    metalness: 0.38,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
+    roughness: 0.25,
+    metalness: 0.42,
+    envMapIntensity: 1.25,
   });
   const tireMat = new THREE.MeshStandardMaterial({
     color: 0x171a20,
@@ -1057,16 +1056,14 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
 
   // Left & Rear-Left Floor-to-Ceiling Curtain Window Frames + DIAGONAL STRUCTURAL STEEL CROSS-BRACING
   const rainGlassTex = makeRainGlassNormalLikeTexture(THREE);
-  const curtainGlassMat = new THREE.MeshPhysicalMaterial({
+  const curtainGlassMat = new THREE.MeshStandardMaterial({
     color: 0x102036,
     map: rainGlassTex,
-    roughness: 0.08,
-    metalness: 0.10,
+    roughness: 0.10,
+    metalness: 0.15,
     transparent: true,
     opacity: 0.22,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.06,
-    envMapIntensity: 1.45,
+    envMapIntensity: 1.35,
     depthWrite: false,
   });
 
@@ -1539,42 +1536,46 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
 
     keyLight.intensity = config.directionalIntensity;
     keyLight.castShadow = Boolean(config.shadowsEnabled);
+    const effectiveGarageShadowSize = (isTouchHighDpr && config.shadowMapSize > 1024) ? 1024 : config.shadowMapSize;
+    const effectiveGarageShadowRadius = isTouchHighDpr ? Math.min(2.2, config.shadowRadius) : config.shadowRadius;
     const needShadowReset =
       !config.shadowsEnabled ||
-      keyLight.shadow.mapSize.x !== config.shadowMapSize ||
+      keyLight.shadow.mapSize.x !== effectiveGarageShadowSize ||
       lastShadowType !== config.shadowType;
     lastShadowType = config.shadowType || "none";
     if (needShadowReset && keyLight.shadow.map) {
       keyLight.shadow.map.dispose();
       keyLight.shadow.map = null;
     }
-    if (config.shadowsEnabled && config.shadowMapSize > 0) {
-      keyLight.shadow.mapSize.set(config.shadowMapSize, config.shadowMapSize);
+    if (config.shadowsEnabled && effectiveGarageShadowSize > 0) {
+      keyLight.shadow.mapSize.set(effectiveGarageShadowSize, effectiveGarageShadowSize);
       keyLight.shadow.bias = config.shadowBias;
       keyLight.shadow.normalBias = typeof config.shadowNormalBias === "number" ? config.shadowNormalBias : 0.02;
-      keyLight.shadow.radius = config.shadowRadius;
+      keyLight.shadow.radius = effectiveGarageShadowRadius;
       keyLight.shadow.camera.updateProjectionMatrix();
     }
 
     const isUltra = config.id === "ultra";
     rimAmberLight.visible = true;
-    rimAmberLight.intensity = isUltra ? 1.04 : config.id === "high" ? 0.96 : config.id === "medium" ? 0.88 : config.id === "dodo" ? 0.68 : 0.74;
+    rimAmberLight.intensity = isUltra ? 1.08 : config.id === "high" ? 0.98 : config.id === "medium" ? 0.88 : config.id === "dodo" ? 0.68 : 0.74;
     windowFillLight.visible = true;
-    windowFillLight.intensity = isUltra ? 0.92 : config.id === "high" ? 0.86 : config.id === "dodo" ? 0.64 : 0.78;
-    workshopWallLight.visible = config.id !== "dodo";
+    windowFillLight.intensity = isUltra ? 0.96 : config.id === "high" ? 0.88 : config.id === "dodo" ? 0.64 : 0.78;
+    // On high-DPI touch tablets, omit redundant directional + overhead point lights (PMREM already reflects overhead LED strips)
+    const compactTabletLights = Boolean(isTouchHighDpr);
+    workshopWallLight.visible = config.id !== "dodo" && !compactTabletLights;
 
-    overheadStripLightA.visible = accentLightsEnabled;
-    overheadStripLightB.visible = accentLightsEnabled;
+    overheadStripLightA.visible = accentLightsEnabled && !compactTabletLights;
+    overheadStripLightB.visible = accentLightsEnabled && !compactTabletLights;
     rimMagentaLight.visible = accentLightsEnabled;
-    cyanFillLight.visible = accentLightsEnabled;
-    chassisUnderglowLight.visible = accentLightsEnabled;
+    cyanFillLight.visible = accentLightsEnabled && !compactTabletLights;
+    chassisUnderglowLight.visible = config.id !== "dodo";
 
     // Calibrated studio PointLight fill on HIGH/ULTRA — cool ice-blue/cyan metallic rim accents
     const ptScale = isUltra ? 1.15 : 1.0;
-    overheadStripLightA.intensity = accentLightsEnabled ? 1.10 * ptScale : 0;
-    overheadStripLightB.intensity = accentLightsEnabled ? 1.00 * ptScale : 0;
-    rimMagentaLight.intensity = accentLightsEnabled ? 1.50 * ptScale : 0;
-    cyanFillLight.intensity = accentLightsEnabled ? 1.25 * ptScale : 0;
+    overheadStripLightA.intensity = (accentLightsEnabled && !compactTabletLights) ? 1.10 * ptScale : 0;
+    overheadStripLightB.intensity = (accentLightsEnabled && !compactTabletLights) ? 1.00 * ptScale : 0;
+    rimMagentaLight.intensity = accentLightsEnabled ? (compactTabletLights ? 1.95 : 1.50) * ptScale : 0;
+    cyanFillLight.intensity = (accentLightsEnabled && !compactTabletLights) ? 1.25 * ptScale : 0;
     if (!accentLightsEnabled) {
       chassisUnderglowLight.intensity = 0;
     }
@@ -1584,6 +1585,15 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     outerRingMat.emissiveIntensity = 1.65 * emissiveScale;
     innerRingMat.emissiveIntensity = 1.35 * emissiveScale;
   }
+
+  // Freeze static transform matrices across all ~120 static workshop/truss/skyline meshes
+  root.updateMatrixWorld(true);
+  root.traverse((node) => {
+    if (node === root || node === lightsGroup || node === turntableGroup) return;
+    if (node.isLight) return;
+    node.matrixAutoUpdate = false;
+    node.updateMatrix();
+  });
 
   // =========================================================================
   // 7. INTERACTIVE 360° CAMERA STATE & UPDATE
@@ -1602,11 +1612,11 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     // while the 360° camera orbits smoothly around the showroom.
     turntableGroup.rotation.y = 0;
 
-    if (!accentLightsEnabled || !underglowHex || underglowHex === "off") {
+    if (activePresetId === "dodo" || !underglowHex || underglowHex === "off") {
       chassisUnderglowLight.intensity = 0;
     } else {
       chassisUnderglowLight.color.set(underglowHex);
-      chassisUnderglowLight.intensity = 1.8 + Math.sin(elapsedSec * 3.0) * 0.25;
+      chassisUnderglowLight.intensity = (accentLightsEnabled ? 2.2 : 1.55) + Math.sin(elapsedSec * 3.0) * 0.25;
     }
     return pose;
   }

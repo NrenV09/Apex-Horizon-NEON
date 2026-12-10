@@ -21,6 +21,18 @@
       "speedTrapU": 0.14,
       "speedZone": { "name": "Marina Bay Speed Zone", "startU": 0.72, "endU": 0.88, "targets": [125, 165, 198] },
       "driftZone": { "name": "Harbor Sweep Drift Zone", "startU": 0.42, "endU": 0.62, "targets": [900, 2200, 4000] },
+      "shortcuts": [
+        { "id": "marina-tunnel-cut", "label": "MARINA TUNNEL SHORTCUT", "startU": 0.21, "endU": 0.36, "lateralPeak": -32.0, "yDelta": -1.6, "roadHalfWidth": 7.4, "style": "tunnel" },
+        { "id": "harbor-overpass-cut", "label": "HARBOR SPIRAL OVERPASS", "startU": 0.56, "endU": 0.71, "lateralPeak": -30.0, "yDelta": 5.8, "roadHalfWidth": 7.4, "style": "overpass" }
+      ],
+      "tunnels": [
+        { "id": "coastal-main-tunnel", "name": "OCEANFRONT EXPRESS TUNNEL", "startU": 0.44, "endU": 0.52, "material": "concrete", "archHeight": 7.8, "lightColor": "#00f0ff" },
+        { "id": "coastal-shortcut-tunnel", "name": "MARINA UNDERPASS BORE", "branchId": "marina-tunnel-cut", "startFrac": 0.18, "endFrac": 0.82, "material": "concrete", "archHeight": 7.2, "lightColor": "#38bdf8" }
+      ],
+      "bridges": [
+        { "id": "coastal-bay-bridge", "name": "APEX BAY SUSPENSION BRIDGE", "startU": 0.08, "endU": 0.19, "style": "suspension", "towerHeight": 28, "towerColor": "#e11d48" },
+        { "id": "coastal-spiral-overpass", "name": "HARBOR ELEVATED OVERPASS", "branchId": "harbor-overpass-cut", "startFrac": 0.12, "endFrac": 0.88, "style": "overpass", "towerColor": "#00e5ff" }
+      ],
       "barnFind": { "id": "bf-coastal", "name": "Marina Boatyard Barn", "relic": "1968 Coastal GT Prototype", "u": 0.33, "lateral": 13.5, "rewardCr": 4000 },
       "bonusBoards": [
         { "id": "c1", "u": 0.028, "lateral": -5.8, "xp": 1500 },
@@ -70,6 +82,16 @@
       "speedTrapU": 0.44,
       "speedZone": { "name": "Summit Ridge Speed Zone", "startU": 0.68, "endU": 0.85, "targets": [115, 150, 185] },
       "driftZone": { "name": "Kurogane Hairpins Drift Zone", "startU": 0.16, "endU": 0.38, "targets": [1200, 2800, 5000] },
+      "shortcuts": [
+        { "id": "kurogane-rock-cut", "label": "ROCK BORE SHORTCUT", "startU": 0.25, "endU": 0.41, "lateralPeak": -30.0, "yDelta": -1.4, "roadHalfWidth": 7.0, "style": "tunnel" }
+      ],
+      "tunnels": [
+        { "id": "touge-summit-rock", "name": "KUROGANE ROCK TUNNEL", "startU": 0.50, "endU": 0.59, "material": "rock", "archHeight": 7.4, "lightColor": "#f59e0b" },
+        { "id": "touge-shortcut-rock", "name": "KUROGANE BORE CUT", "branchId": "kurogane-rock-cut", "startFrac": 0.16, "endFrac": 0.84, "material": "rock", "archHeight": 7.0, "lightColor": "#fbbf24" }
+      ],
+      "bridges": [
+        { "id": "touge-gorge-bridge", "name": "KUROGANE GORGE SUSPENSION", "startU": 0.74, "endU": 0.86, "style": "suspension", "towerHeight": 24, "towerColor": "#f97316" }
+      ],
       "barnFind": { "id": "bf-touge", "name": "Kurogane Timber Shed", "relic": "1986 Touge Group-B Chassis", "u": 0.62, "lateral": -12.8, "rewardCr": 4500 },
       "bonusBoards": [
         { "id": "t1", "u": 0.05, "lateral": 5.2, "xp": 1500 },
@@ -114,6 +136,18 @@
       "speedTrapU": 0.12,
       "speedZone": { "name": "Skyline Express Speed Zone", "startU": 0.24, "endU": 0.42, "targets": [140, 178, 212] },
       "driftZone": { "name": "Bayfront Interchange Drift Zone", "startU": 0.50, "endU": 0.72, "targets": [1000, 2400, 4400] },
+      "shortcuts": [
+        { "id": "wangan-spiral-overpass", "label": "WANGAN SPIRAL OVERPASS", "startU": 0.16, "endU": 0.34, "lateralPeak": -36.0, "yDelta": 7.4, "roadHalfWidth": 8.0, "style": "overpass" },
+        { "id": "metro-subway-cut", "label": "METRO CONCRETE TUNNEL", "startU": 0.60, "endU": 0.75, "lateralPeak": -32.0, "yDelta": -2.8, "roadHalfWidth": 7.6, "style": "tunnel" }
+      ],
+      "tunnels": [
+        { "id": "neon-express-tunnel", "name": "SHUTO EXPRESS TUNNEL", "startU": 0.42, "endU": 0.51, "material": "concrete", "archHeight": 8.2, "lightColor": "#00f0ff" },
+        { "id": "neon-metro-tunnel", "name": "METRO SUBWAY SHORTCUT", "branchId": "metro-subway-cut", "startFrac": 0.16, "endFrac": 0.84, "material": "concrete", "archHeight": 7.4, "lightColor": "#ff0055" }
+      ],
+      "bridges": [
+        { "id": "neon-rainbow-bridge", "name": "NEO-TOKYO SUSPENSION BRIDGE", "startU": 0.80, "endU": 0.93, "style": "suspension", "towerHeight": 32, "towerColor": "#00e5ff" },
+        { "id": "neon-spiral-viaduct", "name": "WANGAN ELEVATED SPIRAL", "branchId": "wangan-spiral-overpass", "startFrac": 0.10, "endFrac": 0.90, "style": "overpass", "towerColor": "#ff0055" }
+      ],
       "barnFind": { "id": "bf-neon", "name": "Dockyard Container Vault", "relic": "1994 Wangan Twin-Turbo Spec", "u": 0.82, "lateral": 15.0, "rewardCr": 4500 },
       "bonusBoards": [
         { "id": "n1", "u": 0.03, "lateral": 6.8, "xp": 1500 },
@@ -160,6 +194,16 @@
       "speedTrapU": 0.22,
       "speedZone": { "name": "Glacier Chute Speed Zone", "startU": 0.62, "endU": 0.80, "targets": [125, 162, 195] },
       "driftZone": { "name": "Avalanche Hairpins Drift Zone", "startU": 0.34, "endU": 0.54, "targets": [1100, 2600, 4600] },
+      "shortcuts": [
+        { "id": "glacier-ice-cavern", "label": "GLACIER ICE TUNNEL", "startU": 0.24, "endU": 0.40, "lateralPeak": -32.0, "yDelta": -1.6, "roadHalfWidth": 7.2, "style": "ice-tunnel" }
+      ],
+      "tunnels": [
+        { "id": "alpine-main-ice", "name": "GLACIER ICE CAVERN", "startU": 0.55, "endU": 0.64, "material": "ice", "archHeight": 7.8, "lightColor": "#7dd3fc" },
+        { "id": "alpine-shortcut-ice", "name": "ICE BORE SHORTCUT", "branchId": "glacier-ice-cavern", "startFrac": 0.16, "endFrac": 0.84, "material": "ice", "archHeight": 7.2, "lightColor": "#38bdf8" }
+      ],
+      "bridges": [
+        { "id": "alpine-ravine-bridge", "name": "ALPINE RAVINE SUSPENSION", "startU": 0.08, "endU": 0.19, "style": "suspension", "towerHeight": 26, "towerColor": "#e2e8f0" }
+      ],
       "barnFind": { "id": "bf-alpine", "name": "Glacier Outpost Garage", "relic": "1974 Alpine Rally Stratos", "u": 0.57, "lateral": -13.2, "rewardCr": 5000 },
       "bonusBoards": [
         { "id": "a1", "u": 0.035, "lateral": -5.6, "xp": 1500 },
@@ -205,6 +249,16 @@
       "speedTrapU": 0.16,
       "speedZone": { "name": "Red-Rock Straight Speed Zone", "startU": 0.28, "endU": 0.45, "targets": [138, 175, 208] },
       "driftZone": { "name": "Mesa Switchback Drift Zone", "startU": 0.58, "endU": 0.77, "targets": [1200, 2700, 4800] },
+      "shortcuts": [
+        { "id": "redrock-arch-bore", "label": "RED-ROCK BORE SHORTCUT", "startU": 0.28, "endU": 0.44, "lateralPeak": -34.0, "yDelta": -1.4, "roadHalfWidth": 7.4, "style": "tunnel" }
+      ],
+      "tunnels": [
+        { "id": "canyon-mesa-rock", "name": "MESA RED-ROCK TUNNEL", "startU": 0.62, "endU": 0.71, "material": "rock", "archHeight": 7.8, "lightColor": "#fb923c" },
+        { "id": "canyon-shortcut-rock", "name": "RED-ROCK ARCH BORE", "branchId": "redrock-arch-bore", "startFrac": 0.16, "endFrac": 0.84, "material": "rock", "archHeight": 7.2, "lightColor": "#f59e0b" }
+      ],
+      "bridges": [
+        { "id": "canyon-gorge-bridge", "name": "SAHARA GORGE SUSPENSION", "startU": 0.07, "endU": 0.18, "style": "suspension", "towerHeight": 26, "towerColor": "#d97706" }
+      ],
       "barnFind": { "id": "bf-canyon", "name": "Red-Rock Mesa Hangar", "relic": "1969 Sahara V12 Barchetta Relic", "u": 0.51, "lateral": 13.8, "rewardCr": 5500 },
       "bonusBoards": [
         { "id": "c1", "u": 0.04, "lateral": 6.0, "xp": 1500 },

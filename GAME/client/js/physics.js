@@ -513,6 +513,10 @@
       cameraTrauma: 0,
       railRubbing: false,
       railRubSide: 0,
+      // Session 11 — Active split-shortcut branch, enclosed tunnel & suspension bridge state
+      activeBranchId: null,
+      inTunnel: false,
+      onBridge: false,
       // Best-lap ghost recording
       currentLapFrames: [],
       bestLapFrames: null,
@@ -928,13 +932,30 @@
     return result;
   }
 
+  function getUpgradeNormFactor(upg) {
+    if (!upg) return 3;
+    if (
+      Number(upg.stageVersion) === 5 ||
+      (Number(upg.engine) || 0) > 3 ||
+      (Number(upg.tires) || 0) > 3 ||
+      (Number(upg.brakes) || 0) > 3 ||
+      (Number(upg.nitro) || 0) > 3
+    ) {
+      return 5;
+    }
+    return 3;
+  }
+
   function setUpgrades(car, upgrades) {
     if (!car || !upgrades) return;
+    const isFive = getUpgradeNormFactor(upgrades) === 5;
+    const cap = isFive ? 5 : 3;
     car.upgrades = {
-      engine: Math.max(0, Math.min(3, Number(upgrades.engine) || 0)),
-      tires: Math.max(0, Math.min(3, Number(upgrades.tires) || 0)),
-      brakes: Math.max(0, Math.min(3, Number(upgrades.brakes) || 0)),
-      nitro: Math.max(0, Math.min(3, Number(upgrades.nitro) || 0)),
+      engine: Math.max(0, Math.min(cap, Number(upgrades.engine) || 0)),
+      tires: Math.max(0, Math.min(cap, Number(upgrades.tires) || 0)),
+      brakes: Math.max(0, Math.min(cap, Number(upgrades.brakes) || 0)),
+      nitro: Math.max(0, Math.min(cap, Number(upgrades.nitro) || 0)),
+      stageVersion: isFive ? 5 : 3,
     };
   }
 
@@ -982,21 +1003,25 @@
     const upg = (car && car.upgrades) || { engine: 0, tires: 0, brakes: 0, nitro: 0 };
     const pt = (car && car.proTune) || { finalDrive: 1.0, aeroDownforce: 0.5, tireGripBias: 0.0, rideHeight: 0.0, brakeBias: 1.0 };
     const tuning = (car && car.tuning) || { gearRatio: 1.0, gripScale: 1.0 };
-    const engScale = 1.0 + (upg.engine || 0) * 0.045;
+    const denom = getUpgradeNormFactor(upg);
+    const engNorm = Math.max(0, Math.min(1, (upg.engine || 0) / denom));
+    const tireNorm = Math.max(0, Math.min(1, (upg.tires || 0) / denom));
+    const accelNorm = Math.max(0, Math.min(1, (upg.brakes || 0) / denom));
+    const engScale = 1.0 + engNorm * 0.135;
     const effGear = (tuning.gearRatio || 1.0) * pt.finalDrive;
     const aeroTopPenalty = 1.0 + (0.5 - pt.aeroDownforce) * 0.06;
     const rawTopKmh = Math.round(Math.min(MAX_NORMAL_TOP_MPS, spec.maxSpeedMps || 56) * Math.pow(engScale, 0.85) * effGear * aeroTopPenalty * 3.6);
     const topSpeedKmh = Math.min(Math.round(MAX_NORMAL_TOP_KMH), rawTopKmh);
     const massKg = (spec.massKg || 1480) * 1.08;
     const isEv = spec.audioProfile === "ev";
-    const powerW = (spec.powerKw || 380) * 1000 * (isEv ? 0.90 : 0.83) * engScale;
-    const tractionAcc = (spec.peakTractionG || 1.15) * 9.81 * (1.0 / Math.pow(effGear, 0.35));
+    const powerW = (spec.powerKw || 380) * 1000 * (isEv ? 0.90 : 0.83) * engScale * (1.0 + accelNorm * 0.14);
+    const tractionAcc = (spec.peakTractionG || 1.15) * 9.81 * (1.0 + accelNorm * 0.10) * (1.0 / Math.pow(effGear, 0.35));
     const avgPowerAcc = powerW / (massKg * 19.2);
     const eff0to100Acc = Math.min(tractionAcc * 0.88, avgPowerAcc * 0.94);
     const shiftPenalty = isEv ? 0.08 : 0.28;
     const zeroTo100Sec = Math.max(1.8, Math.min(8.5, Number((27.78 / Math.max(3.6, eff0to100Acc) + shiftPenalty).toFixed(2))));
     const aeroKgAt250 = Math.round(0.058 * (250 / 3.6) * (250 / 3.6) * (spec.gripPeak / 26.0) * (0.72 + pt.aeroDownforce * 0.68));
-    const latGripG = Number(((spec.gripPeak * (1 + (upg.tires || 0) * 0.06) * (tuning.gripScale || 1) * (1 + pt.tireGripBias)) / 18.2).toFixed(2));
+    const latGripG = Number(((spec.gripPeak * (1 + tireNorm * 0.18) * (tuning.gripScale || 1) * (1 + pt.tireGripBias)) / 18.2).toFixed(2));
     return { topSpeedKmh, zeroTo100Sec, aeroKgAt250, latGripG };
   }
 
@@ -1276,6 +1301,28 @@
     car.speedZoneTime = 0;
     car.nitro = 100;
     car.cameraTrauma = 0.12;
+    return true;
+  }
+
+  function applyRaceBoosters(car, boostersList) {
+    if (!car) return false;
+    const valid = [];
+    const seen = new Set();
+    const raw = Array.isArray(boostersList) ? boostersList : [];
+    for (let i = 0; i < raw.length; i++) {
+      const id = String(raw[i] || "").trim().toLowerCase();
+      if ((id === "nitro_starter" || id === "tuning_kit" || id === "extra_tank") && !seen.has(id)) {
+        seen.add(id);
+        valid.push(id);
+      }
+    }
+    car.activeBoosters = valid;
+    car.boosterNitroStarter = seen.has("nitro_starter");
+    car.boosterTuningKit = seen.has("tuning_kit");
+    car.nitroExtraTank = seen.has("extra_tank");
+    if (car.boosterNitroStarter) {
+      car.nitro = 100;
+    }
     return true;
   }
 
@@ -1593,21 +1640,27 @@
 
     const upg = car.upgrades || { engine: 0, tires: 0, brakes: 0, nitro: 0 };
     const perks = car.masteryPerks || {};
-    const engScale = 1.0 + (upg.engine || 0) * 0.045;
-    const tireScale = 1.0 + (upg.tires || 0) * 0.06;
-    const brakeScale = 1.0 + (upg.brakes || 0) * 0.08;
-    const nitroUpgScale = (1.0 + (upg.nitro || 0) * 0.14) * (perks.nitroSurge ? 1.08 : 1.0);
+    const upgDenom = getUpgradeNormFactor(upg);
+    const engNorm = Math.max(0, Math.min(1, (upg.engine || 0) / upgDenom));
+    const tireNorm = Math.max(0, Math.min(1, (upg.tires || 0) / upgDenom));
+    const brakeNorm = Math.max(0, Math.min(1, (upg.brakes || 0) / upgDenom));
+    const nitroNorm = Math.max(0, Math.min(1, (upg.nitro || 0) / upgDenom));
+    const engScale = (1.0 + engNorm * 0.135) * (car.boosterTuningKit ? 1.055 : 1.0);
+    const tireScale = 1.0 + tireNorm * 0.18;
+    const brakeScale = 1.0 + brakeNorm * 0.24;
+    const nitroUpgScale = (1.0 + nitroNorm * 0.42) * (perks.nitroSurge ? 1.08 : 1.0);
     const nitroRefillScale = perks.nitroSurge ? 1.35 : 1.0;
+    const nitroDrainScale = car.nitroExtraTank ? (1 / 1.35) : 1.0;
 
     if (nitro) {
-      car.nitro = Math.max(0, car.nitro - (20.0 / (1 + (upg.nitro || 0) * 0.14)) * dt);
+      car.nitro = Math.max(0, car.nitro - (20.0 / (1 + nitroNorm * 0.42)) * nitroDrainScale * dt);
     } else {
       // Drift-only Nitro refill (zero passive/auto regen when driving straight or coasting)
       const isActivelyDrifting = Boolean(car.driftActive) || (!car.airborne && car.speedKmh > 35 && (car.driftAngleDeg || 0) > 11);
       if (isActivelyDrifting) {
         car.driftDuration = (car.driftDuration || 0) + dt;
         const angleBonus = Math.min(18.0, (car.driftAngleDeg || 0) * 0.48);
-        const driftRate = (26.0 + angleBonus) * (1 + (upg.nitro || 0) * 0.18) * nitroRefillScale;
+        const driftRate = (26.0 + angleBonus) * (1 + nitroNorm * 0.54) * nitroRefillScale;
         car.nitro = Math.min(100, car.nitro + driftRate * dt);
       }
     }
@@ -1664,7 +1717,7 @@
     const brakeBiasScale = pt.brakeBias || 1.0;
 
     const aeroDragScale = 1.0 + ((pt.aeroDownforce !== undefined ? pt.aeroDownforce : 0.5) - 0.5) * 0.14;
-    const tireTractionBonus = 1.0 + (upg.tires || 0) * 0.045 + Math.max(0, pt.tireGripBias || 0) * 0.22;
+    const tireTractionBonus = (1.0 + tireNorm * 0.135 + brakeNorm * 0.08 + Math.max(0, pt.tireGripBias || 0) * 0.22) * (car.boosterTuningKit ? 1.055 : 1.0);
     const curTrackSample = track && track.sampleAtProgress ? track.sampleAtProgress(car.trackU || 0) : null;
     const slopeSin = curTrackSample ? (curTrackSample.ty || 0) * Math.sign(Math.cos(car.yaw - Math.atan2(curTrackSample.tx, curTrackSample.tz)) || 1) : 0;
 
@@ -1977,11 +2030,14 @@
     car.x += car.vx * dt;
     car.z += car.vz * dt;
 
-    const proj = track.projectPoint(car.x, car.z);
+    const proj = track.projectPoint(car.x, car.z, car.y);
     car.lateralOffset = proj.lateral;
     car.steerAngle = car.steer;
+    car.activeBranchId = proj.branchId || null;
+    car.inTunnel = Boolean(proj.inTunnel);
+    car.onBridge = Boolean(proj.onBridge);
 
-    // Wide Symmetrical Flat Launch Ramps ONLY (zero slanted barrel-roll ramps, roll = 0 on takeoff)
+    // Zero ramps on all circuits — keep grounded traction across shortcuts, tunnels & multi-elevation bridges
     const rampInfo = SCRATCH.rampEval;
     rampInfo.onRamp = false;
     rampInfo.heightOffset = 0;
@@ -1996,19 +2052,15 @@
     if (track.isArena && track.getArenaRampAt) {
       const ar = track.getArenaRampAt(car.x, car.z, rampInfo);
       nowOnFlatRamp = Boolean(ar && ar.onRamp);
-    } else if (track.evalFlatRampAt) {
-      const fr = track.evalFlatRampAt(car.x, car.z, rampInfo);
-      nowOnFlatRamp = Boolean(fr && fr.onRamp);
     }
 
-    // Flat launch ramps always present zero lateral bank (roll = 0)
     const roadBankRad = nowOnFlatRamp
       ? 0
       : (track.isArena
           ? (Math.hypot(car.x, car.z) > 322 ? 0.12 : 0)
           : ((proj.sample && typeof proj.sample.bankAngle === "number") ? proj.sample.bankAngle : 0));
     car.bankAngleRad = roadBankRad;
-    const groundY = track.surfaceHeightAt ? track.surfaceHeightAt(car.x, car.z, proj) : proj.sample.y;
+    const groundY = track.surfaceHeightAt ? track.surfaceHeightAt(car.x, car.z, proj, car.y) : proj.sample.y;
     const wasOnRamp = car.onRamp;
     const prevRampSlope = car.arenaRampSlope || 0.22;
     car.onRamp = nowOnFlatRamp && !car.airborne;
@@ -2292,71 +2344,75 @@
         Math.hypot(car.x - cz.x, car.z - cz.z) <= cz.radius &&
         car.y >= cz.y - 1.5
       );
-    } else if (Math.abs(proj.lateral) > railLimit) {
+    } else {
+      const activeRailLimit = typeof proj.railLimit === "number" ? proj.railLimit : railLimit;
       const sign = Math.sign(proj.lateral);
-      const excess = Math.abs(proj.lateral) - railLimit;
-      car.x -= proj.sample.rx * sign * excess;
-      car.z -= proj.sample.rz * sign * excess;
-      car.lateralOffset = sign * railLimit;
+      const throatOpen = (sign < 0 && Boolean(proj.railOpenLeft)) || (sign > 0 && Boolean(proj.railOpenRight));
+      if (!throatOpen && Math.abs(proj.lateral) > activeRailLimit) {
+        const excess = Math.abs(proj.lateral) - activeRailLimit;
+        car.x -= proj.sample.rx * sign * excess;
+        car.z -= proj.sample.rz * sign * excess;
+        car.lateralOffset = sign * activeRailLimit;
 
-      const tx = proj.sample.tx;
-      const tz = proj.sample.tz;
-      const nx = proj.sample.rx * sign;
-      const nz = proj.sample.rz * sign;
-      const vAlong = car.vx * tx + car.vz * tz;
-      const vInto = car.vx * nx + car.vz * nz;
-      const noseIntoRail = Math.sin(car.yaw) * nx + Math.cos(car.yaw) * nz;
-      const dirAlong = Math.abs(vAlong) > 0.15
-        ? Math.sign(vAlong)
-        : Math.sign(Math.sin(car.yaw) * tx + Math.cos(car.yaw) * tz || 1);
+        const tx = proj.sample.tx;
+        const tz = proj.sample.tz;
+        const nx = proj.sample.rx * sign;
+        const nz = proj.sample.rz * sign;
+        const vAlong = car.vx * tx + car.vz * tz;
+        const vInto = car.vx * nx + car.vz * nz;
+        const noseIntoRail = Math.sin(car.yaw) * nx + Math.cos(car.yaw) * nz;
+        const dirAlong = Math.abs(vAlong) > 0.15
+          ? Math.sign(vAlong)
+          : Math.sign(Math.sin(car.yaw) * tx + Math.cos(car.yaw) * tz || 1);
 
-      if (vInto > -0.05 || noseIntoRail > 0.01) {
-        car.railRubbing = true;
-        car.railRubSide = sign;
+        if (vInto > -0.05 || noseIntoRail > 0.01) {
+          car.railRubbing = true;
+          car.railRubSide = sign;
 
-        if (noseIntoRail > 0) {
-          const railYaw = Math.atan2(tx * dirAlong, tz * dirAlong);
-          let yawDiff = railYaw - car.yaw;
-          while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
-          while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
-          car.yaw += yawDiff * (1 - Math.exp(-16.0 * dt));
-        }
+          if (noseIntoRail > 0) {
+            const railYaw = Math.atan2(tx * dirAlong, tz * dirAlong);
+            let yawDiff = railYaw - car.yaw;
+            while (yawDiff > Math.PI) yawDiff -= Math.PI * 2;
+            while (yawDiff < -Math.PI) yawDiff += Math.PI * 2;
+            car.yaw += yawDiff * (1 - Math.exp(-16.0 * dt));
+          }
 
-        const postStepSpeedMps = Math.hypot(car.vx, car.vz);
-        const baseRailSpd = Math.min(preStepSpeedMps, postStepSpeedMps);
-        const wallFrictionScale = 1.0 - Math.min(0.32, 0.22 * dt);
-        let rubSpeedMps;
-        if (brake > 0.05) {
-          rubSpeedMps = Math.max(0, postStepSpeedMps * wallFrictionScale - RAIL_RUB_DECEL_MPS2 * dt);
-        } else if (baseRailSpd > 0.5) {
-          rubSpeedMps = Math.max(0, baseRailSpd * wallFrictionScale - RAIL_RUB_DECEL_MPS2 * dt);
-        } else {
-          rubSpeedMps = Math.min(postStepSpeedMps, 2.5);
-        }
+          const postStepSpeedMps = Math.hypot(car.vx, car.vz);
+          const baseRailSpd = Math.min(preStepSpeedMps, postStepSpeedMps);
+          const wallFrictionScale = 1.0 - Math.min(0.32, 0.22 * dt);
+          let rubSpeedMps;
+          if (brake > 0.05) {
+            rubSpeedMps = Math.max(0, postStepSpeedMps * wallFrictionScale - RAIL_RUB_DECEL_MPS2 * dt);
+          } else if (baseRailSpd > 0.5) {
+            rubSpeedMps = Math.max(0, baseRailSpd * wallFrictionScale - RAIL_RUB_DECEL_MPS2 * dt);
+          } else {
+            rubSpeedMps = Math.min(postStepSpeedMps, 2.5);
+          }
 
-        car.vx = tx * dirAlong * rubSpeedMps;
-        car.vz = tz * dirAlong * rubSpeedMps;
+          car.vx = tx * dirAlong * rubSpeedMps;
+          car.vz = tz * dirAlong * rubSpeedMps;
 
-        const slamStrength = Math.max(0, (vInto - 3.5) / 18.0);
-        const vIntoKmh = vInto * 3.6;
-        car.impactStrength = Math.min(1, slamStrength);
-        if (vInto > 11.5) {
-          car.cameraTrauma = Math.min(1, car.cameraTrauma + Math.min(0.42, slamStrength * 0.45));
-          events.heavyImpact = true;
-          events.impactX = car.x;
-          events.impactY = car.y + 0.6;
-          events.impactZ = car.z;
-          events.impactKmh = vIntoKmh;
-        }
-        if (vInto > 18.0) {
-          breakSkillChain(car);
-        }
-        if (!playerGhosted && (car.wallDamageCooldown || 0) <= 0 && noseIntoRail > 0.48 && vIntoKmh >= 98.0 && !car.wrecked) {
-          car.wallDamageCooldown = 0.6;
-          car.damage = Math.min(1.0, (car.damage || 0) + (vIntoKmh - 88.0) / 92.0);
-          if (vIntoKmh >= 135.0 || car.damage >= 1.0) {
-            if (triggerPlayerWreck(car, -nx, -nz, vIntoKmh)) {
-              events.playerWrecked = true;
+          const slamStrength = Math.max(0, (vInto - 3.5) / 18.0);
+          const vIntoKmh = vInto * 3.6;
+          car.impactStrength = Math.min(1, slamStrength);
+          if (vInto > 11.5) {
+            car.cameraTrauma = Math.min(1, car.cameraTrauma + Math.min(0.42, slamStrength * 0.45));
+            events.heavyImpact = true;
+            events.impactX = car.x;
+            events.impactY = car.y + 0.6;
+            events.impactZ = car.z;
+            events.impactKmh = vIntoKmh;
+          }
+          if (vInto > 18.0) {
+            breakSkillChain(car);
+          }
+          if (!playerGhosted && (car.wallDamageCooldown || 0) <= 0 && noseIntoRail > 0.48 && vIntoKmh >= 98.0 && !car.wrecked) {
+            car.wallDamageCooldown = 0.6;
+            car.damage = Math.min(1.0, (car.damage || 0) + (vIntoKmh - 88.0) / 92.0);
+            if (vIntoKmh >= 135.0 || car.damage >= 1.0) {
+              if (triggerPlayerWreck(car, -nx, -nz, vIntoKmh)) {
+                events.playerWrecked = true;
+              }
             }
           }
         }
@@ -2430,7 +2486,7 @@
         } else {
           const wx = car.x + nrx * ox + nfx * oz;
           const wz = car.z + nrz * ox + nfz * oz;
-          let wheelGroundY = track.surfaceHeightAt ? track.surfaceHeightAt(wx, wz, proj) : groundY;
+          let wheelGroundY = track.surfaceHeightAt ? track.surfaceHeightAt(wx, wz, proj, car.y) : groundY;
           if (useMeshRay) {
             // Cast suspension ray along chassis -y_car against registered flat ramp decks (zero allocation!)
             SCRATCH.vOrigin.set(wx, car.y + 0.95, wz);
@@ -2813,6 +2869,8 @@
         yaw: Math.atan2(s.tx, s.tz),
         pitch: -s.ty * 0.65,
         roll: 0,
+        activeShortcutId: null,
+        shortcutFrac: 0,
       };
     });
   }
@@ -2853,10 +2911,11 @@
         bot.yaw += (bot.yawVel || 0) * dt;
         bot.yawVel = (bot.yawVel || 0) * Math.exp((bot.wrecked ? -1.25 : -2.8) * dt);
 
-        const proj = track.projectPoint(bot.x, bot.z);
-        if (Math.abs(proj.lateral) > railLimit) {
+        const proj = track.projectPoint(bot.x, bot.z, bot.y);
+        const botRailLimit = typeof proj.railLimit === "number" ? proj.railLimit : railLimit;
+        if (Math.abs(proj.lateral) > botRailLimit) {
           const sign = Math.sign(proj.lateral);
-          const excess = Math.abs(proj.lateral) - railLimit;
+          const excess = Math.abs(proj.lateral) - botRailLimit;
           bot.x -= proj.sample.rx * sign * excess;
           bot.z -= proj.sample.rz * sign * excess;
           const nx = proj.sample.rx * sign;
@@ -3003,16 +3062,52 @@
         bot.shiftCooldown = 0.65;
       }
 
-      const du = (bot.speedMps * dt) / track.totalLength;
+      // Session 11 — AI Rival Split-Shortcut Branch Selection & Smooth Pathing
+      const scList = track.shortcuts || [];
+      let activeSc = (bot.activeShortcutId && track.shortcutMap) ? track.shortcutMap[bot.activeShortcutId] : null;
       const prevU = bot.u;
-      bot.u = (bot.u + du) % 1;
+
+      if (activeSc) {
+        const dFrac = (bot.speedMps * dt) / Math.max(20, activeSc.totalLength || 200);
+        bot.shortcutFrac = (bot.shortcutFrac || 0) + dFrac;
+        if (bot.shortcutFrac >= 1.0) {
+          bot.u = activeSc.endU;
+          bot.activeShortcutId = null;
+          bot.shortcutFrac = 0;
+          activeSc = null;
+        }
+      } else {
+        const du = (bot.speedMps * dt) / track.totalLength;
+        bot.u = (bot.u + du) % 1;
+        if (scList.length > 0) {
+          for (let si = 0; si < scList.length; si++) {
+            const sc = scList[si];
+            const crossedEntry = prevU <= sc.startU && bot.u >= sc.startU && (bot.u - prevU) < 0.15;
+            if (crossedEntry && ((bot.lap + i + si) % 2 === 0)) {
+              bot.activeShortcutId = sc.id;
+              bot.shortcutFrac = 0.02;
+              activeSc = sc;
+              break;
+            }
+          }
+        }
+      }
+
+      let s;
+      let laneClamp = Math.max(2.0, track.ROAD_HALF_WIDTH - 1.8);
+      if (activeSc && track.sampleBranchAtFrac) {
+        s = track.sampleBranchAtFrac(activeSc, bot.shortcutFrac);
+        bot.u = s.uMain;
+        laneClamp = Math.max(1.8, activeSc.ROAD_HALF_WIDTH - 1.6);
+      } else {
+        s = track.sampleAtProgress(bot.u);
+      }
       if (prevU > 0.85 && bot.u < 0.15) bot.lap += 1;
       bot.progress = (bot.lap - 1) + bot.u;
 
       const homeLane = typeof bot.homeLane === "number" ? bot.homeLane : bot.lane;
       bot.lane += (homeLane - bot.lane) * (1 - Math.exp(-1.8 * dt));
-      const s = track.sampleAtProgress(bot.u);
-      const waveLane = bot.lane + Math.sin(bot.progress * Math.PI * 8 + i * 2) * 1.1;
+      const waveLane = Math.max(-laneClamp, Math.min(laneClamp, bot.lane + Math.sin(bot.progress * Math.PI * 8 + i * 2) * 1.1));
       bot.x = s.x + s.rx * waveLane;
       bot.y = s.y;
       bot.z = s.z + s.rz * waveLane;
@@ -3497,37 +3592,145 @@
       }
     }
 
-    // Real-time race position across AI rivals + remote peers
+    // Real-time race position across human LAN racers + AI fill-in racers using lap, checkpoint progress & longitudinal spline distance
+    const totalLen = Math.max(500, Number(track && track.totalLength) || 3200);
+    const totalCps = Math.max(1, session.totalCheckpoints || 8);
     const racers = [];
+    const pLap = Math.max(1, Math.floor(car.lap || 1));
+    const pU = typeof car.trackU === "number" ? (((car.trackU % 1) + 1) % 1) : 0;
+    const pCp = Math.max(0, Math.floor(session.checkpointsPassed || car.checkpointIndex || 0));
     const playerProg = session.mode === "sprint"
-      ? (session.checkpointsPassed / Math.max(1, session.totalCheckpoints)) + (car.trackU * 0.08)
-      : (car.raceProgress || 0);
-    racers.push({ name: "YOU", isPlayer: true, progress: playerProg, vehicle: car.spec ? car.spec.name : "GT" });
-    const aiList = rivals || [];
-    for (let i = 0; i < aiList.length; i++) {
-      const r = aiList[i];
-      const rProg = session.mode === "sprint" ? Math.min(1.15, (r.progress || 0) / Math.max(0.2, session.sprintTargetU)) : (r.progress || 0);
-      racers.push({ name: r.name || `RIVAL ${i + 1}`, isPlayer: false, progress: rProg, vehicle: r.spec ? r.spec.name : "Rival" });
-    }
+      ? (session.checkpointsPassed / totalCps) + (pU * 0.08)
+      : (car.raceProgress || ((pLap - 1) + pU));
+    const playerLongM = session.mode === "sprint"
+      ? playerProg * totalLen
+      : ((pLap - 1) + pU) * totalLen;
+    const playerScore = (pLap - 1) * (totalLen * 10) + (pCp / totalCps) * (totalLen * 0.45) + playerLongM;
+    racers.push({
+      id: car.id || "local-player",
+      name: car.callsign || "YOU",
+      isPlayer: true,
+      isRemote: false,
+      isAi: false,
+      pfpId: car.pfpId || "apex_driver",
+      driverLevel: Math.max(0, Number(car.driverLevel || 0)),
+      carClass: car.carClass || "A",
+      lap: pLap,
+      cp: pCp,
+      progress: playerProg,
+      longitudinalM: playerLongM,
+      splineScore: playerScore,
+      vehicle: car.spec ? car.spec.name : "GT",
+      bestLapSec: Number(car.bestLapSec || 0),
+      pingMs: Math.max(1, Number(car.pingMs || 12)),
+    });
+
     const peers = remotePeers || [];
     for (let i = 0; i < peers.length; i++) {
       const rp = peers[i];
-      racers.push({ name: rp.callsign || "PEER", isPlayer: false, progress: rp.progress || 0, vehicle: rp.vehicle || "Online" });
+      if (!rp || rp.eliminated) continue;
+      const rLap = Math.max(1, Math.floor(rp.lap || 1));
+      let rU = 0;
+      if (track && typeof track.projectPoint === "function" && Number.isFinite(rp.x) && Number.isFinite(rp.z)) {
+        const proj = track.projectPoint(rp.x, rp.z, rp.y || 0);
+        rU = proj && typeof proj.u === "number" ? (((proj.u % 1) + 1) % 1) : 0;
+      } else if (typeof rp.progress === "number") {
+        rU = Math.max(0, Math.min(0.9999, rp.progress - Math.floor(rp.progress)));
+      }
+      const rCp = Math.max(0, Math.floor(rp.cp ?? Math.floor(((rLap - 1) + rU) * totalCps)));
+      const rProg = typeof rp.progress === "number" && rp.progress > 0 ? rp.progress : ((rLap - 1) + rU);
+      const rLongM = ((rLap - 1) + rU) * totalLen;
+      const rScore = (rLap - 1) * (totalLen * 10) + (rCp / totalCps) * (totalLen * 0.45) + rLongM;
+      racers.push({
+        id: rp.id || `peer-${i}`,
+        name: rp.callsign || "PEER",
+        isPlayer: false,
+        isRemote: true,
+        isAi: false,
+        pfpId: rp.pfpId || rp.pfp_id || "apex_helmet_cyan",
+        driverLevel: Math.max(0, Number(rp.driverLevel ?? rp.driver_level ?? 0)),
+        carClass: rp.carClass || "S",
+        lap: rLap,
+        cp: rCp,
+        progress: rProg,
+        longitudinalM: rLongM,
+        splineScore: rScore,
+        vehicle: rp.vehicle || "Online",
+        bestLapSec: Number(rp.bestLapSec || rp.best_lap || 0),
+        finishTimeSec: Number(rp.finishTimeSec || rp.finish_time || 0),
+        pingMs: Math.max(1, Number(rp.pingMs || rp.ping_ms || 14)),
+      });
     }
-    racers.sort((a, b) => b.progress - a.progress);
+
+    const aiList = rivals || [];
+    const maxAiFill = peers.length > 0 ? Math.max(0, 8 - racers.length) : aiList.length;
+    for (let i = 0; i < Math.min(aiList.length, maxAiFill); i++) {
+      const r = aiList[i];
+      if (!r || r.eliminated) continue;
+      const rProg = session.mode === "sprint"
+        ? Math.min(1.15, (r.progress || 0) / Math.max(0.2, session.sprintTargetU))
+        : (r.progress || 0);
+      const rLap = Math.max(1, Math.floor(r.lap || (Math.floor(rProg) + 1)));
+      const rU = Math.max(0, Math.min(0.9999, rProg - Math.floor(rProg)));
+      const rCp = Math.floor(rProg * totalCps);
+      const rLongM = ((rLap - 1) + rU) * totalLen;
+      const rScore = (rLap - 1) * (totalLen * 10) + (rCp / totalCps) * (totalLen * 0.45) + rLongM;
+      racers.push({
+        id: r.id || `ai-${i + 1}`,
+        name: r.name || `RIVAL ${i + 1}`,
+        isPlayer: false,
+        isRemote: false,
+        isAi: true,
+        pfpId: r.pfpId || "apex_helmet_cyan",
+        driverLevel: Math.max(0, Number(r.driverLevel ?? (i + 2))),
+        carClass: r.carClass || "A",
+        lap: rLap,
+        cp: rCp,
+        progress: rProg,
+        longitudinalM: rLongM,
+        splineScore: rScore,
+        vehicle: r.spec ? r.spec.name : (r.vehicle || "Rival"),
+        bestLapSec: Number(r.bestLapSec || 0),
+        pingMs: 0,
+      });
+    }
+
+    racers.sort((a, b) => b.splineScore - a.splineScore);
     session.totalDrivers = racers.length;
     session.totalRacers = racers.length;
     session.position = Math.max(1, racers.findIndex((r) => r.isPlayer) + 1);
 
     if (session.finished) {
       session.finishTimeSec = session.elapsedSec;
-      session.podium = racers.map((r, idx) => ({
-        rank: idx + 1,
-        name: r.name,
-        isPlayer: r.isPlayer,
-        vehicle: r.vehicle,
-        finishTimeSec: r.isPlayer ? session.elapsedSec : Math.max(5, session.elapsedSec + (playerProg - r.progress) * 28),
-      }));
+      const estLapSec = Math.max(12, session.elapsedSec / Math.max(1, session.totalLaps || 1));
+      session.podium = racers.map((r, idx) => {
+        const finSec = r.isPlayer
+          ? session.elapsedSec
+          : (r.finishTimeSec > 0
+            ? r.finishTimeSec
+            : Math.max(5, session.elapsedSec + (playerProg - r.progress) * 28 + (idx - (session.position - 1)) * 0.65));
+        const bLapSec = r.bestLapSec > 1
+          ? r.bestLapSec
+          : Math.max(8, finSec / Math.max(1, session.totalLaps || 1) - 0.4);
+        return {
+          rank: idx + 1,
+          id: r.id,
+          name: r.name,
+          isPlayer: r.isPlayer,
+          isRemote: r.isRemote,
+          isAi: r.isAi,
+          pfpId: r.pfpId,
+          driverLevel: r.driverLevel,
+          carClass: r.carClass,
+          vehicle: r.vehicle,
+          lap: r.lap,
+          cp: r.cp,
+          bestLapSec: bLapSec,
+          finishTimeSec: finSec,
+          pingMs: r.pingMs,
+          estLapSec,
+        };
+      });
       return { finished: true, podium: session.podium, position: session.position, recovered, recoveredMissedCp: recovered, checkpointHit };
     }
     return {
@@ -3769,6 +3972,7 @@
     setUpgrades,
     setProTune,
     setMasteryPerks,
+    applyRaceBoosters,
     estimateCarMetrics,
     computePerformanceIndex,
     setTransmissionMode,

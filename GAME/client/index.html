@@ -18,23 +18,24 @@
   <body data-state="title">
     <canvas id="gl-canvas" data-testid="game-canvas"></canvas>
 
-    <!-- Active Driving HUD (Clean, Flat, Razor-Sharp Layout) -->
+    <!-- Active Driving HUD (Session 10: Skewed Arcade Telemetry, Curved Drift-Nitro Arc, Circular Cyan Radar & Floating Rival Tags) -->
     <div id="hud-layer" class="hud-layer hidden" aria-live="polite">
       <div id="hud-boost-fx" class="hud-boost-fx" aria-hidden="true"></div>
+      <div id="hud-rival-tags" class="ah-rival-tags-layer" aria-hidden="true"></div>
 
-      <!-- TOP-LEFT: Pause Button + Position + Nearby Players + Minimap -->
+      <!-- TOP-LEFT: Pause Button + Skewed Position + Live Rival Ladder + Circular Cyan Radar Minimap -->
       <section class="a9-hud-tl" aria-label="Race standings and radar">
         <div class="a9-tl-head">
-          <button id="btn-pause-quick" class="a9-pause-btn" type="button" tabindex="-1" aria-label="Pause session (ESC)">
-            <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
+          <button id="btn-pause-quick" class="a9-pause-btn ah-hud-skew" type="button" tabindex="-1" aria-label="Pause session (ESC)">
+            <svg class="ah-hud-unskew" viewBox="0 0 20 20" width="16" height="16" aria-hidden="true">
               <rect x="3" y="2.5" width="4.5" height="15" fill="currentColor" />
               <rect x="12.5" y="2.5" width="4.5" height="15" fill="currentColor" />
             </svg>
           </button>
 
-          <div id="hud-race-strip" class="a9-pos-plate">
-            <span id="hud-pos-kicker" class="a9-pos-kicker">POS</span>
-            <div class="a9-pos-digits">
+          <div id="hud-race-strip" class="a9-pos-plate ah-hud-skew">
+            <span id="hud-pos-kicker" class="a9-pos-kicker ah-hud-unskew">POS</span>
+            <div class="a9-pos-digits ah-hud-unskew">
               <span id="hud-pos" class="a9-pos-val">1</span>
               <span id="hud-pos-total" class="a9-pos-total">/8</span>
             </div>
@@ -45,22 +46,43 @@
           <div class="a9-nearby-row is-you"><em class="a9-nr-rank">1.</em><strong class="a9-nr-name">YOU</strong></div>
         </div>
 
-        <div class="a9-minimap-circle" aria-label="Track minimap">
-          <svg id="minimap-svg" class="minimap-svg a9-minimap-svg" viewBox="0 0 156 156" width="108" height="108">
-            <rect x="1" y="1" width="154" height="154" rx="14" ry="14" fill="#111318" stroke="#2A2E39" stroke-width="1" />
-            <g id="minimap-arena-layer"></g>
-            <path id="minimap-track-bg" class="mm-track-bg" fill="none" />
-            <path id="minimap-track" class="mm-track" fill="none" />
-            <path id="minimap-drift-arc" class="mm-drift-arc" fill="none" />
-            <path id="minimap-speed-arc" class="mm-speed-arc" fill="none" />
-            <polygon id="minimap-trap" class="mm-trap" points="0,-5 5,0 0,5 -5,0" />
-            <g id="minimap-checkpoints"></g>
-            <g id="minimap-boards"></g>
-            <g id="minimap-traffic"></g>
-            <g id="minimap-rivals"></g>
-            <circle id="minimap-duel" class="mm-duel-ring" cx="-20" cy="-20" r="5" />
-            <circle id="minimap-ghost" cx="-20" cy="-20" r="3.2" fill="#9CA3AF" />
-            <circle id="minimap-player" cx="78" cy="78" r="5" fill="#FFE600" stroke="#111318" stroke-width="1.5" />
+        <div class="a9-minimap-circle ah-radar-circle" aria-label="Track radar minimap">
+          <svg id="minimap-svg" class="minimap-svg a9-minimap-svg" viewBox="0 0 156 156" width="118" height="118">
+            <defs>
+              <clipPath id="mm-circle-clip">
+                <circle cx="78" cy="78" r="73" />
+              </clipPath>
+              <radialGradient id="mm-radar-bg" cx="50%" cy="50%" r="55%">
+                <stop offset="0%" stop-color="#0a1f3d" stop-opacity="0.38" />
+                <stop offset="72%" stop-color="#061226" stop-opacity="0.46" />
+                <stop offset="100%" stop-color="#030a16" stop-opacity="0.56" />
+              </radialGradient>
+            </defs>
+            <circle cx="78" cy="78" r="75" fill="url(#mm-radar-bg)" />
+            <g clip-path="url(#mm-circle-clip)">
+              <circle cx="78" cy="78" r="52" fill="none" stroke="rgba(0, 229, 255, 0.16)" stroke-width="1" stroke-dasharray="3 4" />
+              <circle cx="78" cy="78" r="28" fill="none" stroke="rgba(0, 229, 255, 0.14)" stroke-width="1" />
+              <line x1="78" y1="6" x2="78" y2="150" stroke="rgba(0, 229, 255, 0.12)" stroke-width="1" />
+              <line x1="6" y1="78" x2="150" y2="78" stroke="rgba(0, 229, 255, 0.12)" stroke-width="1" />
+              <g id="minimap-arena-layer"></g>
+              <path id="minimap-track-bg" class="mm-track-bg" fill="none" />
+              <g id="minimap-shortcuts"></g>
+              <path id="minimap-track" class="mm-track" fill="none" />
+              <g id="minimap-bridges"></g>
+              <g id="minimap-tunnels"></g>
+              <path id="minimap-drift-arc" class="mm-drift-arc" fill="none" />
+              <path id="minimap-speed-arc" class="mm-speed-arc" fill="none" />
+              <polygon id="minimap-trap" class="mm-trap" points="0,-5 5,0 0,5 -5,0" />
+              <g id="minimap-checkpoints"></g>
+              <g id="minimap-boards"></g>
+              <g id="minimap-traffic"></g>
+              <g id="minimap-rivals"></g>
+              <circle id="minimap-duel" class="mm-duel-ring" cx="-20" cy="-20" r="5" />
+              <circle id="minimap-ghost" cx="-20" cy="-20" r="3.2" fill="#9CA3AF" />
+              <circle id="minimap-player" cx="78" cy="78" r="5.2" fill="#00E5FF" stroke="#FFFFFF" stroke-width="1.6" />
+            </g>
+            <circle cx="78" cy="78" r="74.5" fill="none" stroke="#00E5FF" stroke-opacity="0.82" stroke-width="2" />
+            <circle cx="78" cy="78" r="70.5" fill="none" stroke="rgba(125, 211, 252, 0.35)" stroke-width="1" />
           </svg>
         </div>
 
@@ -75,17 +97,46 @@
         </div>
       </section>
 
-      <!-- TOP-CENTER: Flat Segmented NITRO Bar -->
-      <section id="hud-nitro-plasma" class="a9-hud-tc" aria-label="Nitro boost gauge">
+      <!-- TOP-CENTER: Single Sheet of Curved Glass with Translucent Blue Nitro + Live Meters Drifted -->
+      <section id="hud-nitro-plasma" class="a9-hud-tc" aria-label="Drift-charged nitro boost gauge">
         <div class="a9-nitro-arc-wrap">
           <div class="a9-nitro-meta-bar">
-            <span class="a9-nitro-label">NITRO</span>
+            <span class="a9-nitro-label">DRIFT NITRO</span>
             <span id="hud-nitro-state" class="a9-nitro-state">READY</span>
             <span id="hud-nitro-pct" class="a9-nitro-pct">100%</span>
           </div>
-          <svg id="a9-nitro-arc-svg" class="a9-nitro-arc-svg" viewBox="0 0 460 26" preserveAspectRatio="none" aria-hidden="true">
-            <rect x="0" y="2" width="460" height="22" rx="7" ry="7" fill="#111318" stroke="#2A2E39" stroke-width="1" />
-            <g id="a9-nitro-ticks"></g>
+          <svg id="a9-nitro-arc-svg" class="a9-nitro-arc-svg ah-curved-nitro-svg" viewBox="0 0 460 56" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+            <defs>
+              <linearGradient id="ah-nitro-glass-fill-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#0284c7" stop-opacity="0.72" />
+                <stop offset="45%" stop-color="#0ea5e9" stop-opacity="0.78" />
+                <stop offset="82%" stop-color="#00e5ff" stop-opacity="0.86" />
+                <stop offset="100%" stop-color="#7dd3fc" stop-opacity="0.92" />
+              </linearGradient>
+              <linearGradient id="ah-nitro-glass-rim-grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="rgba(186, 230, 253, 0.25)" />
+                <stop offset="50%" stop-color="rgba(224, 247, 255, 0.65)" />
+                <stop offset="100%" stop-color="rgba(186, 230, 253, 0.25)" />
+              </linearGradient>
+              <linearGradient id="ah-nitro-glass-sheen-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42" />
+                <stop offset="48%" stop-color="#bae6fd" stop-opacity="0.08" />
+                <stop offset="100%" stop-color="#00e5ff" stop-opacity="0.0" />
+              </linearGradient>
+              <clipPath id="ah-nitro-glass-clip">
+                <path d="M 28 38 Q 230 6 432 38" fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" />
+              </clipPath>
+            </defs>
+            <!-- Outer Curved Frosted Glass Sheet -->
+            <path class="ah-nitro-glass-shell" d="M 24 38 Q 230 4 436 38" fill="none" stroke="rgba(7, 20, 42, 0.34)" stroke-width="24" stroke-linecap="round" />
+            <path class="ah-nitro-glass-cavity" d="M 28 38 Q 230 6 432 38" fill="none" stroke="rgba(12, 34, 68, 0.28)" stroke-width="18" stroke-linecap="round" />
+            <!-- Continuous Translucent Blue Nitro Inside Curved Glass -->
+            <path id="a9-nitro-glass-fill" class="ah-nitro-glass-fill" d="M 28 38 Q 230 6 432 38" fill="none" stroke="url(#ah-nitro-glass-fill-grad)" stroke-width="17" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" />
+            <path id="a9-nitro-glass-core" class="ah-nitro-glass-core" d="M 28 36 Q 230 4 432 36" fill="none" stroke="rgba(186, 242, 255, 0.45)" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="0" />
+            <!-- Specular Glass Rim & Upper Curved Sheen -->
+            <path class="ah-nitro-glass-glare" d="M 26 27.5 Q 230 -4.5 434 27.5" fill="none" stroke="url(#ah-nitro-glass-rim-grad)" stroke-width="1.6" stroke-linecap="round" />
+            <path class="ah-nitro-glass-rim-bottom" d="M 26 48.5 Q 230 16.5 434 48.5" fill="none" stroke="rgba(125, 211, 252, 0.28)" stroke-width="1.1" stroke-linecap="round" />
+            <path class="ah-nitro-glass-sheen" d="M 46 31 Q 230 1 414 31" fill="none" stroke="url(#ah-nitro-glass-sheen-grad)" stroke-width="6" stroke-linecap="round" />
           </svg>
           <div class="a9-sr-compat" aria-hidden="true">
             <div id="hud-nitro-segments"></div>
@@ -94,9 +145,9 @@
           </div>
         </div>
 
-        <div id="a9-nitro-callout" class="a9-nitro-callout hidden" aria-live="polite">
-          <span id="a9-perfect-nitro" class="a9-perfect-nitro">PERFECT NITRO</span>
-          <span id="a9-nitro-mult" class="a9-nitro-mult">NITRO x3</span>
+        <div id="hud-career-pill" class="ah-hud-career-pill hidden" aria-live="polite">
+          <span id="hud-career-mode" class="ah-hud-career-mode">CLASSIC</span>
+          <span id="hud-career-obj" class="ah-hud-career-obj">TARGET: FINISH P1</span>
         </div>
 
         <div id="hud-arena-tracker" class="hud-arena-tracker a9-arena-tracker hidden" aria-live="polite">
@@ -108,17 +159,17 @@
         </div>
       </section>
 
-      <!-- TOP-RIGHT: Flat Digital Timer, Lap Counter, Camera & Reset -->
+      <!-- TOP-RIGHT: Slanted Translucent Lap Timer, Lap Counter, Live LAN Signal Bars & Symbol-Only Action Buttons -->
       <section class="a9-hud-tr" aria-label="Race timer and lap telemetry">
         <div class="a9-tr-telemetry">
-          <div class="a9-timer-plate">
-            <span class="a9-tr-kicker">TIME</span>
-            <span id="hud-timer" class="a9-timer-val">00:00.000</span>
+          <div class="a9-timer-plate ah-hud-skew">
+            <span class="a9-tr-kicker ah-hud-unskew">TIME</span>
+            <span id="hud-timer" class="a9-timer-val ah-hud-unskew">00:00.000</span>
           </div>
 
-          <div class="a9-lap-plate">
-            <span id="hud-lap-kicker" class="a9-tr-kicker">LAP</span>
-            <span id="hud-lap" class="a9-lap-val">1/2</span>
+          <div class="a9-lap-plate ah-hud-skew">
+            <span id="hud-lap-kicker" class="a9-tr-kicker ah-hud-unskew">LAP</span>
+            <span id="hud-lap" class="a9-lap-val ah-hud-unskew">1/2</span>
           </div>
         </div>
 
@@ -126,16 +177,23 @@
           <span id="hud-split-delta" class="a9-split-delta hidden">-0.00s</span>
           <span id="hud-sector" class="a9-split-delta hidden">S1 0.00s</span>
 
-          <div id="a9-hud-conn" class="a9-icon-pill a9-conn-pill" title="Connection status">
-            <span id="a9-ping-val" class="a9-ping-val">12MS</span>
+          <div id="a9-hud-conn" class="a9-icon-pill a9-conn-pill" data-bars="4" title="LAN connection latency">
+            <span class="a9-sig-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <span id="a9-ping-val" class="a9-ping-val">LOCAL</span>
           </div>
 
-          <button id="btn-cam-quick" class="a9-icon-btn" type="button" tabindex="-1" aria-label="Switch camera view (C)" title="Camera (C)">
-            CAM
+          <button id="btn-cam-quick" class="a9-icon-btn ah-icon-symbol-btn" type="button" tabindex="-1" aria-label="Switch camera view (C)" title="Camera (C)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 8.5A2 2 0 0 1 6 6.5h2.2l1.3-2h5l1.3 2H18a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-9Z" />
+              <circle cx="12" cy="13" r="3.4" />
+            </svg>
           </button>
 
-          <button id="btn-reset-car" class="a9-icon-btn" type="button" tabindex="-1" aria-label="Reset vehicle upright (R)" title="Reset (R)">
-            RST
+          <button id="btn-reset-car" class="a9-icon-btn ah-icon-symbol-btn" type="button" tabindex="-1" aria-label="Reset vehicle upright (R)" title="Reset Vehicle (R)">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M4 12a8 8 0 1 1 2.4 5.7" />
+              <polyline points="4 7.5 4 12.2 8.7 12.2" />
+            </svg>
           </button>
         </div>
 
@@ -146,24 +204,50 @@
         </div>
       </section>
 
-      <div id="a9-stunt-alerts" class="a9-stunt-alerts" aria-live="polite"></div>
       <div id="countdown-banner" class="countdown-banner hidden" aria-live="assertive">3</div>
+      <div id="mp-loading-banner" class="mp-loading-banner hidden" role="status" aria-live="polite">
+        <div class="mp-loading-kicker">MULTIPLAYER SYNC</div>
+        <div id="mp-loading-title" class="mp-loading-title">WAITING FOR PLAYERS TO LOAD MAP</div>
+        <div id="mp-loading-sub" class="mp-loading-sub">SYNCING TRACK · 0 / 0 READY</div>
+        <div class="mp-loading-bar">
+          <div id="mp-loading-bar-fill" class="mp-loading-bar-fill" style="width: 0%"></div>
+        </div>
+        <div id="mp-loading-players" class="mp-loading-players"></div>
+      </div>
       <div id="wreck-banner" class="wreck-banner hidden" aria-live="assertive">WRECKED</div>
 
-      <!-- BOTTOM CONTROLS: Flat Steering, Drift/Brake, Speedometer & Nitro -->
-      <div id="touch-pad" class="a9-touch-layer" aria-label="Driving controls">
+      <!-- BOTTOM CONTROLS: Translucent Steering, Slanted Speedometer & Symbol-Only Brake/Rev, Drift & Nitro -->
+      <div id="touch-pad" class="a9-touch-layer" data-control-scheme="tap" data-auto-accel="true" aria-label="Driving controls">
         <div class="a9-touch-left" id="touch-steer-pad" role="group" aria-label="Steering controls">
           <button id="t-left" class="a9-steer-btn a9-steer-left" type="button" tabindex="-1" aria-label="Steer Left">
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-              <polyline points="15,4 7,12 15,20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" />
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+              <polyline points="15,4 7,12 15,20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
 
           <button id="t-right" class="a9-steer-btn a9-steer-right" type="button" tabindex="-1" aria-label="Steer Right">
-            <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-              <polyline points="9,4 17,12 9,20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square" />
+            <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true">
+              <polyline points="9,4 17,12 9,20" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </button>
+
+          <div id="touch-wheel-zone" class="a9-virtual-wheel" role="slider" aria-label="Virtual Steering Wheel" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" tabindex="-1">
+            <svg id="touch-wheel-svg" class="a9-virtual-wheel-svg" viewBox="0 0 120 120" width="112" height="112" aria-hidden="true">
+              <circle cx="60" cy="60" r="50" fill="rgba(7, 20, 44, 0.36)" stroke="rgba(125, 211, 252, 0.72)" stroke-width="8" />
+              <line x1="60" y1="6" x2="60" y2="18" stroke="#00e5ff" stroke-width="5" stroke-linecap="round" />
+              <line x1="16" y1="56" x2="48" y2="60" stroke="#93c5fd" stroke-width="6" stroke-linecap="round" />
+              <line x1="104" y1="56" x2="72" y2="60" stroke="#93c5fd" stroke-width="6" stroke-linecap="round" />
+              <line x1="60" y1="72" x2="60" y2="104" stroke="#93c5fd" stroke-width="6" stroke-linecap="round" />
+              <circle cx="60" cy="60" r="13" fill="rgba(11, 29, 58, 0.65)" stroke="#00e5ff" stroke-width="2.5" />
+            </svg>
+          </div>
+
+          <div id="touch-tilt-badge" class="a9-tilt-badge" aria-live="polite">
+            <span class="a9-tilt-label">TILT</span>
+            <div class="a9-tilt-track">
+              <div id="touch-steer-needle" class="a9-tilt-needle"></div>
+            </div>
+          </div>
         </div>
 
         <div class="a9-touch-right">
@@ -173,11 +257,11 @@
               <span id="hud-launch" class="a9-flag-pill hidden">LAUNCH</span>
             </div>
 
-            <div class="a9-speedo-panel">
-              <div class="a9-speedo-top-row">
+            <div class="a9-speedo-panel ah-hud-skew">
+              <div class="a9-speedo-top-row ah-hud-unskew">
                 <div class="a9-speed-digits">
                   <span id="hud-speed" class="a9-speed-num">0</span>
-                  <span class="a9-speed-unit">KM/H</span>
+                  <span id="hud-speed-unit" class="a9-speed-unit">KM/H</span>
                 </div>
                 <div id="tach-gear-box" class="a9-gear-plate">
                   <span class="a9-gear-kicker">GEAR</span>
@@ -185,10 +269,10 @@
                 </div>
               </div>
 
-              <div class="a9-rpm-arc-box" aria-hidden="true">
+              <div class="a9-rpm-arc-box ah-hud-unskew" aria-hidden="true">
                 <svg class="a9-rpm-arc-svg" viewBox="0 0 240 12" preserveAspectRatio="none">
-                  <line x1="0" y1="6" x2="240" y2="6" stroke="#222222" stroke-width="6" />
-                  <path id="tach-arc" d="M 0 6 L 240 6" fill="none" stroke="#FFFFFF" stroke-width="6" stroke-dasharray="240" stroke-dashoffset="240" />
+                  <line x1="0" y1="6" x2="240" y2="6" stroke="rgba(255, 255, 255, 0.16)" stroke-width="6" />
+                  <path id="tach-arc" d="M 0 6 L 240 6" fill="none" stroke="#00E5FF" stroke-width="6" stroke-dasharray="240" stroke-dashoffset="240" />
                 </svg>
                 <div class="a9-rpm-subline">
                   <span id="hud-rpm-val" class="a9-rpm-num">1,000 RPM</span>
@@ -198,34 +282,50 @@
             </div>
           </section>
 
-          <button id="t-brake" class="a9-brake-rev-btn" type="button" tabindex="-1" aria-label="Brake and Reverse">
-            <span class="a9-brake-rev-main">BRAKE</span>
-            <span class="a9-brake-rev-sub">REV</span>
+          <button id="t-brake" class="a9-brake-rev-btn ah-brake-symbol-btn" type="button" tabindex="-1" aria-label="Brake and Reverse" title="Brake / Reverse">
+            <svg viewBox="0 0 36 36" width="34" height="34" fill="none" aria-hidden="true">
+              <!-- Ventilated Brake Disc + Caliper Bracket + Downward Reverse Chevrons -->
+              <path d="M 8 15.5 A 11 11 0 1 1 28 15.5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" opacity="0.92" />
+              <path d="M 5.5 11.5 L 5.5 19.5" stroke="#fb7185" stroke-width="3.2" stroke-linecap="round" />
+              <path d="M 30.5 11.5 L 30.5 19.5" stroke="#fb7185" stroke-width="3.2" stroke-linecap="round" />
+              <circle cx="18" cy="14.5" r="4.2" stroke="currentColor" stroke-width="1.8" opacity="0.65" />
+              <polyline points="12.5,22.5 18,27.5 23.5,22.5" stroke="#fb7185" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+              <polyline points="13.5,28 18,32 22.5,28" stroke="#fb7185" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.82" />
+            </svg>
+          </button>
+
+          <button id="t-gas" class="a9-gas-pedal-btn" type="button" tabindex="-1" aria-label="Accelerate" title="Accelerate">
+            <div id="t-gas-fill" class="a9-gas-pedal-fill"></div>
+            <svg class="ah-gas-symbol-ico" viewBox="0 0 32 32" width="28" height="28" fill="none" aria-hidden="true">
+              <polyline points="8,20 16,12 24,20" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" />
+              <polyline points="10,26 16,20 22,26" stroke="#4ade80" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
           </button>
 
           <div class="a9-right-action-stack" role="group" aria-label="Drift and Nitro controls">
-            <button id="t-drift-pad" class="a9-brake-drift-pad" type="button" tabindex="-1" aria-label="Brake and Drift" title="Drift / Brake">
-              <svg viewBox="0 0 28 24" width="26" height="22" aria-hidden="true">
-                <path d="M5 19 C9 19 10 11 16 8 L22 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" />
-                <path d="M9 21 C13 21 14 14 19 11 L23 9.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" opacity="0.55" />
-                <polyline points="17.5,3.5 23,5.8 20.5,11" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+            <button id="t-drift-pad" class="a9-brake-drift-pad ah-drift-symbol-btn" type="button" tabindex="-1" aria-label="Drift" title="Drift">
+              <svg viewBox="0 0 38 34" width="34" height="30" fill="none" aria-hidden="true">
+                <!-- Sweeping Twin Skid Arcs + Dynamic Drift Angle Vector Arrow -->
+                <path d="M 5 26 Q 11 16 25 11" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" />
+                <path d="M 10 29 Q 16 20 29 16" stroke="#fda4af" stroke-width="2.1" stroke-linecap="round" opacity="0.72" />
+                <path d="M 21 6 L 31 9.5 L 26.5 19" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                <rect x="7.5" y="9" width="11" height="5.5" rx="2" transform="rotate(-26 13 11.75)" fill="currentColor" opacity="0.92" />
               </svg>
             </button>
 
-            <button id="t-nitro" class="a9-nitro-btn" type="button" tabindex="-1" aria-label="Activate Nitro Boost">
-              <span class="a9-nitro-btn-label">NITRO</span>
+            <button id="t-nitro" class="a9-nitro-btn ah-nitro-orb-btn" type="button" tabindex="-1" aria-label="Activate Nitro Boost" title="Nitro Boost">
+              <svg class="ah-nitro-orb-ico" viewBox="0 0 28 28" width="28" height="28" fill="none" aria-hidden="true">
+                <path d="M15.5 2.5L6.5 15.5h6.5l-1.5 10L21.5 12h-6.5l.5-9.5Z" fill="currentColor" />
+              </svg>
             </button>
           </div>
         </div>
 
         <div class="a9-sr-compat" aria-hidden="true">
-          <div id="touch-steer-needle"></div>
-          <div id="touch-wheel-zone"><svg id="touch-wheel-svg"></svg></div>
           <button id="t-steer-style" type="button" tabindex="-1">PADDLES</button>
           <button id="t-cam" type="button" tabindex="-1">CAM</button>
           <button id="t-autogas" type="button" tabindex="-1">AUTO-GAS</button>
           <button id="t-drift" type="button" tabindex="-1">DRIFT</button>
-          <button id="t-gas" type="button" tabindex="-1"><div id="t-gas-fill"></div></button>
           <button id="btn-trans" type="button" tabindex="-1">AUTO</button>
           <span id="hud-shift-hint">E / Z</span>
           <div id="hud-rpm-segments"></div>
@@ -590,54 +690,117 @@
           </div>
         </section>
 
-        <!-- PANEL 3: MULTIPLAYER (Clean Room Code + JOIN + HOST ROOM + Connected Players Table) -->
-        <section id="hub-panel-multiplayer" class="flat-panel-body hidden" role="tabpanel">
-          <form id="join-form" class="flat-mp-form">
-            <!-- Room Code Join + Host Room Controls -->
-            <div class="flat-mp-controls">
-              <div class="flat-mp-join-group">
-                <input
-                  id="input-room"
-                  class="flat-input flat-room-input"
-                  type="text"
-                  maxlength="12"
-                  placeholder="ROOM CODE"
-                  aria-label="Room Code"
-                  autocomplete="off"
-                  spellcheck="false"
-                />
-                <button id="btn-join-lobby" class="flat-btn" type="button">JOIN</button>
+        <!-- PANEL 3: APEX HORIZON MULTIPLAYER (Exact 2-Column 8-Player LAN Lobby + Live 3D Preview) -->
+        <section id="hub-panel-multiplayer" class="flat-panel-body mp-lobby-grid hidden" role="tabpanel" aria-label="Apex Horizon Multiplayer Lobby">
+          <form id="join-form" class="mp-lobby-form">
+            <!-- LEFT COLUMN: Player Identity, Active Car Spec, Live 3D Preview Stage, 3 Toggleable Boosters -->
+            <div class="mp-lobby-left">
+              <div class="mp-lobby-left-head">
+                <div class="mp-self-row">
+                  <div id="mp-self-pfp" class="mp-self-pfp" aria-hidden="true"></div>
+                  <div class="mp-self-meta">
+                    <div class="mp-self-name-line">
+                      <strong id="mp-self-name" class="mp-self-name">APEX_RACER</strong>
+                      <span class="mp-lan-pill">LAN</span>
+                    </div>
+                    <div class="mp-self-badges">
+                      <span id="mp-self-level" class="mp-self-lvl">LVL 0</span>
+                      <span id="mp-self-rating" class="mp-self-pi">D 980</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="mp-self-car-spec" class="mp-car-spec-card">
+                  <div class="mp-car-spec-head">
+                    <span id="mp-self-car-class" class="mp-car-class-badge">D</span>
+                    <div class="mp-car-spec-titles">
+                      <strong id="mp-self-car-name" class="mp-car-spec-name">DODGE DART GT</strong>
+                      <span id="mp-self-car-sub" class="mp-car-spec-sub">STOCK SPEC</span>
+                    </div>
+                  </div>
+                  <div class="mp-car-mini-bars">
+                    <div class="mp-mini-stat"><span>SPD</span><div class="mp-mini-bar"><div id="mp-stat-spd" style="width:62%"></div></div></div>
+                    <div class="mp-mini-stat"><span>ACC</span><div class="mp-mini-bar"><div id="mp-stat-acc" style="width:58%"></div></div></div>
+                    <div class="mp-mini-stat"><span>GRP</span><div class="mp-mini-bar"><div id="mp-stat-grp" style="width:64%"></div></div></div>
+                  </div>
+                </div>
               </div>
-              <button id="btn-mp-host" class="flat-btn flat-btn-accent" type="button">HOST ROOM</button>
+
+              <!-- Transparent Live 3D Car Preview Stage (canvas shows directly behind & responds to 360 drag-orbit) -->
+              <div class="mp-car-preview-stage" aria-label="Live 3D car preview">
+                <span class="mp-preview-tag">LIVE 3D PREVIEW · DRAG TO ORBIT</span>
+              </div>
+
+              <!-- 3 Toggleable Pre-Race Boosters -->
+              <div class="mp-boosters-section">
+                <div class="flat-section-head">
+                  <span class="flat-kicker">BOOSTERS</span>
+                  <span id="mp-boosters-active-count" class="flat-meta">0 / 3 ACTIVE</span>
+                </div>
+                <div id="mp-boosters-grid" class="mp-boosters-grid" role="group" aria-label="Pre-race boosters">
+                  <button type="button" class="mp-booster-card" data-booster="nitro_starter" aria-pressed="false">
+                    <span class="mp-booster-icon" aria-hidden="true">⚡</span>
+                    <strong class="mp-booster-name">Nitro Starter</strong>
+                    <span class="mp-booster-desc">100% NITRO AT START</span>
+                  </button>
+                  <button type="button" class="mp-booster-card" data-booster="tuning_kit" aria-pressed="false">
+                    <span class="mp-booster-icon" aria-hidden="true">⚙</span>
+                    <strong class="mp-booster-name">Tuning Kit</strong>
+                    <span class="mp-booster-desc">+5.5% ACCEL &amp; GRIP</span>
+                  </button>
+                  <button type="button" class="mp-booster-card" data-booster="extra_tank" aria-pressed="false">
+                    <span class="mp-booster-icon" aria-hidden="true">🛢</span>
+                    <strong class="mp-booster-name">Extra Tank</strong>
+                    <span class="mp-booster-desc">+35% NITRO DURATION</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
-            <!-- Active Room Banner -->
-            <div id="mp-active-room-bar" class="flat-mp-room-bar">
-              <div class="flat-mp-room-left">
-                <span class="flat-kicker">ROOM</span>
-                <strong id="mp-active-code" class="flat-mp-code-val">NOT IN ROOM</strong>
+            <!-- RIGHT COLUMN: LAN Room Header, 2x4 Opponent Grid, Rules + 3-Card Vote Track, Chat, Bottom Actions -->
+            <div class="mp-lobby-right">
+              <!-- Room Code Join / Host + Live Telemetry Status -->
+              <div class="mp-right-top-bar">
+                <div class="flat-mp-join-group">
+                  <input
+                    id="input-room"
+                    class="flat-input flat-room-input"
+                    type="text"
+                    maxlength="12"
+                    placeholder="ROOM CODE"
+                    aria-label="Room Code"
+                    autocomplete="off"
+                    spellcheck="false"
+                  />
+                  <button id="btn-join-lobby" class="flat-btn" type="button">JOIN</button>
+                  <button id="btn-mp-host" class="flat-btn flat-btn-accent" type="button">HOST ROOM</button>
+                </div>
+                <div class="mp-top-badges">
+                  <span id="mp-active-code" class="flat-mp-code-val">LOCAL</span>
+                  <span id="title-ws-status" class="mp-ws-pill">CONNECTING...</span>
+                  <span id="mp-ping-badge" class="mp-ping-pill">-- MS</span>
+                </div>
               </div>
-              <div class="flat-mp-room-right">
-                <span id="title-ws-status" class="flat-meta">CONNECTING...</span>
-                <span id="mp-ping-badge" class="flat-meta">-- MS</span>
-                <button id="btn-mp-leave" class="flat-mini-btn hidden" type="button">LEAVE</button>
-              </div>
-            </div>
 
-            <!-- Offline LAN Address Row -->
-            <div class="flat-mp-lan-bar">
-              <span class="flat-kicker">LAN URL</span>
-              <span id="mp-lan-url" class="flat-meta flat-mp-lan-val">LOCAL HOST</span>
-              <button id="btn-copy-lan-url" class="flat-mini-btn" type="button">COPY</button>
-            </div>
-
-            <!-- Connected Players Table: Player Name | Car | Status -->
-            <div class="flat-section">
-              <div class="flat-section-head">
-                <span class="flat-kicker">CONNECTED PLAYERS</span>
-                <span id="mp-player-count" class="flat-meta">0 / 12</span>
+              <!-- LAN Share Strip + Opponents Counter + Server Countdown -->
+              <div class="mp-lobby-status-strip">
+                <div class="mp-lan-copy-wrap">
+                  <span class="flat-kicker">LAN</span>
+                  <span id="mp-lan-url" class="flat-meta flat-mp-lan-val">LOCAL HOST</span>
+                  <button id="btn-copy-lan-url" class="flat-mini-btn" type="button">COPY</button>
+                </div>
+                <div class="mp-opp-countdown-wrap">
+                  <span id="mp-opp-count" class="mp-opp-count-badge">Opponents: 0/8</span>
+                  <span id="mp-player-count" class="sr-only">0 / 8</span>
+                  <span id="mp-lobby-countdown" class="mp-countdown-badge">READY UP</span>
+                </div>
               </div>
-              <div class="flat-table-wrap">
+
+              <!-- 2x4 Opponent Grid (8 LAN Seats: PFP, Name, Level, Rating, Car, LAN tag, READY status) -->
+              <div id="mp-opponent-cards" class="mp-opponent-cards" aria-label="8-Player LAN Lobby Grid"></div>
+
+              <!-- Preserved hidden semantic roster table for compatibility -->
+              <div class="sr-only" aria-hidden="true">
                 <table class="flat-mp-table" aria-label="Connected players">
                   <thead>
                     <tr>
@@ -652,69 +815,102 @@
                     </tr>
                   </tbody>
                 </table>
+                <div id="lobby-roster"></div>
+                <div id="mp-circuit-strip"></div>
               </div>
-              <div id="lobby-roster" class="sr-only" aria-hidden="true"></div>
-            </div>
 
-            <!-- Track & Ruleset Selection -->
-            <div class="flat-section">
-              <span class="flat-kicker">TRACK</span>
-              <div id="mp-circuit-strip" class="flat-seg-row" role="group" aria-label="Multiplayer circuit select"></div>
-            </div>
+              <!-- Live Mode + Laps/Elim + 3-Card Vote Track Strip -->
+              <div class="mp-rules-and-vote">
+                <div class="mp-mode-row">
+                  <div id="mp-mode-grid" class="flat-seg-row" role="radiogroup" aria-label="Multiplayer mode select">
+                    <button class="flat-seg-btn active" type="button" role="radio" aria-checked="true" data-mp-mode="custom_race">CIRCUIT</button>
+                    <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="sprint">SPRINT</button>
+                    <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="free_roam">FREE ROAM</button>
+                    <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="drift">DRIFT</button>
+                    <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="arena">ARENA</button>
+                  </div>
+                  <div id="mp-laps-panel" class="mp-compact-laps">
+                    <span class="flat-kicker">LAPS</span>
+                    <button id="btn-laps-dec" class="flat-mini-btn" type="button" aria-label="Decrease laps">-</button>
+                    <span id="mp-laps-num" class="flat-meta">3</span>
+                    <button id="btn-laps-inc" class="flat-mini-btn" type="button" aria-label="Increase laps">+</button>
+                    <span id="mp-laps-readout" class="sr-only">3 LAPS</span>
+                    <div id="mp-laps-presets" class="sr-only" role="group" aria-label="Quick lap presets">
+                      <button class="flat-seg-btn" type="button" data-laps="1">1</button>
+                      <button class="flat-seg-btn active" type="button" data-laps="3">3</button>
+                      <button class="flat-seg-btn" type="button" data-laps="5">5</button>
+                    </div>
+                  </div>
+                  <div id="mp-elim-panel" class="mp-compact-laps hidden">
+                    <span class="flat-kicker">KO</span>
+                    <span id="mp-elim-readout" class="flat-meta">30S</span>
+                    <div id="mp-elim-presets" class="flat-seg-row" role="group" aria-label="Elimination timer interval">
+                      <button class="flat-seg-btn" type="button" data-elim-sec="20">20S</button>
+                      <button class="flat-seg-btn active" type="button" data-elim-sec="30">30S</button>
+                      <button class="flat-seg-btn" type="button" data-elim-sec="45">45S</button>
+                    </div>
+                  </div>
+                </div>
 
-            <div class="flat-section">
-              <span class="flat-kicker">MODE</span>
-              <div id="mp-mode-grid" class="flat-seg-row" role="radiogroup" aria-label="Multiplayer mode select">
-                <button class="flat-seg-btn active" type="button" role="radio" aria-checked="true" data-mp-mode="custom_race">CIRCUIT</button>
-                <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="sprint">SPRINT</button>
-                <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="free_roam">FREE ROAM</button>
-                <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="drift">DRIFT</button>
-                <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-mp-mode="arena">ARENA</button>
-              </div>
-            </div>
-
-            <div id="mp-laps-panel" class="flat-section">
-              <div class="flat-section-head">
-                <span class="flat-kicker">LAPS</span>
-                <span id="mp-laps-readout" class="flat-meta">3 LAPS</span>
-              </div>
-              <div class="flat-laps-bar">
-                <button id="btn-laps-dec" class="flat-mini-btn" type="button" aria-label="Decrease laps">-</button>
-                <span id="mp-laps-num" class="flat-meta">3</span>
-                <button id="btn-laps-inc" class="flat-mini-btn" type="button" aria-label="Increase laps">+</button>
-                <div id="mp-laps-presets" class="flat-seg-row" role="group" aria-label="Quick lap presets">
-                  <button class="flat-seg-btn" type="button" data-laps="1">1</button>
-                  <button class="flat-seg-btn active" type="button" data-laps="3">3</button>
-                  <button class="flat-seg-btn" type="button" data-laps="5">5</button>
+                <!-- Live 3-Card Vote Track Strip -->
+                <div class="mp-vote-track-box">
+                  <div class="flat-section-head">
+                    <span class="flat-kicker">VOTE TRACK</span>
+                    <div class="mp-vote-nav">
+                      <span id="mp-vote-selected-label" class="flat-meta">ICELANDIC VOLCANIC GLACIER</span>
+                      <button id="btn-vote-prev" class="flat-mini-btn" type="button" aria-label="Previous tracks">&lsaquo;</button>
+                      <button id="btn-vote-next" class="flat-mini-btn" type="button" aria-label="Next tracks">&rsaquo;</button>
+                    </div>
+                  </div>
+                  <div id="mp-vote-track-strip" class="mp-vote-track-strip" role="group" aria-label="Vote Track"></div>
                 </div>
               </div>
-            </div>
 
-            <div id="mp-elim-panel" class="flat-section hidden">
-              <div class="flat-section-head">
-                <span class="flat-kicker">KNOCKOUT</span>
-                <span id="mp-elim-readout" class="flat-meta">30S</span>
-              </div>
-              <div id="mp-elim-presets" class="flat-seg-row" role="group" aria-label="Elimination timer interval">
-                <button class="flat-seg-btn" type="button" data-elim-sec="20">20S</button>
-                <button class="flat-seg-btn active" type="button" data-elim-sec="30">30S</button>
-                <button class="flat-seg-btn" type="button" data-elim-sec="45">45S</button>
-              </div>
-            </div>
+              <!-- Live Lobby Chat + Active Rooms -->
+              <div class="mp-lobby-chat-rooms">
+                <div class="mp-chat-panel">
+                  <div class="flat-section-head">
+                    <span class="flat-kicker">LOBBY CHAT</span>
+                    <div class="mp-quick-chats">
+                      <button type="button" class="flat-mini-btn mp-qchat-btn" data-qchat="READY!">READY!</button>
+                      <button type="button" class="flat-mini-btn mp-qchat-btn" data-qchat="GOOD LUCK!">GLHF</button>
+                    </div>
+                  </div>
+                  <div id="mp-chat-feed" class="mp-chat-feed" aria-live="polite">
+                    <div class="mp-chat-empty">Join or host a room to chat over LAN.</div>
+                  </div>
+                  <div class="mp-chat-input-row">
+                    <input
+                      id="mp-chat-input"
+                      class="flat-input mp-chat-input"
+                      type="text"
+                      maxlength="140"
+                      placeholder="Send message to LAN lobby..."
+                      aria-label="Lobby chat message"
+                      autocomplete="off"
+                    />
+                    <button id="btn-mp-chat-send" class="flat-btn" type="button">SEND</button>
+                  </div>
+                </div>
 
-            <!-- Active Lobbies Quick List -->
-            <div class="flat-section">
-              <div class="flat-section-head">
-                <span class="flat-kicker">ACTIVE ROOMS</span>
-                <button id="btn-refresh-rooms" class="flat-mini-btn" type="button">REFRESH</button>
+                <div class="mp-rooms-side">
+                  <div class="flat-section-head">
+                    <span class="flat-kicker">LAN ROOMS</span>
+                    <button id="btn-refresh-rooms" class="flat-mini-btn" type="button">REFRESH</button>
+                  </div>
+                  <div id="mp-rooms-list" class="flat-rooms-list">
+                    <div class="mp-rooms-empty">No active rooms yet.</div>
+                  </div>
+                </div>
               </div>
-              <div id="mp-rooms-list" class="flat-rooms-list">
-                <div class="mp-rooms-empty">No active rooms yet.</div>
-              </div>
-            </div>
 
-            <div class="flat-panel-actions">
-              <button id="btn-start" class="flat-btn flat-btn-accent flat-btn-full" type="submit">START RACE</button>
+              <!-- Bottom Action Bar: Leave Lobby | Change Vehicle | Ready | Start Race -->
+              <div class="mp-lobby-footer">
+                <button id="btn-mp-leave" class="flat-btn mp-leave-btn" type="button">LEAVE LOBBY</button>
+                <button id="btn-mp-change-vehicle" class="flat-btn" type="button">CHANGE VEHICLE</button>
+                <button id="btn-mp-ready" class="flat-btn mp-ready-btn" type="button" aria-pressed="false">READY</button>
+                <button id="btn-start" class="flat-btn flat-btn-accent mp-start-btn" type="submit">START RACE</button>
+              </div>
             </div>
           </form>
         </section>
@@ -973,7 +1169,7 @@
                   <circle cx="7" cy="18.2" r="1.4" /><circle cx="17" cy="18.2" r="1.4" />
                 </svg>
               </span>
-              <span class="ah-act-label">CAR SHOWROOM</span>
+              <span class="ah-act-label">GARAGE</span>
             </button>
           </nav>
         </div>
@@ -1091,8 +1287,11 @@
       <!-- ====================================================================== -->
       <!-- SESSION 4 SCREEN A: GARAGE COLLECTION SCREEN (Image 7 Exact Parity)    -->
       <!-- ====================================================================== -->
-      <section id="garage-collection-screen" class="ah-subscreen ah-gc-screen hidden" aria-label="Garage Car Collection">
-        <!-- TOP BAR: Red Back Chevron + Main Menu / Garage Tabs · CAR COLLECTION X/10 · Credits & Rare Tokens + LVL + SHOWROOM -->
+      <!-- ====================================================================== -->
+      <!-- UNIFIED GARAGE SCREEN (Merged Collection + Showroom + Tuning + Custom) -->
+      <!-- ====================================================================== -->
+      <section id="garage-collection-screen" class="ah-subscreen ah-gc-screen ah-unified-garage hidden" aria-label="Garage">
+        <!-- TOP BAR: Red Back Chevron + Main Menu / GARAGE · CAR COLLECTION X/10 · Credits & Rare Tokens + LVL + SHOP + Settings -->
         <header class="ah-gc-topbar">
           <div class="ah-gc-top-left">
             <button id="btn-gc-back" class="ah-back-red-btn" type="button" aria-label="Back to Main Hub">
@@ -1150,8 +1349,8 @@
               <span class="ah-gc-star-count"><em aria-hidden="true">★</em> <strong id="gc-stars-val">2</strong></span>
             </div>
 
-            <button id="btn-gc-to-showroom" class="ah-gc-showroom-btn" type="button">
-              <span>SHOWROOM</span>
+            <button id="btn-sr-shop" class="ah-gc-shop-btn" type="button" aria-label="Open Shop and Upgrades">
+              <span>SHOP</span>
             </button>
 
             <button id="btn-gc-settings" class="ah-icon-skew-btn" type="button" aria-label="Settings" title="Settings">
@@ -1163,15 +1362,33 @@
           </div>
         </header>
 
-        <!-- MIDDLE STAGE (Open center for live 3D garage orbit) -->
-        <div class="ah-gc-stage">
-          <!-- LEFT PANEL: Brand Crest, Make/Model, Class/Rank Bar, 4 Hatched-Potential Stat Bars, Owned/Locked Status -->
+        <!-- MIDDLE STAGE (Open center for unobstructed 360° 3D garage orbit) -->
+        <div class="ah-gc-stage ah-ug-stage">
+          <!-- LEFT FLOATING BOXLESS TELEMETRY: Brand Crest, Make/Model, Hex CLASS Shield, Rank, Stars, 4 Hatched Stat Bars, Stage Progress -->
           <aside class="ah-gc-left" aria-label="Selected car specifications">
-            <div class="ah-gc-title-row">
-              <div id="gc-crest" class="ah-gc-crest"></div>
-              <div class="ah-gc-name-stack">
-                <span id="gc-make" class="ah-gc-make">DODGE</span>
-                <h2 id="gc-model" class="ah-gc-model">DART GT</h2>
+            <div class="ah-gc-title-row ah-ug-head-row">
+              <div class="ah-ug-title-left">
+                <div id="gc-crest" class="ah-gc-crest"></div>
+                <div class="ah-gc-name-stack">
+                  <span id="gc-make" class="ah-gc-make">DODGE</span>
+                  <h2 id="gc-model" class="ah-gc-model">DART GT</h2>
+                </div>
+              </div>
+              <div id="sr-class-shield" class="ah-class-shield is-class-d ah-sr-shield ah-ug-shield">
+                <svg class="ah-sr-hex-svg" viewBox="0 0 56 64" aria-hidden="true">
+                  <defs>
+                    <linearGradient id="ah-hex-grad-sr" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stop-color="#FF2A6D" />
+                      <stop offset="48%" stop-color="#F43F5E" />
+                      <stop offset="56%" stop-color="#00E5FF" />
+                      <stop offset="100%" stop-color="#00E5FF" />
+                    </linearGradient>
+                  </defs>
+                  <polygon points="28,2 53,16 53,48 28,62 3,48 3,16" fill="rgba(9, 17, 30, 0.92)" stroke="url(#ah-hex-grad-sr)" stroke-width="2.2" />
+                  <polygon points="28,6 49.5,18 49.5,46 28,58 6.5,46 6.5,18" fill="none" stroke="url(#ah-hex-grad-sr)" stroke-width="0.9" stroke-opacity="0.55" />
+                </svg>
+                <span class="ah-shield-kicker">CLASS</span>
+                <span id="sr-class-letter" class="ah-shield-letter">D</span>
               </div>
             </div>
 
@@ -1184,6 +1401,7 @@
                   <span class="ah-gc-rank-sep">/</span>
                   <span id="gc-rank-max">1260</span>
                 </div>
+                <div id="sr-stars-row" class="ah-sr-stars-row ah-ug-stars-row" aria-label="Vehicle tier rating"></div>
                 <div class="ah-gc-rank-track">
                   <div id="gc-rank-fill" class="ah-gc-rank-fill" style="width: 60%"></div>
                 </div>
@@ -1192,21 +1410,21 @@
 
             <div class="ah-gc-stats-list">
               <div class="ah-gc-stat-row">
-                <span class="ah-gc-stat-name">ACCELERATION</span>
-                <div class="ah-gc-hatch-track">
-                  <div id="gc-pot-accel" class="ah-gc-hatch-pot" style="width: 55%"></div>
-                  <div id="gc-fill-accel" class="ah-gc-hatch-fill" style="width: 34%"></div>
-                </div>
-                <span id="gc-val-accel" class="ah-gc-stat-val">5.40s</span>
-              </div>
-
-              <div class="ah-gc-stat-row">
                 <span class="ah-gc-stat-name">TOP SPEED</span>
                 <div class="ah-gc-hatch-track">
                   <div id="gc-pot-speed" class="ah-gc-hatch-pot" style="width: 52%"></div>
                   <div id="gc-fill-speed" class="ah-gc-hatch-fill" style="width: 29%"></div>
                 </div>
                 <span id="gc-val-speed" class="ah-gc-stat-val">180 KM/H</span>
+              </div>
+
+              <div class="ah-gc-stat-row">
+                <span class="ah-gc-stat-name">ACCELERATION</span>
+                <div class="ah-gc-hatch-track">
+                  <div id="gc-pot-accel" class="ah-gc-hatch-pot" style="width: 55%"></div>
+                  <div id="gc-fill-accel" class="ah-gc-hatch-fill" style="width: 34%"></div>
+                </div>
+                <span id="gc-val-accel" class="ah-gc-stat-val">5.40s</span>
               </div>
 
               <div class="ah-gc-stat-row">
@@ -1233,55 +1451,81 @@
               <span class="ah-gc-status-sep">|</span>
               <span id="gc-stage-text">STAGE 0 / 5</span>
             </div>
+
+            <!-- Compact Unified Stage Progress Strip -->
+            <div class="ah-ug-stage-strip">
+              <span id="sr-stage-pill" class="ah-sr-stage-pill">STAGE 0/5</span>
+              <div id="sr-stage-hatched" class="ah-sr-stage-hatched" aria-hidden="true">
+                <div id="sr-stage-bottom-fill" class="ah-sr-stage-bottom-fill hidden" style="width: 0%"></div>
+                <span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span>
+              </div>
+            </div>
           </aside>
 
-          <!-- RIGHT ACTION STACK: UPGRADE · CUSTOMIZE · Owned (SELECT CAR / DRIVE >) OR Locked (BUY CREDITS / BUY TOKENS) -->
-          <div class="ah-gc-right">
-            <button id="btn-gc-upgrade" class="ah-gc-action-btn" type="button">
-              <span class="ah-gc-action-inner">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <circle cx="12" cy="12" r="3.2" />
-                  <path d="M12 2.8v2.5M12 18.7v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.8 12h2.5M18.7 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
-                </svg>
-                <span>UPGRADE</span>
-              </span>
-            </button>
+          <!-- RIGHT UNIFIED TUNING, CUSTOMIZATION & ACTIONS DOCK (Never blocks center 3D car!) -->
+          <div class="ah-ug-right-wrap">
+            <!-- Slide-in Right Interactive Drawer (Upgrade / Customize / Body Kits / Decals / Import Parts) -->
+            <aside id="sr-tab-tray" class="ah-sr-tab-tray ah-ug-tab-tray hidden" aria-label="Garage tuning and customization drawer">
+              <div class="ah-sr-tray-head">
+                <span id="sr-tray-title" class="ah-sr-tray-title">CUSTOMIZE</span>
+                <button id="btn-sr-tray-close" class="ah-sr-tray-close" type="button" aria-label="Close drawer">×</button>
+              </div>
+              <div id="sr-tray-body" class="ah-sr-tray-body"></div>
+            </aside>
 
-            <button id="btn-gc-customize" class="ah-gc-action-btn" type="button">
-              <span class="ah-gc-action-inner">
-                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M18.5 3.5l2 2-9.5 9.5-3.5 1 1-3.5 9.5-9.5Z" />
-                  <path d="M6.5 16c-1.8 0-3 1.4-3 3.2 0 .6-.4 1.3-1 1.3 1.4.8 4.4.8 5.8-.6.8-.8 1-2.1.4-3.1" />
-                </svg>
-                <span>CUSTOMIZE</span>
-              </span>
-            </button>
+            <div class="ah-gc-right ah-ug-actions-col">
+              <!-- Unified 5-Tab Bar: UPGRADE · CUSTOMIZE · BODY KITS · DECALS · IMPORT PARTS -->
+              <nav id="sr-tabs-row" class="ah-ug-tabs-grid" role="tablist" aria-label="Garage workshop tabs">
+                <button id="btn-gc-upgrade" class="ah-ug-tab-btn is-highlighted" type="button" role="tab" aria-selected="false" data-sr-tab="upgrade">
+                  <span>UPGRADE</span>
+                </button>
+                <button id="btn-gc-customize" class="ah-ug-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="customize">
+                  <span>CUSTOMIZE</span>
+                </button>
+                <button class="ah-ug-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="bodykits">
+                  <span>BODY KITS</span>
+                </button>
+                <button class="ah-ug-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="decals">
+                  <span>DECALS</span>
+                </button>
+                <button class="ah-ug-tab-btn ah-ug-tab-wide" type="button" role="tab" aria-selected="false" data-sr-tab="parts">
+                  <span>IMPORT PARTS (.GLB)</span>
+                </button>
+              </nav>
 
-            <!-- Owned Car Action Row -->
-            <div id="gc-owned-actions" class="ah-gc-bottom-pair">
-              <button id="btn-gc-select" class="ah-gc-pair-btn is-select" type="button">
-                <span>SELECT CAR</span>
-              </button>
-              <button id="btn-gc-drive" class="ah-gc-pair-btn is-drive" type="button">
-                <span>DRIVE ›</span>
-              </button>
-            </div>
+              <!-- Owned Car Action Row -->
+              <div id="gc-owned-actions" class="ah-gc-bottom-pair">
+                <button id="btn-gc-select" class="ah-gc-pair-btn is-select" type="button">
+                  <span>SELECT CAR</span>
+                </button>
+                <button id="btn-gc-drive" class="ah-gc-pair-btn is-drive" type="button">
+                  <span>RACE ›</span>
+                </button>
+              </div>
 
-            <!-- Locked Car Dual-Currency Purchase Row -->
-            <div id="gc-locked-actions" class="ah-gc-dual-buy hidden" aria-live="polite">
-              <button id="btn-gc-buy-credits" class="ah-buy-dual-btn is-credits ah-gc-buy-btn" type="button">
-                <span class="ah-buy-tag">BUY WITH CREDITS</span>
-                <strong id="gc-buy-credits-val">45,000 C</strong>
-              </button>
-              <button id="btn-gc-buy-tokens" class="ah-buy-dual-btn is-tokens ah-gc-buy-btn" type="button">
-                <span class="ah-buy-tag">BUY WITH TOKENS</span>
-                <strong id="gc-buy-tokens-val">180 T</strong>
+              <!-- Locked Car Dual-Currency Purchase Row -->
+              <div id="gc-locked-actions" class="ah-gc-dual-buy hidden" aria-live="polite">
+                <button id="btn-gc-buy-credits" class="ah-buy-dual-btn is-credits ah-gc-buy-btn" type="button">
+                  <span class="ah-buy-tag">BUY WITH CREDITS</span>
+                  <strong id="gc-buy-credits-val">45,000 C</strong>
+                </button>
+                <button id="btn-gc-buy-tokens" class="ah-buy-dual-btn is-tokens ah-gc-buy-btn" type="button">
+                  <span class="ah-buy-tag">BUY WITH TOKENS</span>
+                  <strong id="gc-buy-tokens-val">180 T</strong>
+                </button>
+              </div>
+
+              <button id="btn-sr-testdrive" class="ah-ug-testdrive-btn" type="button">
+                <span>TEST DRIVE ON TRACK</span>
               </button>
             </div>
           </div>
         </div>
 
-        <!-- BOTTOM DOCK: Class Filters (ALL / S / A / B / C / D) + Filtered Car Thumbnail Strip -->
+        <!-- Hidden .glb File Importer Input (Triggered by IMPORT PARTS) -->
+        <input id="sr-glb-file-input" class="hidden" type="file" accept=".glb,.gltf" aria-label="Import 3D GLB model file" />
+
+        <!-- BOTTOM DOCK: Class Filters (ALL / S / A / B / C / D) + Filtered 10-Car Thumbnail Strip -->
         <footer class="ah-gc-dock">
           <div id="gc-class-filters" class="ah-gc-filter-row" role="tablist" aria-label="Filter cars by class">
             <button class="ah-gc-filter-btn active" type="button" role="tab" aria-selected="true" data-gc-class="ALL"><span>ALL</span></button>
@@ -1308,360 +1552,35 @@
         </footer>
       </section>
 
-      <!-- ====================================================================== -->
-      <!-- SHOWROOM DETAIL SCREEN (Reference Image Parity + Credits/Tokens + GLB) -->
-      <!-- ====================================================================== -->
-      <section id="showroom-detail-screen" class="ah-subscreen ah-sr-screen hidden" aria-label="Car Showroom Detail">
-        <!-- 1. TOP NAVIGATION BAR (height: 50px, dark slate-navy #0A111D, white trapezoid back + crimson LV parallelogram + GARAGE LV + SHOWROOM > CARS + gold SHOP trapezoid) -->
-        <header class="ah-sr-topbar">
-          <div class="ah-sr-top-left">
-            <button id="btn-sr-back" class="ah-back-red-btn ah-sr-back-angled" type="button" aria-label="Back to previous screen">
-              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <polyline points="13,3 6,10 13,17" />
-              </svg>
-            </button>
-
-            <span class="ah-sr-lv-flag" aria-label="Driver level">
-              <em class="ah-sr-lv-sup" aria-hidden="true">LV</em>
-              <span id="sr-level-val">LVL 0</span>
-            </span>
-
-            <div class="ah-sr-garage-seg">
-              <svg class="ah-sr-car-ico" viewBox="0 0 28 16" width="22" height="13" fill="currentColor" aria-hidden="true">
-                <path d="M3.2 7.2L6.4 2.8A2.4 2.4 0 0 1 8.4 1.8h11.2a2.4 2.4 0 0 1 2 1l3.2 4.4c1.1.3 1.9 1.2 1.9 2.4v3.2a1.2 1.2 0 0 1-1.2 1.2h-1.6a1.5 1.5 0 0 1-3 0H7.1a1.5 1.5 0 0 1-3 0H2.5a1.2 1.2 0 0 1-1.2-1.2V9.6c0-1.2.8-2.1 1.9-2.4ZM7.4 4L5.3 7h17.4L20.6 4H7.4Z" />
-              </svg>
-              <span id="sr-garage-lvl-text" class="ah-sr-lv-kicker">GARAGE LVL 0</span>
-            </div>
-
-            <div class="ah-sr-driver-chip" aria-label="Driver profile">
-              <button id="btn-sr-open-pfp" class="ah-sr-pfp-btn" type="button" aria-label="Select motorsport helmet PFP" title="Choose Helmet PFP">
-                <span id="sr-topbar-pfp" class="ah-sr-topbar-pfp" aria-hidden="true"></span>
-              </button>
-              <div class="ah-sr-driver-meta">
-                <input
-                  id="sr-callsign-input"
-                  class="ah-sr-name-input"
-                  type="text"
-                  maxlength="16"
-                  value="APEX_RACER"
-                  placeholder="PLAYER NAME"
-                  aria-label="Editable player name"
-                  autocomplete="off"
-                  spellcheck="false"
-                />
-              </div>
-            </div>
-
-            <nav class="ah-sr-breadcrumb" aria-label="Navigation path">
-              <button id="btn-sr-hub-crumb" class="ah-sr-crumb-btn" type="button">SHOWROOM</button>
-              <em aria-hidden="true">›</em>
-              <strong class="ah-sr-crumb-active">CARS</strong>
-            </nav>
+      <!-- Hidden Legacy Showroom Compatibility Hooks (Never displayed; Showroom is merged into unified GARAGE above) -->
+      <section id="showroom-detail-screen" class="ah-subscreen ah-sr-screen hidden" aria-hidden="true">
+        <div class="ah-sr-glass-card">
+          <button id="btn-sr-back" type="button" tabindex="-1"></button>
+          <span id="sr-level-val">LVL 0</span>
+          <span id="sr-garage-lvl-text">GARAGE LVL 0</span>
+          <button id="btn-sr-open-pfp" type="button" tabindex="-1"><span id="sr-topbar-pfp"></span></button>
+          <input id="sr-callsign-input" type="text" value="APEX_RACER" tabindex="-1" />
+          <button id="btn-sr-hub-crumb" type="button" tabindex="-1">GARAGE</button>
+          <span id="sr-credits-val">15,000</span>
+          <span id="sr-tokens-val">0</span>
+          <button id="btn-sr-settings" type="button" tabindex="-1"></button>
+          <span id="sr-make"></span><span id="sr-model"></span>
+          <span id="sr-rank-cur"></span><span id="sr-rank-max"></span>
+          <span id="sr-stage-label"></span><span id="sr-stage-readout"></span><div id="sr-stage-fill"></div>
+          <span id="sr-car-index"></span>
+          <button id="btn-sr-prev-car" type="button" tabindex="-1"></button>
+          <button id="btn-sr-next-car" type="button" tabindex="-1"></button>
+          <span id="sr-val-speed"></span><div id="sr-bar-speed"></div>
+          <span id="sr-val-accel"></span><div id="sr-bar-accel"></div>
+          <span id="sr-val-handling"></span><div id="sr-bar-handling"></div>
+          <span id="sr-val-nitro"></span><div id="sr-bar-nitro"></div>
+          <button id="btn-sr-select" type="button" tabindex="-1"><span>SELECT</span></button>
+          <div id="sr-locked-buy-row" class="hidden">
+            <button id="btn-sr-buy-credits" type="button" tabindex="-1"><strong id="sr-buy-credits-val"></strong></button>
+            <button id="btn-sr-buy-tokens" type="button" tabindex="-1"><strong id="sr-buy-tokens-val"></strong></button>
           </div>
-
-          <button id="btn-sr-shop" class="ah-sr-shop-tab" type="button" aria-label="Open Shop and Upgrades">
-            <svg class="ah-sr-shop-frame" viewBox="0 0 210 48" preserveAspectRatio="none" aria-hidden="true">
-              <polygon points="2,0 208,0 182,46 28,46" fill="rgba(26, 22, 10, 0.85)" stroke="#FACC15" stroke-width="1.9" vector-effect="non-scaling-stroke" />
-            </svg>
-            <span>SHOP</span>
-          </button>
-
-          <div class="ah-sr-top-right">
-            <div class="ah-currency-pill is-credits" title="Credits">
-              <span class="ah-currency-inner">
-                <span class="ah-cur-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="19" height="19">
-                    <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.6" />
-                    <circle cx="12" cy="12" r="7.2" fill="none" stroke="#92400e" stroke-width="1.2" />
-                    <text x="12" y="16" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1c1104" font-family="Chakra Petch, sans-serif">C</text>
-                  </svg>
-                </span>
-                <span id="sr-credits-val" class="flat-cur-val">15,000</span>
-              </span>
-            </div>
-
-            <div class="ah-currency-pill is-tokens" title="Rare Tokens">
-              <span class="ah-currency-inner">
-                <span class="ah-cur-icon" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" width="19" height="19">
-                    <polygon points="12,1.8 21,6.8 21,17.2 12,22.2 3,17.2 3,6.8" fill="#0ea5e9" stroke="#a5f3fc" stroke-width="1.6" />
-                    <polygon points="12,4.6 18.4,8.2 18.4,15.8 12,19.4 5.6,15.8 5.6,8.2" fill="#082f49" />
-                    <text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="800" fill="#67e8f9" font-family="Chakra Petch, sans-serif">T</text>
-                  </svg>
-                </span>
-                <span id="sr-tokens-val" class="flat-cur-val">0</span>
-              </span>
-            </div>
-
-            <button id="btn-sr-settings" class="ah-icon-skew-btn" type="button" aria-label="Settings" title="Settings">
-              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
-                <circle cx="12" cy="12" r="3.4" />
-                <path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
-              </svg>
-            </button>
-          </div>
-        </header>
-
-        <!-- 2. MIDDLE STAGE: Left Stacked Smoked-Glass Cards (right 70%+ completely open for 3D car) -->
-        <div class="ah-sr-stage">
-          <div class="ah-sr-left-col">
-            <aside class="ah-sr-card ah-sr-stack" aria-label="Showroom vehicle details">
-              <!-- TOP STACKED CARD: Vehicle Identity, Dual-Tone Hexagonal CLASS Shield, Rank, Stars & Collection Progress -->
-              <div class="ah-sr-glass-card ah-sr-identity-card">
-                <div class="ah-sr-card-head">
-                  <div class="ah-sr-title-block">
-                    <span id="sr-make" class="ah-sr-make">NISSAN</span>
-                    <h2 id="sr-model" class="ah-sr-model">GT-R (R35)</h2>
-                    <div class="ah-sr-rank-stars">
-                      <div class="ah-sr-rank-block">
-                        <span class="ah-sr-kicker">RANK</span>
-                        <div class="ah-sr-rank-digits">
-                          <strong id="sr-rank-cur">1,490</strong>
-                          <span>/</span>
-                          <em id="sr-rank-max">1,760</em>
-                        </div>
-                      </div>
-                      <div id="sr-stars-row" class="ah-sr-stars-row" aria-label="Vehicle tier rating"></div>
-                    </div>
-                  </div>
-
-                  <div id="sr-class-shield" class="ah-class-shield is-class-a ah-sr-shield">
-                    <svg class="ah-sr-hex-svg" viewBox="0 0 56 64" aria-hidden="true">
-                      <defs>
-                        <linearGradient id="ah-hex-grad-sr" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stop-color="#FF2A6D" />
-                          <stop offset="48%" stop-color="#F43F5E" />
-                          <stop offset="56%" stop-color="#00E5FF" />
-                          <stop offset="100%" stop-color="#00E5FF" />
-                        </linearGradient>
-                      </defs>
-                      <polygon points="28,2 53,16 53,48 28,62 3,48 3,16" fill="rgba(9, 17, 30, 0.92)" stroke="url(#ah-hex-grad-sr)" stroke-width="2.2" />
-                      <polygon points="28,6 49.5,18 49.5,46 28,58 6.5,46 6.5,18" fill="none" stroke="url(#ah-hex-grad-sr)" stroke-width="0.9" stroke-opacity="0.55" />
-                    </svg>
-                    <span class="ah-shield-kicker">CLASS</span>
-                    <span id="sr-class-letter" class="ah-shield-letter">A</span>
-                  </div>
-                </div>
-
-                <!-- Bottom Divider Row: CAR COLLECTION / UNLOCK STATUS + 1 / 10 + Slim Cyan Bar -->
-                <div class="ah-sr-stage-box">
-                  <div class="ah-sr-stage-head">
-                    <span class="ah-sr-collection-label">
-                      <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-                        <rect x="3" y="4" width="10" height="13" rx="1.5" />
-                        <path d="M7 2.5h9a1.5 1.5 0 0 1 1.5 1.5v11" />
-                        <polygon points="8,7.8 8.9,9.6 10.8,9.9 9.4,11.2 9.7,13.1 8,12.2 6.3,13.1 6.6,11.2 5.2,9.9 7.1,9.6" fill="currentColor" stroke="none" />
-                      </svg>
-                      <span id="sr-stage-label" class="ah-sr-kicker">CAR COLLECTION</span>
-                    </span>
-                    <strong id="sr-stage-readout" class="ah-sr-stage-val">1 / 10</strong>
-                  </div>
-                  <div class="ah-sr-stage-track">
-                    <div id="sr-stage-fill" class="ah-sr-stage-fill" style="width: 10%"></div>
-                  </div>
-                </div>
-
-                <div class="ah-sr-car-nav">
-                  <button id="btn-sr-prev-car" class="ah-sr-mini-nav" type="button" aria-label="Previous car">‹ PREV</button>
-                  <span id="sr-car-index" class="ah-sr-car-index">1 / 10</span>
-                  <button id="btn-sr-next-car" class="ah-sr-mini-nav" type="button" aria-label="Next car">NEXT ›</button>
-                </div>
-              </div>
-
-              <!-- BOTTOM STACKED CARD: 4 Performance Telemetry Bars with Reference Circular Icons -->
-              <div class="ah-sr-glass-card ah-sr-telemetry-card">
-                <div class="ah-stat-list ah-sr-stat-list">
-                  <div class="ah-stat-row">
-                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M7.5 7v10M12 7v10M16.5 7v10M7.5 12h9" />
-                        <circle cx="7.5" cy="7" r="1.2" fill="currentColor" stroke="none" />
-                        <circle cx="12" cy="7" r="1.2" fill="currentColor" stroke="none" />
-                        <circle cx="16.5" cy="7" r="1.2" fill="currentColor" stroke="none" />
-                        <circle cx="7.5" cy="17" r="1.2" fill="currentColor" stroke="none" />
-                        <circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none" />
-                        <circle cx="16.5" cy="17" r="1.2" fill="currentColor" stroke="none" />
-                      </svg>
-                    </span>
-                    <div class="ah-stat-body">
-                      <div class="ah-stat-head">
-                        <span class="ah-stat-label">TOP SPEED:</span>
-                        <span id="sr-val-speed" class="ah-stat-val">212 km/h</span>
-                      </div>
-                      <div class="ah-sr-meter-track"><div id="sr-bar-speed" class="ah-sr-meter-fill" style="width: 52%"></div></div>
-                    </div>
-                  </div>
-
-                  <div class="ah-stat-row">
-                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M5.2 16.5a8 8 0 1 1 13.6 0" />
-                        <path d="M12 13l3.8-3.8" />
-                        <circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none" />
-                      </svg>
-                    </span>
-                    <div class="ah-stat-body">
-                      <div class="ah-stat-head">
-                        <span class="ah-stat-label">ACCELERATION:</span>
-                        <span id="sr-val-accel" class="ah-stat-val">3.35 s</span>
-                      </div>
-                      <div class="ah-sr-meter-track"><div id="sr-bar-accel" class="ah-sr-meter-fill" style="width: 64%"></div></div>
-                    </div>
-                  </div>
-
-                  <div class="ah-stat-row">
-                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-                        <circle cx="12" cy="12" r="7.5" />
-                        <circle cx="12" cy="12" r="2.2" />
-                        <path d="M12 4.5v5.3M12 14.2v5.3M4.5 12h5.3M14.2 12h5.3M6.7 6.7l3.7 3.7M13.6 13.6l3.7 3.7M17.3 6.7l-3.7 3.7M10.4 13.6l-3.7 3.7" />
-                      </svg>
-                    </span>
-                    <div class="ah-stat-body">
-                      <div class="ah-stat-head">
-                        <span class="ah-stat-label">HANDLING:</span>
-                        <span id="sr-val-handling" class="ah-stat-val">1.26 g</span>
-                      </div>
-                      <div class="ah-sr-meter-track"><div id="sr-bar-handling" class="ah-sr-meter-fill" style="width: 48%"></div></div>
-                    </div>
-                  </div>
-
-                  <div class="ah-stat-row">
-                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-                        <g transform="rotate(35 12 12)">
-                          <rect x="8.5" y="6.5" width="7" height="12" rx="2.4" />
-                          <path d="M10.5 6.5V4.5h3v2M12 3v1.5" />
-                          <path d="M12.6 9.5l-2 3h2.2l-.8 3 2.4-3.3h-2.1l.3-2.7Z" fill="currentColor" stroke="none" />
-                        </g>
-                      </svg>
-                    </span>
-                    <div class="ah-stat-body">
-                      <div class="ah-stat-head">
-                        <span class="ah-stat-label">NITRO:</span>
-                        <span id="sr-val-nitro" class="ah-stat-val">+32 km/h</span>
-                      </div>
-                      <div class="ah-sr-meter-track"><div id="sr-bar-nitro" class="ah-sr-meter-fill" style="width: 45%"></div></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </aside>
-          </div>
-
-          <!-- COMPACT INTERACTIVE SHOWROOM TAB DRAWER (Opens to right of left cards only when a tab is clicked) -->
-          <aside id="sr-tab-tray" class="ah-sr-tab-tray hidden" aria-label="Showroom customization drawer">
-            <div class="ah-sr-tray-head">
-              <span id="sr-tray-title" class="ah-sr-tray-title">CUSTOMIZE</span>
-              <button id="btn-sr-tray-close" class="ah-sr-tray-close" type="button" aria-label="Close drawer">×</button>
-            </div>
-            <div id="sr-tray-body" class="ah-sr-tray-body"></div>
-          </aside>
+          <button id="btn-sr-race" type="button" tabindex="-1"><span>RACE</span></button>
         </div>
-
-        <!-- Hidden .glb File Importer Input (Triggered by IMPORT PARTS) -->
-        <input id="sr-glb-file-input" class="hidden" type="file" accept=".glb,.gltf" aria-label="Import 3D GLB model file" />
-
-        <!-- 3. BOTTOM ACTION BAR: Left STAGE Pill + 24 Skewed Cyan Ticks + 5 Skewed Tabs · Right SELECT / Dual Buy + TEST DRIVE & RACE -->
-        <footer class="ah-sr-bottom">
-          <div class="ah-sr-bottom-left">
-            <div class="ah-sr-stage-strip">
-              <span id="sr-stage-pill" class="ah-sr-stage-pill">STAGE 0/5</span>
-              <div id="sr-stage-hatched" class="ah-sr-stage-hatched" aria-hidden="true">
-                <div id="sr-stage-bottom-fill" class="ah-sr-stage-bottom-fill hidden" style="width: 0%"></div>
-                <span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span>
-              </div>
-            </div>
-
-            <nav id="sr-tabs-row" class="ah-sr-tabs-row" role="tablist" aria-label="Showroom tabs">
-              <button class="ah-sr-tab-btn is-highlighted" type="button" role="tab" aria-selected="false" data-sr-tab="upgrade">
-                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
-                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" />
-                  <polyline points="8,41 1,41 12,1 42,1" fill="none" stroke="#00E5FF" stroke-width="2.4" vector-effect="non-scaling-stroke" />
-                  <polyline points="104,41 128,41 139,1" fill="none" stroke="#00E5FF" stroke-width="2.4" vector-effect="non-scaling-stroke" />
-                </svg>
-                <span>UPGRADE</span>
-              </button>
-              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="customize">
-                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
-                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                </svg>
-                <span>CUSTOMIZE</span>
-              </button>
-              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="bodykits">
-                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
-                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                </svg>
-                <span>BODY KITS</span>
-              </button>
-              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="decals">
-                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
-                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                </svg>
-                <span>DECALS</span>
-              </button>
-              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="parts">
-                <svg class="ah-sr-skew-border" viewBox="0 0 154 42" preserveAspectRatio="none" aria-hidden="true">
-                  <polygon points="12,1 153,1 142,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                  <polyline points="118,41 142,41 147,23" fill="none" stroke="#00E5FF" stroke-width="2.4" vector-effect="non-scaling-stroke" />
-                </svg>
-                <span>IMPORT PARTS</span>
-              </button>
-            </nav>
-          </div>
-
-          <div class="ah-sr-bottom-right">
-            <!-- Owned Car: Wide Skewed Double-Bordered SELECT CTA with Glowing Cyan Corner Brackets -->
-            <button id="btn-sr-select" class="ah-sr-select-btn" type="button">
-              <svg class="ah-sr-select-frame" viewBox="0 0 264 46" preserveAspectRatio="none" aria-hidden="true">
-                <polygon points="15,1.5 262.5,1.5 249,44.5 1.5,44.5" fill="none" stroke="#00E5FF" stroke-width="1.8" vector-effect="non-scaling-stroke" />
-                <polygon points="18,5 256.5,5 246,41 7.5,41" fill="none" stroke="rgba(165, 243, 252, 0.62)" stroke-width="1.1" vector-effect="non-scaling-stroke" />
-                <polyline points="6,28 15,1.5 52,1.5" fill="none" stroke="#A5F3FC" stroke-width="2.8" vector-effect="non-scaling-stroke" />
-                <polyline points="212,44.5 249,44.5 258,18" fill="none" stroke="#A5F3FC" stroke-width="2.8" vector-effect="non-scaling-stroke" />
-              </svg>
-              <span>SELECT</span>
-            </button>
-
-            <!-- Locked Car: Dual-Currency BUY Credits & BUY Tokens -->
-            <div id="sr-locked-buy-row" class="ah-sr-dual-buy hidden" aria-live="polite">
-              <button id="btn-sr-buy-credits" class="ah-buy-dual-btn is-credits ah-sr-buy-btn" type="button">
-                <span class="ah-buy-tag">BUY: CREDITS</span>
-                <strong id="sr-buy-credits-val">45,000 C</strong>
-              </button>
-              <button id="btn-sr-buy-tokens" class="ah-buy-dual-btn is-tokens ah-sr-buy-btn" type="button">
-                <span class="ah-buy-tag">BUY: TOKENS</span>
-                <strong id="sr-buy-tokens-val">180 T</strong>
-              </button>
-            </div>
-
-            <div class="ah-sr-cta-pair">
-              <button id="btn-sr-testdrive" class="ah-sr-testdrive-btn" type="button">
-                <span>TEST DRIVE</span>
-              </button>
-              <button id="btn-sr-race" class="ah-sr-race-btn" type="button">
-                <svg class="ah-sr-skew-border" viewBox="0 0 164 46" preserveAspectRatio="none" aria-hidden="true">
-                  <polygon points="12,1 163,1 152,45 1,45" fill="none" stroke="rgba(255, 255, 255, 0.28)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
-                </svg>
-                <span class="ah-sr-race-inner">
-                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true">
-                    <path d="M4.5 21V4.2" stroke="#FACC15" stroke-width="2.2" stroke-linecap="round" />
-                    <path d="M5.5 4.5h13.5l-1.8 8.8H5.5z" fill="#0B121E" stroke="#FACC15" stroke-width="1.4" stroke-linejoin="round" />
-                    <rect x="6.3" y="5.1" width="3.1" height="2.6" fill="#FACC15" />
-                    <rect x="12.5" y="5.1" width="3.1" height="2.6" fill="#FACC15" />
-                    <rect x="9.4" y="7.7" width="3.1" height="2.6" fill="#FACC15" />
-                    <rect x="15.5" y="7.7" width="2.5" height="2.6" fill="#FACC15" />
-                    <rect x="6.3" y="10.3" width="3.1" height="2.4" fill="#FACC15" />
-                    <rect x="12.5" y="10.3" width="3.1" height="2.4" fill="#FACC15" />
-                  </svg>
-                  <span>RACE</span>
-                  <svg class="ah-sr-race-sparkle" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
-                    <path d="M8 1L9.6 6.4L15 8L9.6 9.6L8 15L6.4 9.6L1 8L6.4 6.4L8 1Z" fill="rgba(148, 163, 184, 0.52)" />
-                  </svg>
-                </span>
-              </button>
-            </div>
-          </div>
-        </footer>
       </section>
 
       <!-- ====================================================================== -->
@@ -1754,19 +1673,22 @@
               <div class="ah-set-sec-head"><span>CONTROLS</span></div>
               <div class="ah-set-row ah-set-row-top">
                 <span class="ah-set-label">CONTROL SCHEME</span>
-                <div id="set-scheme-grid" class="ah-set-scheme-grid" role="radiogroup" aria-label="Control scheme">
-                  <button class="ah-set-scheme-card active" type="button" data-scheme="tilt">
-                    <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="4" width="26" height="18" rx="3" /><path d="M16 11a4 4 0 0 1 8 0" /></svg>
-                    <span>TILT TO STEER</span>
-                  </button>
-                  <button class="ah-set-scheme-card" type="button" data-scheme="tap">
-                    <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="4" width="26" height="18" rx="3" /><path d="M14 13h-3M29 13h-3" /></svg>
-                    <span>TAP TO STEER</span>
-                  </button>
-                  <button class="ah-set-scheme-card" type="button" data-scheme="wheel">
-                    <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="20" cy="14" r="9" /><circle cx="20" cy="14" r="2.2" /><path d="M12 13h5.8M22.2 13H28M20 16.2V23" /></svg>
-                    <span>STEERING WHEEL</span>
-                  </button>
+                <div class="ah-set-scheme-col">
+                  <div id="set-scheme-grid" class="ah-set-scheme-grid" role="radiogroup" aria-label="Control scheme">
+                    <button class="ah-set-scheme-card" type="button" role="radio" aria-checked="false" data-scheme="tilt">
+                      <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="4" width="26" height="18" rx="3" /><path d="M16 11a4 4 0 0 1 8 0" /></svg>
+                      <span>TILT TO STEER</span>
+                    </button>
+                    <button class="ah-set-scheme-card active" type="button" role="radio" aria-checked="true" data-scheme="tap">
+                      <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="4" width="26" height="18" rx="3" /><path d="M14 13h-3M29 13h-3" /></svg>
+                      <span>TAP TO STEER</span>
+                    </button>
+                    <button class="ah-set-scheme-card" type="button" role="radio" aria-checked="false" data-scheme="wheel">
+                      <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="20" cy="14" r="9" /><circle cx="20" cy="14" r="2.2" /><path d="M12 13h5.8M22.2 13H28M20 16.2V23" /></svg>
+                      <span>VIRTUAL WHEEL</span>
+                    </button>
+                  </div>
+                  <span id="set-scheme-hint" class="ah-set-scheme-hint">TAP LEFT / RIGHT PADDLES · ZERO-STICK POINTER CAPTURE</span>
                 </div>
               </div>
 
@@ -1822,10 +1744,10 @@
 
               <div class="ah-set-row">
                 <span class="ah-set-label">CAMERA VIEW</span>
-                <div id="set-cam-seg" class="ah-set-seg-row">
+                <div id="set-cam-seg" class="ah-set-seg-row" role="radiogroup" aria-label="Camera view">
                   <button class="ah-set-seg-btn active" type="button" data-set-cam="0">ACTION</button>
                   <button class="ah-set-seg-btn" type="button" data-set-cam="1">CLOSE</button>
-                  <button class="ah-set-seg-btn" type="button" data-set-cam="2">HOOD</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-cam="2">FAR</button>
                   <button class="ah-set-seg-btn" type="button" data-set-cam="3">IMMERSIVE</button>
                 </div>
               </div>
@@ -1916,9 +1838,9 @@
       </section>
 
       <!-- ====================================================================== -->
-      <!-- SESSION 5 SCREEN D: CAREER & SEASON EVENTS (4-MAP CHAMPIONSHIP)        -->
+      <!-- SESSION 9 SCREEN D: CAREER MODE (SEASONS 1–6 · 180 STARS · 6 MODES)    -->
       <!-- ====================================================================== -->
-      <section id="career-screen" class="ah-subscreen ah-career-screen hidden" aria-label="Career Series and Season Events">
+      <section id="career-screen" class="ah-subscreen ah-career-screen hidden" aria-label="Career Mode Seasons 1 to 6">
         <header class="ah-set-topbar">
           <div class="ah-set-top-left">
             <button id="btn-career-back" class="ah-back-red-btn" type="button" aria-label="Back to Main Hub">
@@ -1927,16 +1849,21 @@
               </svg>
             </button>
             <div class="ah-set-brand">
-              <span class="ah-brand-apex">SEASON 1</span>
-              <span class="ah-brand-horizon">NEON LEGENDS</span>
+              <span class="ah-brand-apex">APEX HORIZON</span>
+              <span class="ah-brand-horizon">CAREER</span>
             </div>
             <div id="career-tabs" class="ah-career-tabs" role="tablist" aria-label="Career tabs">
-              <button class="ah-career-tab active" type="button" role="tab" aria-selected="true" data-career-tab="series">4-MAP SERIES</button>
+              <button class="ah-career-tab active" type="button" role="tab" aria-selected="true" data-career-tab="series">SEASONS 1–6</button>
               <button class="ah-career-tab" type="button" role="tab" aria-selected="false" data-career-tab="events">EVENTS &amp; CHALLENGES</button>
             </div>
           </div>
 
           <div class="ah-set-top-right">
+            <div id="career-stars-pill" class="ah-career-stars-pill" title="Total Career Stars">
+              <span class="ah-career-star-glyph" aria-hidden="true">★</span>
+              <span id="career-stars-total">STARS: 0 / 180</span>
+            </div>
+
             <div class="ah-currency-pill is-credits" title="Credits">
               <span class="ah-currency-inner">
                 <span class="ah-cur-icon" aria-hidden="true">
@@ -1973,8 +1900,25 @@
         </header>
 
         <div class="ah-career-stage">
-          <!-- TAB 1: 4-MAP CHAMPIONSHIP GRID -->
-          <div id="career-series-grid" class="ah-career-grid" role="listbox" aria-label="Four-map championship series"></div>
+          <!-- SEASON 1-6 TABS & MASTERY BAR -->
+          <div id="career-season-bar" class="ah-career-season-bar">
+            <div id="career-season-tabs" class="ah-career-season-tabs" role="tablist" aria-label="Career Seasons 1 to 6"></div>
+            <div id="career-season-mastery" class="ah-career-season-mastery">
+              <div class="ah-career-mastery-meta">
+                <strong id="career-season-title" class="ah-career-season-title">SEASON 1 · WELCOME TO APEX</strong>
+                <span id="career-season-sub" class="ah-career-season-sub">ROOKIE STREET SERIES · 0 / 30 ★</span>
+              </div>
+              <div class="ah-career-mastery-track" aria-hidden="true">
+                <div id="career-season-fill" class="ah-career-mastery-fill"></div>
+              </div>
+              <button id="btn-claim-season-milestone" class="ah-career-milestone-btn" type="button" disabled>
+                MILESTONE 18★ · +50 T
+              </button>
+            </div>
+          </div>
+
+          <!-- TAB 1: 2x3 SLANTED-SPLIT EVENT GRID -->
+          <div id="career-series-grid" class="ah-career-grid" role="listbox" aria-label="Season Career Events"></div>
 
           <!-- TAB 2: TIME-LIMITED EVENTS & DAILY CHALLENGES -->
           <div id="career-events-grid" class="ah-career-events-grid hidden" aria-label="Events and daily challenges"></div>
@@ -1983,27 +1927,20 @@
         <footer class="ah-career-footer">
           <div class="ah-career-foot-left">
             <div class="ah-career-selected-meta">
-              <span id="career-sel-kicker" class="ah-career-sel-kicker">CHAPTER 1 · CIRCUIT RACE</span>
-              <strong id="career-sel-title" class="ah-career-sel-title">ICELAND — GLACIER EXPRESSWAY</strong>
+              <span id="career-sel-kicker" class="ah-career-sel-kicker">S1·01 · CLASSIC · ICELAND</span>
+              <strong id="career-sel-title" class="ah-career-sel-title">GLACIER OPENER</strong>
             </div>
-            <div class="ah-career-options">
-              <div id="career-mode-seg" class="ah-set-seg-row" role="group" aria-label="Event mode">
-                <button class="ah-set-seg-btn active" type="button" data-career-mode="circuit">CIRCUIT</button>
-                <button class="ah-set-seg-btn" type="button" data-career-mode="sprint">SPRINT</button>
-                <button class="ah-set-seg-btn" type="button" data-career-mode="drift">DRIFT</button>
-                <button class="ah-set-seg-btn" type="button" data-career-mode="freeroam">FREE ROAM</button>
-              </div>
-              <div id="career-tod-seg" class="ah-set-seg-row" role="group" aria-label="Time of day">
-                <button class="ah-set-seg-btn active" type="button" data-career-tod="dusk">DUSK</button>
-                <button class="ah-set-seg-btn" type="button" data-career-tod="night">NIGHT</button>
-                <button class="ah-set-seg-btn" type="button" data-career-tod="noon">NOON</button>
-              </div>
-            </div>
+            <div id="career-sel-objectives" class="ah-career-sel-objectives" aria-label="Five-star event objectives"></div>
           </div>
 
-          <button id="btn-career-launch" class="ah-set-btn-primary ah-career-launch-btn" type="button">
-            <span>START EVENT ›</span>
-          </button>
+          <div class="ah-career-foot-actions">
+            <button id="btn-career-prev" class="ah-career-nav-btn" type="button" aria-label="Previous Event">‹ PREV</button>
+            <button id="btn-career-select-vehicle" class="ah-career-veh-btn" type="button">SELECT VEHICLE</button>
+            <button id="btn-career-next" class="ah-career-nav-btn" type="button" aria-label="Next Event">NEXT ›</button>
+            <button id="btn-career-launch" class="ah-set-btn-primary ah-career-launch-btn" type="button">
+              <span>START EVENT ›</span>
+            </button>
+          </div>
         </footer>
       </section>
     </main>
@@ -2112,41 +2049,107 @@
       </div>
     </div>
 
-    <!-- Finish / Podium Results Modal -->
-    <div id="finish-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-heading">
-      <div class="modal-card podium-card">
-        <h2 id="finish-heading" class="modal-title">CHECKERED FLAG</h2>
-        <p id="finish-sub" class="lobby-sub">Finished P1 / 4</p>
-        <div class="stats-grid">
-          <div class="stat-box">
-            <span id="fin-stat1-label" class="stat-label">RACE TIME</span>
-            <span id="fin-time" class="stat-value">00:00.00</span>
+    <!-- Finish / Skewed Post-Race Podium & Rare-Token Rewards Screen -->
+    <div id="finish-modal" class="modal-backdrop ah-podium-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="finish-heading">
+      <div class="modal-card podium-card ah-podium-shell">
+        <!-- Skewed Top Telemetry & Wallet Header -->
+        <header class="ah-podium-header">
+          <div class="ah-podium-title-block">
+            <span id="fin-session-kicker" class="ah-podium-kicker">APEX HORIZON // POST-RACE PODIUM &amp; TELEMETRY</span>
+            <h2 id="finish-heading" class="modal-title ah-podium-main-title">1ST PLACE VICTORY</h2>
+            <p id="finish-sub" class="lobby-sub ah-podium-sub">Finished P1 / 8 · Horizon Coastal</p>
           </div>
-          <div class="stat-box">
-            <span id="fin-stat2-label" class="stat-label">BEST LAP</span>
-            <span id="fin-lap" class="stat-value">--:--.--</span>
+          <div class="ah-podium-wallet-strip" aria-label="Updated Profile Balance">
+            <div class="ah-podium-wallet-pill is-lvl">
+              <span class="ah-pw-label">DRIVER LEVEL</span>
+              <strong id="fin-wallet-level" class="ah-pw-val">LVL 0</strong>
+            </div>
+            <div class="ah-podium-wallet-pill is-cr">
+              <span class="ah-pw-label">CREDITS</span>
+              <strong id="fin-wallet-credits" class="ah-pw-val">0 C</strong>
+            </div>
+            <div class="ah-podium-wallet-pill is-tok">
+              <span class="ah-pw-label">RARE TOKENS</span>
+              <strong id="fin-wallet-tokens" class="ah-pw-val">0 T</strong>
+            </div>
           </div>
-          <div class="stat-box">
-            <span id="fin-stat3-label" class="stat-label">SKILL SCORE</span>
-            <span id="fin-skill" class="stat-value">0</span>
+        </header>
+
+        <!-- Top-3 Finishers Skewed Podium Showcase Over 3D Podium Backdrop -->
+        <section id="podium-top3-grid" class="ah-podium-top3-grid" aria-label="Top 3 Podium Finishers"></section>
+
+        <!-- Skewed Progression & Rewards Strip (XP Bar from LVL 0, Credits Breakdown, Multiplayer Rare Tokens) -->
+        <section id="podium-rewards-panel" class="ah-podium-rewards-grid" aria-label="Post-Race Rewards Breakdown">
+          <div class="ah-podium-reward-card is-xp">
+            <div class="ah-prc-top">
+              <span class="ah-prc-tag">DRIVER PROGRESSION</span>
+              <strong id="podium-xp-delta" class="ah-prc-value is-xp">+650 XP</strong>
+            </div>
+            <div class="ah-prc-xp-bar-row">
+              <span id="podium-level-badge" class="ah-prc-lvl-badge">LVL 0</span>
+              <div class="ah-prc-xp-track" role="progressbar" aria-valuemin="0" aria-valuemax="100">
+                <div id="podium-xp-bar-fill" class="ah-prc-xp-fill" style="width: 0%"></div>
+              </div>
+              <span id="podium-xp-readout" class="ah-prc-xp-num">650 / 1,000 XP</span>
+            </div>
+            <span id="podium-levelup-banner" class="ah-prc-sub">Progressing from LVL 0 · Placement + Skill XP</span>
+          </div>
+
+          <div class="ah-podium-reward-card is-credits">
+            <div class="ah-prc-top">
+              <span class="ah-prc-tag">CREDITS EARNED</span>
+              <strong id="podium-credits-earned" class="ah-prc-value is-cr">+4,500 C</strong>
+            </div>
+            <span id="podium-credits-breakdown" class="ah-prc-sub">Placement Base: +4,500 C · Drift Bonus: +0 C</span>
+          </div>
+
+          <div id="podium-token-card" class="ah-podium-reward-card is-tokens">
+            <div class="ah-prc-top">
+              <span class="ah-prc-tag">RARE TOKENS (MP PODIUM)</span>
+              <strong id="podium-tokens-earned" class="ah-prc-value is-tok">+25 T</strong>
+            </div>
+            <span id="podium-tokens-note" class="ah-prc-sub">Awarded strictly for Multiplayer Podium (1st / 2nd / 3rd)</span>
+          </div>
+        </section>
+
+        <!-- Compact Session Telemetry Summary & 8-Racer Standings Ladder -->
+        <div class="ah-podium-bottom-grid">
+          <div class="stats-grid ah-podium-telemetry-boxes">
+            <div class="stat-box ah-podium-stat-box">
+              <span id="fin-stat1-label" class="stat-label">FINISH TIME</span>
+              <span id="fin-time" class="stat-value">00:00.000</span>
+            </div>
+            <div class="stat-box ah-podium-stat-box">
+              <span id="fin-stat2-label" class="stat-label">BEST LAP</span>
+              <span id="fin-lap" class="stat-value">--:--.---</span>
+            </div>
+            <div class="stat-box ah-podium-stat-box">
+              <span id="fin-stat3-label" class="stat-label">DRIFT / SKILL</span>
+              <span id="fin-skill" class="stat-value">0</span>
+            </div>
+          </div>
+
+          <div id="podium-table-wrap" class="podium-table-wrap ah-podium-table-wrap">
+            <table class="podium-table ah-podium-table">
+              <thead>
+                <tr>
+                  <th>POS</th>
+                  <th>DRIVER &amp; LEVEL</th>
+                  <th>CAR &amp; CLASS</th>
+                  <th>BEST LAP</th>
+                  <th id="podium-metric-head">FINISH / GAP</th>
+                  <th>LAN PING</th>
+                </tr>
+              </thead>
+              <tbody id="podium-rows"></tbody>
+            </table>
           </div>
         </div>
-        <div id="podium-table-wrap" class="podium-table-wrap">
-          <table class="podium-table">
-            <thead>
-              <tr>
-                <th>POS</th>
-                <th>DRIVER</th>
-                <th>VEHICLE</th>
-                <th id="podium-metric-head">TIME / SCORE</th>
-              </tr>
-            </thead>
-            <tbody id="podium-rows"></tbody>
-          </table>
-        </div>
-        <div class="modal-actions">
-          <button id="btn-race-again" class="primary-cta" data-start="true" type="button">Race Again</button>
-          <button id="btn-fin-title" class="ghost-cta" type="button">Return to Lobby</button>
+
+        <div class="modal-actions ah-podium-actions">
+          <button id="btn-fin-lobby" class="ghost-cta ah-podium-btn-lobby" type="button">Return to LAN Lobby</button>
+          <button id="btn-fin-title" class="ghost-cta ah-podium-btn-hub" type="button">Main Hub</button>
+          <button id="btn-race-again" class="primary-cta ah-podium-btn-again" data-start="true" type="button">Race Again</button>
         </div>
       </div>
     </div>

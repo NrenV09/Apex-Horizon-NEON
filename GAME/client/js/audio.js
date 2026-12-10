@@ -25,6 +25,8 @@
     let scrapeGain = null;
     let rainGain = null;
     let muted = true;
+    let musicVolume = 0.85;
+    let sfxVolume = 0.90;
     let activeProfile = "v10";
     let prevThrottle = false;
     let radioIndex = 0; // 0 = Off, 1 = Pulse FM, 2 = Apex Bass, 3 = Sunset Lo-Fi
@@ -143,8 +145,48 @@
       if (osc3) osc3.type = activeProfile === "ev" ? "sine" : "triangle";
     }
 
-    function playTone(freqStart, freqEnd, dur, gainVal, type) {
+    function clampPctToUnit(val, fallback) {
+      const n = Number(val);
+      if (!Number.isFinite(n)) return fallback;
+      return Math.max(0, Math.min(1, n > 1 ? n / 100 : n));
+    }
+
+    function setMusicVolume(pct) {
+      musicVolume = clampPctToUnit(pct, musicVolume);
+      return Math.round(musicVolume * 100);
+    }
+
+    function setSfxVolume(pct) {
+      sfxVolume = clampPctToUnit(pct, sfxVolume);
+      if (sfxVolume <= 0.001) {
+        silenceLoops();
+      }
+      return Math.round(sfxVolume * 100);
+    }
+
+    function setMuted(flag) {
+      muted = Boolean(flag);
+      if (muted) {
+        silenceLoops();
+      } else if (ctx && ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
+      }
+      return muted;
+    }
+
+    function getVolumes() {
+      return {
+        musicVolume: Math.round(musicVolume * 100),
+        sfxVolume: Math.round(sfxVolume * 100),
+        muted,
+      };
+    }
+
+    function playTone(freqStart, freqEnd, dur, gainVal, type, bus) {
       if (!ctx || muted) return;
+      const busGain = bus === "music" ? musicVolume : sfxVolume;
+      const scaledGain = gainVal * busGain;
+      if (scaledGain <= 0.0002) return;
       const now = ctx.currentTime;
       const o = ctx.createOscillator();
       const g = ctx.createGain();
@@ -153,7 +195,7 @@
       if (freqEnd !== freqStart) {
         o.frequency.exponentialRampToValueAtTime(Math.max(20, freqEnd), now + dur);
       }
-      g.gain.setValueAtTime(gainVal, now);
+      g.gain.setValueAtTime(scaledGain, now);
       g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
       o.connect(g);
       g.connect(ctx.destination);
@@ -251,7 +293,7 @@
     }
 
     function stepRadio(dt, speedKmh) {
-      if (!ctx || muted || (radioIndex === 0 && !skillSongActive)) return;
+      if (!ctx || muted || musicVolume <= 0.001 || (radioIndex === 0 && !skillSongActive)) return;
       const st = radioIndex === 0 ? RADIO_STATIONS[1] : RADIO_STATIONS[radioIndex];
       const tempoBoost = (1 + Math.min(0.08, (speedKmh || 0) / 3600)) * (skillSongActive ? 1.18 : 1.0);
       const stepDur = 60 / (st.bpm * tempoBoost * 4);
@@ -262,25 +304,25 @@
 
       if (st.id === "pulse") {
         const arp = [220, 261.6, 329.6, 392, 261.6, 329.6, 440, 392, 196, 246.9, 293.7, 392, 174.6, 220, 261.6, 349.2];
-        if (step % 4 === 0) playTone(125, 42, 0.12, skillSongActive ? 0.068 : 0.055, "sine");
-        if (step % 2 === 0) playTone(arp[step] * 0.5, arp[step] * 0.5, 0.11, 0.025, "sawtooth");
-        playTone(arp[step], arp[step], 0.09, 0.020, "triangle");
-        if (skillSongActive && step % 2 === 1) playTone(arp[step] * 2, arp[step] * 2, 0.075, 0.018, "sine");
+        if (step % 4 === 0) playTone(125, 42, 0.12, skillSongActive ? 0.068 : 0.055, "sine", "music");
+        if (step % 2 === 0) playTone(arp[step] * 0.5, arp[step] * 0.5, 0.11, 0.025, "sawtooth", "music");
+        playTone(arp[step], arp[step], 0.09, 0.020, "triangle", "music");
+        if (skillSongActive && step % 2 === 1) playTone(arp[step] * 2, arp[step] * 2, 0.075, 0.018, "sine", "music");
       } else if (st.id === "bass") {
         const sub = [55, 55, 0, 65.4, 55, 0, 73.4, 65.4, 49, 49, 0, 61.7, 55, 0, 82.4, 73.4];
-        if (step === 0 || step === 10) playTone(140, 44, 0.10, skillSongActive ? 0.072 : 0.06, "sine");
-        if (step === 4 || step === 12) playTone(260, 120, 0.08, 0.04, "square");
-        if (sub[step] > 0) playTone(sub[step], sub[step], 0.11, 0.036, "sawtooth");
-        if (skillSongActive && sub[step] > 0) playTone(sub[step] * 4, sub[step] * 4, 0.07, 0.016, "triangle");
+        if (step === 0 || step === 10) playTone(140, 44, 0.10, skillSongActive ? 0.072 : 0.06, "sine", "music");
+        if (step === 4 || step === 12) playTone(260, 120, 0.08, 0.04, "square", "music");
+        if (sub[step] > 0) playTone(sub[step], sub[step], 0.11, 0.036, "sawtooth", "music");
+        if (skillSongActive && sub[step] > 0) playTone(sub[step] * 4, sub[step] * 4, 0.07, 0.016, "triangle", "music");
       } else if (st.id === "lofi") {
         const chords = [261.6, 329.6, 392, 493.9, 220, 261.6, 329.6, 392];
         if (step % 8 === 0) {
           const base = chords[(Math.floor(radioStep / 16) % 2) * 4];
-          playTone(base, base, 0.55, 0.024, "sine");
-          playTone(base * 1.25, base * 1.25, 0.55, 0.020, "triangle");
+          playTone(base, base, 0.55, 0.024, "sine", "music");
+          playTone(base * 1.25, base * 1.25, 0.55, 0.020, "triangle", "music");
         }
-        if (step === 0 || step === 10) playTone(95, 40, 0.14, 0.042, "sine");
-        if (skillSongActive && step % 4 === 2) playTone(523.25, 659.25, 0.10, 0.018, "sine");
+        if (step === 0 || step === 10) playTone(95, 40, 0.14, 0.042, "sine", "music");
+        if (skillSongActive && step % 4 === 2) playTone(523.25, 659.25, 0.10, 0.018, "sine", "music");
       }
     }
 
@@ -353,13 +395,13 @@
         now,
         0.035
       );
-      engineGain.gain.setTargetAtTime((0.038 + throttleLoad * 0.052 + rpmNorm * 0.015) * limiterFlutter, now, 0.035);
+      engineGain.gain.setTargetAtTime((0.038 + throttleLoad * 0.052 + rpmNorm * 0.015) * limiterFlutter * sfxVolume, now, 0.035);
 
       // Filtered noise exhaust rumble tracks RPM and throttle load (suppressed on EVs)
       if (exhaustFilter && exhaustGain) {
         const isEv = activeProfile === "ev";
         const exhaustHz = 115 + rpmNorm * 360 + throttleLoad * 185 + (car.nitroActive ? 160 : 0);
-        const exhaustLevel = isEv ? 0.0 : (0.014 + throttleLoad * 0.036 + rpmNorm * 0.016) * limiterFlutter;
+        const exhaustLevel = isEv ? 0.0 : (0.014 + throttleLoad * 0.036 + rpmNorm * 0.016) * limiterFlutter * sfxVolume;
         exhaustFilter.frequency.setTargetAtTime(exhaustHz, now, 0.04);
         exhaustGain.gain.setTargetAtTime(exhaustLevel, now, 0.04);
       }
@@ -372,7 +414,7 @@
         const speedGate = car.speedKmh > 20 ? Math.min(1, (car.speedKmh - 20) / 45) : 0;
         const wetDamp = weather === "rain" ? 0.42 : 1.0;
         const slipIntensity = Math.max(0, (latDeg - 6.5) / 26, (maxSlip - 0.16) / 0.65);
-        const screechLevel = Math.min(0.075, slipIntensity * 0.068 * speedGate * wetDamp);
+        const screechLevel = Math.min(0.075, slipIntensity * 0.068 * speedGate * wetDamp) * sfxVolume;
         if (screechFilter) {
           const targetScreechHz = 1180 + Math.min(1.0, slipIntensity) * 620 + Math.min(260, (car.speedKmh || 0) * 1.1);
           screechFilter.frequency.setTargetAtTime(targetScreechHz, now, 0.04);
@@ -380,11 +422,11 @@
         screechGain.gain.setTargetAtTime(screechLevel, now, 0.04);
       }
       if (scrapeGain) {
-        const rubLevel = car.railRubbing && car.speedKmh > 10 ? Math.min(0.065, 0.016 + (car.speedKmh / 260) * 0.048) : 0;
+        const rubLevel = car.railRubbing && car.speedKmh > 10 ? Math.min(0.065, 0.016 + (car.speedKmh / 260) * 0.048) * sfxVolume : 0;
         scrapeGain.gain.setTargetAtTime(rubLevel, now, 0.04);
       }
       if (rainGain) {
-        rainGain.gain.setTargetAtTime(weather === "rain" ? 0.025 : 0.0, now, 0.12);
+        rainGain.gain.setTargetAtTime((weather === "rain" ? 0.025 : 0.0) * sfxVolume, now, 0.12);
       }
       stepRadio(0.016, car.speedKmh || 0);
     }
@@ -456,6 +498,10 @@
       toggle,
       update,
       silenceLoops,
+      setMusicVolume,
+      setSfxVolume,
+      setMuted,
+      getVolumes,
       cycleRadio,
       getRadioStation,
       setSkillSong,

@@ -1,6 +1,13 @@
-// Apex Horizon — RFC 6455 WebSocket Client with Quaternion Slerp, Dead-Reckoning, Spawn Protection & Room Browser
+// Apex Horizon — 30 Hz Zero-Lag RFC 6455 WebSocket Client with Cubic Hermite + Quaternion Slerp Interpolation
 (function () {
   "use strict";
+
+  const MAX_SNAPSHOT_BUFFER = 6;
+  const RENDER_DELAY_MS = 50;
+  const MAX_EXTRAPOLATION_S = 0.10;
+  const EMIT_INTERVAL_MS = 1000 / 30;
+  const PING_INTERVAL_MS = 2000;
+  const STATIONARY_KEEPALIVE_MS = 500;
 
   function lerpAngle(a, b, t) {
     let d = ((b - a + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -55,12 +62,32 @@
     ];
   }
 
+  function hermiteInterpolatePos(p0, v0, p1, v1, dtSec, uRaw) {
+    const u = Math.max(0, Math.min(1, Number(uRaw) || 0));
+    const u2 = u * u;
+    const u3 = u2 * u;
+    const h00 = 2 * u3 - 3 * u2 + 1;
+    const h10 = u3 - 2 * u2 + u;
+    const h01 = -2 * u3 + 3 * u2;
+    const h11 = u3 - u2;
+    const aP = Array.isArray(p0) && p0.length === 3 ? p0 : [0, 0, 0];
+    const bP = Array.isArray(p1) && p1.length === 3 ? p1 : aP;
+    const aV = Array.isArray(v0) && v0.length === 3 ? v0 : [0, 0, 0];
+    const bV = Array.isArray(v1) && v1.length === 3 ? v1 : aV;
+    const dt = Math.max(0.001, Number(dtSec) || 0.0333);
+    return [
+      h00 * aP[0] + h10 * (aV[0] * dt) + h01 * bP[0] + h11 * (bV[0] * dt),
+      h00 * aP[1] + h10 * (aV[1] * dt) + h01 * bP[1] + h11 * (bV[1] * dt),
+      h00 * aP[2] + h10 * (aV[2] * dt) + h01 * bP[2] + h11 * (bV[2] * dt),
+    ];
+  }
+
   function interpolateRemoteBuffer(arr, renderTs) {
     if (!arr || !arr.length) return null;
     if (renderTs <= arr[0].ts) return arr[0].state;
     const last = arr[arr.length - 1];
     if (renderTs >= last.ts) {
-      const ex = Math.min(0.24, Math.max(0, (renderTs - last.ts) / 1000));
+      const ex = Math.min(MAX_EXTRAPOLATION_S, Math.max(0, (renderTs - last.ts) / 1000));
       const v = last.state.v || [0, 0, 0];
       const p = last.state.p || [0, 0, 0];
       const wheelSpin = (last.state.ws || 0) + Math.hypot(v[0], v[2]) * ex * 2.8;
@@ -72,17 +99,21 @@
     }
     for (let i = arr.length - 2; i >= 0; i--) {
       if (renderTs >= arr[i].ts && renderTs <= arr[i + 1].ts) {
-        const t = (renderTs - arr[i].ts) / Math.max(1, arr[i + 1].ts - arr[i].ts);
+        const dtMs = Math.max(1, arr[i + 1].ts - arr[i].ts);
+        const t = (renderTs - arr[i].ts) / dtMs;
         const a = arr[i].state;
         const b = arr[i + 1].state;
         const qa = a.q || eulerToQuat(a.y, a.pt, a.rl);
         const qb = b.q || eulerToQuat(b.y, b.pt, b.rl);
+        const av = a.v || [0, 0, 0];
+        const bv = b.v || av;
         return {
           ...b,
-          p: [
-            a.p[0] + (b.p[0] - a.p[0]) * t,
-            a.p[1] + (b.p[1] - a.p[1]) * t,
-            a.p[2] + (b.p[2] - a.p[2]) * t,
+          p: hermiteInterpolatePos(a.p, av, b.p, bv, dtMs / 1000, t),
+          v: [
+            av[0] + (bv[0] - av[0]) * t,
+            av[1] + (bv[1] - av[1]) * t,
+            av[2] + (bv[2] - av[2]) * t,
           ],
           q: slerpQuat(qa, qb, t),
           y: lerpAngle(a.y || 0, b.y || 0, t),
@@ -90,14 +121,334 @@
           rl: (a.rl || 0) + ((b.rl || 0) - (a.rl || 0)) * t,
           st: (a.st || 0) + ((b.st || 0) - (a.st || 0)) * t,
           ws: (a.ws || 0) + ((b.ws || 0) - (a.ws || 0)) * t,
+          _extrapolated: false,
+          _latestSnapTs: arr[arr.length - 1].ts,
         };
       }
     }
     return last.state;
   }
 
+  function applyErrorCorrectionBlend(corrState, rawSample, nowMs, latestSnapTs) {
+    if (!rawSample || !Array.isArray(rawSample.p)) return rawSample;
+    const st = corrState || {
+      ox: 0,
+      oy: 0,
+      oz: 0,
+      blendQ: null,
+      blendT: 0,
+      lastRenderP: null,
+      lastRenderQ: null,
+      lastSnapTs: 0,
+      lastFrameMs: 0,
+    };
+    const curFrameMs = typeof nowMs === "number" ? nowMs : Date.now();
+    const dtSec = st.lastFrameMs > 0
+      ? Math.max(0.001, Math.min(0.1, (curFrameMs - st.lastFrameMs) / 1000))
+      : (1 / 60);
+    st.lastFrameMs = curFrameMs;
+
+    const snapTs = Number(latestSnapTs || rawSample._latestSnapTs || rawSample.t || 0);
+    const targetP = rawSample.p;
+    const targetQ = Array.isArray(rawSample.q) && rawSample.q.length === 4
+      ? rawSample.q
+      : eulerToQuat(rawSample.y, rawSample.pt, rawSample.rl);
+
+    // When a new packet arrives after prior render frames, capture any residual discrepancy into decaying offset
+    if (st.lastRenderP && snapTs > st.lastSnapTs && st.lastSnapTs > 0) {
+      const expectedStepM = Math.hypot(
+        (rawSample.v && rawSample.v[0]) || 0,
+        (rawSample.v && rawSample.v[1]) || 0,
+        (rawSample.v && rawSample.v[2]) || 0
+      ) * dtSec;
+      const jumpDx = st.lastRenderP[0] - targetP[0];
+      const jumpDy = st.lastRenderP[1] - targetP[1];
+      const jumpDz = st.lastRenderP[2] - targetP[2];
+      const jumpDist = Math.hypot(jumpDx, jumpDy, jumpDz);
+      if (jumpDist > 14.0) {
+        // Large teleport/respawn: snap cleanly without rubber-banding across the track
+        st.ox = 0;
+        st.oy = 0;
+        st.oz = 0;
+        st.blendQ = null;
+        st.blendT = 0;
+      } else if (jumpDist > Math.max(0.04, expectedStepM * 1.35)) {
+        st.ox = jumpDx;
+        st.oy = jumpDy;
+        st.oz = jumpDz;
+        st.blendQ = st.lastRenderQ || targetQ;
+        st.blendT = 1.0;
+      }
+    }
+    if (snapTs > 0) st.lastSnapTs = snapTs;
+
+    const decay = Math.exp(-15.0 * dtSec);
+    st.ox *= decay;
+    st.oy *= decay;
+    st.oz *= decay;
+    if (Math.hypot(st.ox, st.oy, st.oz) < 0.002) {
+      st.ox = 0;
+      st.oy = 0;
+      st.oz = 0;
+    }
+
+    const blendedP = [
+      targetP[0] + st.ox,
+      targetP[1] + st.oy,
+      targetP[2] + st.oz,
+    ];
+    let blendedQ = targetQ;
+    if (st.blendQ && st.blendT > 0.01) {
+      st.blendT *= decay;
+      blendedQ = slerpQuat(targetQ, st.blendQ, st.blendT);
+    } else {
+      st.blendQ = null;
+      st.blendT = 0;
+    }
+
+    st.lastRenderP = blendedP;
+    st.lastRenderQ = blendedQ;
+    return {
+      ...rawSample,
+      p: blendedP,
+      q: blendedQ,
+      _errorOffsetM: Math.hypot(st.ox, st.oy, st.oz),
+    };
+  }
+
+  function buildTelemetryPayload(car, input, meta) {
+    const m = meta || {};
+    const curLap = Math.max(1, Math.floor(car.lap || 1));
+    const curCp = Math.max(0, Math.floor(car.checkpointIndex ?? car.nextCpIndex ?? 0));
+    const nitroOn = Boolean(car.nitroActive);
+    const driftingOn = Boolean(car.driftActive || Math.abs(car.driftAngleDeg || 0) > 10);
+    const q = Array.isArray(car.quat) && car.quat.length === 4 ? car.quat : eulerToQuat(car.yaw, car.pitch, car.roll);
+    return {
+      t: typeof m.nowMs === "number" ? Math.round(m.nowMs) : Date.now(),
+      id: m.id || "",
+      p: [
+        Math.round((car.x || 0) * 1000) / 1000,
+        Math.round((car.y || 0) * 1000) / 1000,
+        Math.round((car.z || 0) * 1000) / 1000,
+      ],
+      q: [
+        Math.round(q[0] * 10000) / 10000,
+        Math.round(q[1] * 10000) / 10000,
+        Math.round(q[2] * 10000) / 10000,
+        Math.round(q[3] * 10000) / 10000,
+      ],
+      v: [
+        Math.round((car.vx || 0) * 1000) / 1000,
+        Math.round((car.vy || 0) * 1000) / 1000,
+        Math.round((car.vz || 0) * 1000) / 1000,
+      ],
+      y: Math.round((car.yaw || 0) * 10000) / 10000,
+      pt: Math.round((car.pitch || 0) * 10000) / 10000,
+      rl: Math.round((car.roll || 0) * 10000) / 10000,
+      st: Math.round((car.steer || 0) * 1000) / 1000,
+      dr: driftingOn ? 1 : 0,
+      ni: nitroOn ? 1 : 0,
+      lap: curLap,
+      cp: curCp,
+      ws: Math.round((car.wheelSpinAngle || 0) * 100) / 100,
+      bl: Boolean(car.brakeLights || (input && (input.brake || input.handbrake))) ? 1 : 0,
+      th: input && input.throttle ? 1 : 0,
+      br: input && input.brake ? 1 : 0,
+      hb: Boolean(input && input.handbrake),
+      rpm: Math.round(car.rpm || 950),
+      g: car.gear || 1,
+      da: Math.round((car.driftAngleDeg || 0) * 0.01745 * 1000) / 1000,
+      pr: Math.round(Number(car.raceProgress || 0) * 10000) / 10000,
+      as: Math.round(car.arenaScore || 0),
+      cr: Boolean(car.inCrownZone),
+      ds: Math.round(car.driftTrialScore || 0),
+      bl_sec: Math.round(Number(car.bestLapSec || 0) * 1000) / 1000,
+      ft_sec: Math.round(Number(car.finishTimeSec || 0) * 1000) / 1000,
+      pm: Math.max(1, Math.round(Number(m.pingMs) || 12)),
+    };
+  }
+
+  function resolveCarClassLetter(vehicleKey, piRating, explicitClass) {
+    if (explicitClass && /^[SABCD]$/.test(String(explicitClass).toUpperCase())) {
+      return String(explicitClass).toUpperCase();
+    }
+    const v = String(vehicleKey || "").toLowerCase();
+    if (v.includes("titan") || v.includes("solaris") || v.includes("valkyrie")) return "S";
+    if (v.includes("apex-v10") || v.includes("porsche") || v.includes("touge")) return "A";
+    if (v.includes("raiden")) return "B";
+    const pi = Number(piRating) || 0;
+    if (pi >= 920) return "S";
+    if (pi >= 820) return "A";
+    if (pi >= 720) return "B";
+    if (pi >= 620) return "C";
+    return "D";
+  }
+
+  function computeRaceLadder(player, remotes, rivals, track, opts) {
+    const o = opts || {};
+    const totalLen = Math.max(500, Number(track && track.totalLength) || 3200);
+    const totalCps = Math.max(1, Number(o.totalCheckpoints) || 8);
+    const maxGrid = Math.max(1, Number(o.maxGrid) || 8);
+
+    function evalRacerMetrics(r, isLocal, kind) {
+      const lap = Math.max(1, Math.floor(Number(r.lap) || 1));
+      let uFrac = 0;
+      if (typeof r.trackU === "number" && Number.isFinite(r.trackU)) {
+        uFrac = ((r.trackU % 1) + 1) % 1;
+      } else if (track && typeof track.projectPoint === "function" && Number.isFinite(r.x) && Number.isFinite(r.z)) {
+        const proj = track.projectPoint(r.x, r.z, r.y || 0);
+        uFrac = proj && typeof proj.u === "number" ? (((proj.u % 1) + 1) % 1) : 0;
+      } else if (typeof r.progress === "number" && Number.isFinite(r.progress)) {
+        uFrac = Math.max(0, Math.min(0.9999, r.progress - Math.floor(r.progress)));
+      }
+      const rawProg = typeof r.raceProgress === "number"
+        ? r.raceProgress
+        : (typeof r.progress === "number" ? r.progress : ((lap - 1) + uFrac));
+      const cp = typeof r.cp === "number"
+        ? Math.max(0, Math.floor(r.cp))
+        : (typeof r.checkpointIndex === "number"
+          ? Math.max(0, Math.floor(r.checkpointIndex))
+          : Math.floor(((lap - 1) + uFrac) * totalCps));
+      const longitudinalM = Math.max(0, ((lap - 1) + uFrac) * totalLen);
+      const splineScore = (lap - 1) * (totalLen * 10) + (cp / totalCps) * (totalLen * 0.45) + uFrac * totalLen;
+      const speedMps = typeof r.speedMps === "number"
+        ? r.speedMps
+        : (typeof r.speedKmh === "number"
+          ? r.speedKmh / 3.6
+          : (Array.isArray(r.v) ? Math.hypot(r.v[0] || 0, r.v[2] || 0) : Math.hypot(r.vx || 0, r.vz || 0)));
+      return {
+        id: r.id || (isLocal ? "local-player" : `racer-${Math.random()}`),
+        name: r.callsign || r.name || (isLocal ? "YOU" : "RACER"),
+        isPlayer: Boolean(isLocal),
+        isRemote: kind === "remote",
+        isAi: kind === "ai",
+        pfpId: r.pfpId || r.pfp_id || "apex_driver",
+        driverLevel: Math.max(0, Math.floor(Number(r.driverLevel ?? r.driver_level ?? 0))),
+        carClass: resolveCarClassLetter(r.vehicle, r.piRating || r.pi_rating, r.carClass),
+        vehicle: r.vehicleName || (r.spec && r.spec.name) || r.vehicle || "Apex GT",
+        lap,
+        cp,
+        trackU: uFrac,
+        progress: rawProg,
+        longitudinalM,
+        splineScore,
+        speedMps: Math.max(0, speedMps || 0),
+        bestLapSec: Number(r.bestLapSec || r.best_lap || r.bl_sec || 0),
+        finishTimeSec: Number(r.finishTimeSec || r.finish_time || r.ft_sec || 0),
+        pingMs: kind === "ai" ? 0 : Math.max(1, Math.round(Number(r.pingMs || r.ping_ms || o.localPingMs || 12))),
+        eliminated: Boolean(r.eliminated),
+        x: Number(r.x) || 0,
+        y: Number(r.y) || 0,
+        z: Number(r.z) || 0,
+      };
+    }
+
+    const entries = [];
+    if (player) {
+      entries.push(evalRacerMetrics(player, true, "local"));
+    }
+    const remList = Array.isArray(remotes) ? remotes : [];
+    for (let i = 0; i < remList.length; i++) {
+      const rm = remList[i];
+      if (!rm || rm.eliminated) continue;
+      entries.push(evalRacerMetrics(rm, false, "remote"));
+    }
+    const aiList = Array.isArray(rivals) ? rivals : [];
+    const remainingSlots = Math.max(0, maxGrid - entries.length);
+    const aiCap = remList.length > 0 ? Math.min(aiList.length, remainingSlots) : aiList.length;
+    for (let i = 0; i < aiCap; i++) {
+      const ai = aiList[i];
+      if (!ai || ai.eliminated) continue;
+      entries.push(evalRacerMetrics(ai, false, "ai"));
+    }
+
+    entries.sort((a, b) => b.splineScore - a.splineScore);
+    const leaderDist = entries.length ? entries[0].longitudinalM : 0;
+    const playerEntry = entries.find((e) => e.isPlayer) || entries[0] || null;
+    const playerDist = playerEntry ? playerEntry.longitudinalM : 0;
+
+    for (let i = 0; i < entries.length; i++) {
+      const e = entries[i];
+      e.rank = i + 1;
+      const refSpd = Math.max(22, e.speedMps || (playerEntry && playerEntry.speedMps) || 46);
+      e.gapToLeaderM = Math.max(0, Math.round(leaderDist - e.longitudinalM));
+      e.gapToLeaderSec = Number((e.gapToLeaderM / refSpd).toFixed(1));
+      const deltaFromPlayerM = e.longitudinalM - playerDist;
+      e.gapToPlayerM = Math.round(deltaFromPlayerM);
+      e.gapToPlayerSec = Number((deltaFromPlayerM / refSpd).toFixed(1));
+    }
+
+    const myRank = playerEntry ? playerEntry.rank : 1;
+    return {
+      position: myRank,
+      total: Math.max(1, entries.length),
+      entries,
+      leader: entries[0] || null,
+      playerEntry,
+    };
+  }
+
+  function calculatePodiumRewards(opts) {
+    const o = opts || {};
+    const rank = Math.max(1, Math.floor(Number(o.rank) || 1));
+    const isMp = Boolean(o.isMultiplayer);
+    const driftScore = Math.max(0, Math.floor(Number(o.driftScore) || 0));
+    const startLevel = Math.max(0, Math.floor(Number(o.currentLevel) || 0));
+    const startXp = Math.max(0, Math.floor(Number(o.currentXp) || 0));
+    const laps = Math.max(1, Math.floor(Number(o.laps) || 3));
+
+    const placementCreditsTable = [4500, 3200, 2400, 1750, 1350, 1100, 950, 800];
+    const placementXpTable = [650, 480, 360, 260, 200, 170, 150, 130];
+    const placementCredits = placementCreditsTable[Math.min(rank - 1, placementCreditsTable.length - 1)];
+    const driftCredits = Math.min(4000, Math.round(driftScore * 0.35));
+    const mpBonusCredits = isMp ? 750 : 0;
+    const totalCredits = placementCredits + driftCredits + mpBonusCredits;
+
+    const placementXp = placementXpTable[Math.min(rank - 1, placementXpTable.length - 1)] + Math.max(0, (laps - 1) * 45);
+    const driftXp = Math.min(450, Math.round(driftScore * 0.08));
+    const totalXp = placementXp + driftXp;
+
+    // Rare Tokens (T) strictly awarded for Multiplayer podium finishes (1st / 2nd / 3rd)
+    let rareTokens = 0;
+    if (isMp) {
+      if (rank === 1) rareTokens = 25;
+      else if (rank === 2) rareTokens = 15;
+      else if (rank === 3) rareTokens = 10;
+    }
+
+    const xpPerLevel = 1000;
+    const combinedXp = startXp + totalXp;
+    const levelsGained = Math.floor(combinedXp / xpPerLevel);
+    const endLevel = startLevel + levelsGained;
+    const endXp = combinedXp % xpPerLevel;
+    const startXpPct = Math.max(0, Math.min(100, Math.round((startXp / xpPerLevel) * 100)));
+    const endXpPct = Math.max(0, Math.min(100, Math.round((endXp / xpPerLevel) * 100)));
+
+    return {
+      rank,
+      isMultiplayer: isMp,
+      placementCredits,
+      driftCredits,
+      mpBonusCredits,
+      totalCredits,
+      placementXp,
+      driftXp,
+      totalXp,
+      rareTokens,
+      startLevel,
+      endLevel,
+      levelsGained,
+      startXp,
+      endXp,
+      xpPerLevel,
+      startXpPct,
+      endXpPct,
+    };
+  }
+
   function createNetClient(callbacks) {
     const buffers = new Map();
+    const corrections = new Map();
     const cb = callbacks || {};
     let ws = null;
     let seq = 0;
@@ -112,16 +463,20 @@
     let connected = false;
     let roomsCache = [];
     let reconnectTimer = null;
+    let pingTimer = null;
     let reconnectDelayMs = 1800;
+    let lastEmitAtMs = 0;
+    let lastSentPose = null;
 
     function sendPacket(type, data) {
-      if (!ws || ws.readyState !== WebSocket.OPEN) return;
+      if (!ws || ws.readyState !== WebSocket.OPEN) return false;
       seq += 1;
       ws.send(JSON.stringify({ v: 1, t: type, seq, d: data || {} }));
+      return true;
     }
 
     function pushSnapshot(snap) {
-      const ts = snap.ts || Date.now();
+      const ts = snap.ts || snap.t || Date.now();
       const seen = new Set();
       const list = snap.players || [];
       for (let i = 0; i < list.length; i++) {
@@ -129,12 +484,21 @@
         seen.add(p.id);
         if (!buffers.has(p.id)) buffers.set(p.id, []);
         const arr = buffers.get(p.id);
+        if (arr.length > 0) {
+          const prevTs = arr[arr.length - 1].ts;
+          if (ts < prevTs) continue;
+          if (ts === prevTs) {
+            arr[arr.length - 1].state = p;
+            continue;
+          }
+        }
         arr.push({ ts, state: p });
-        if (arr.length > 24) arr.shift();
+        while (arr.length > MAX_SNAPSHOT_BUFFER) arr.shift();
       }
       for (const id of Array.from(buffers.keys())) {
         if (!seen.has(id)) {
           buffers.delete(id);
+          corrections.delete(id);
           if (cb.onPeerLeft) cb.onPeerLeft(id);
         }
       }
@@ -143,7 +507,23 @@
     function sampleRemote(id, serverNow) {
       const arr = buffers.get(id);
       if (!arr || !arr.length) return null;
-      return interpolateRemoteBuffer(arr, serverNow - 85);
+      const raw = interpolateRemoteBuffer(arr, serverNow - RENDER_DELAY_MS);
+      if (!raw) return null;
+      if (!corrections.has(id)) {
+        corrections.set(id, {
+          ox: 0,
+          oy: 0,
+          oz: 0,
+          blendQ: null,
+          blendT: 0,
+          lastRenderP: null,
+          lastRenderQ: null,
+          lastSnapTs: 0,
+          lastFrameMs: 0,
+        });
+      }
+      const latestSnapTs = arr[arr.length - 1].ts;
+      return applyErrorCorrectionBlend(corrections.get(id), raw, serverNow, latestSnapTs);
     }
 
     function connect() {
@@ -217,16 +597,25 @@
                 vehicle: mine.vehicle || "apex-v10",
                 livery: mine.livery || "",
                 tuning: mine.tuning || "balanced",
+                pfp_id: mine.pfp_id || "apex-cyan",
+                driver_level: Number(mine.driver_level) || 0,
+                pi_rating: Number(mine.pi_rating) || 980,
+                boosters: Array.isArray(mine.boosters) ? mine.boosters : [],
+                customization: mine.customization || {},
               };
             }
           }
+          const rawLobbyCd = Number(d.lobby_countdown_ts) || 0;
+          const localLobbyCountdownMs = rawLobbyCd > 0 ? rawLobbyCd - clockOffsetMs : 0;
           if (cb.onRoomState) {
             cb.onRoomState({
               room: roomCode,
               players: roster,
+              maxPlayers: Number(d.max_players) || 8,
               todPreset: d.tod_preset,
               weather: d.weather,
               circuit: d.circuit,
+              trackVotes: d.track_votes || {},
               phase: d.phase,
               mpMode: d.mp_mode || "free_roam",
               customLaps: Number(d.custom_laps) || 3,
@@ -234,6 +623,11 @@
               nextElimTs: Number(d.next_elim_ts) || 0,
               elimRound: Number(d.elim_round) || 0,
               elimWinnerId: d.elim_winner_id || "",
+              lobbyCountdownMs: localLobbyCountdownMs,
+              chat: Array.isArray(d.chat) ? d.chat : [],
+              loadedPlayers: Array.isArray(d.loaded_players) ? d.loaded_players : [],
+              loadDeadlineMs: Number(d.load_deadline_ms) || 0,
+              loadToken: Number(d.load_token) || 0,
               myId,
               mySpawnIndex,
             });
@@ -253,6 +647,8 @@
           if (d.event === "peer_left" && d.player_id) {
             buffers.delete(d.player_id);
             if (cb.onPeerLeft) cb.onPeerLeft(d.player_id);
+          } else if (d.event === "lobby_chat") {
+            if (cb.onLobbyChat) cb.onLobbyChat(d);
           } else if (d.event === "player_reset") {
             if (d.player_id && d.player_id !== myId && Array.isArray(d.pos) && d.pos.length === 3) {
               const yaw = Number(d.yaw) || 0;
@@ -268,7 +664,11 @@
                   rl: 0,
                   st: 0,
                   ws: 0,
-                  bl: false,
+                  bl: 0,
+                  dr: 0,
+                  ni: 0,
+                  lap: 1,
+                  cp: 0,
                   gh: 3000,
                 },
               }]);
@@ -276,6 +676,23 @@
             if (cb.onPlayerReset) cb.onPlayerReset(d);
           } else if (d.event === "position_correction" && Array.isArray(d.pos)) {
             if (cb.onCorrection) cb.onCorrection(d.pos);
+          } else if (d.event === "map_loading" || d.event === "map_load_progress") {
+            const localDeadlineMs = d.deadline_ms ? d.deadline_ms - clockOffsetMs : Date.now() + 20000;
+            if (cb.onMapLoading) {
+              cb.onMapLoading({
+                isStart: d.event === "map_loading",
+                circuit: d.circuit || "",
+                mpMode: d.mp_mode || "custom_race",
+                laps: Number(d.laps) || 3,
+                elimIntervalMs: Number(d.elim_interval_ms) || 30000,
+                localDeadlineMs,
+                loadToken: Number(d.load_token) || 0,
+                loadedIds: Array.isArray(d.loaded_ids) ? d.loaded_ids : [],
+                loadedCount: Number(d.loaded_count) || 0,
+                totalPlayers: Number(d.total_players) || Math.max(1, roster.length),
+                players: Array.isArray(d.players) ? d.players : [],
+              });
+            }
           } else if (d.event === "race_countdown" && d.start_ts) {
             const nowMs = Date.now();
             const rawStart = d.start_ts - clockOffsetMs;
@@ -328,7 +745,8 @@
       });
     }
 
-    function hostRoom(callsign, vehicle, livery, tuning, circuit, mpMode) {
+    function hostRoom(callsign, vehicle, livery, tuning, circuit, mpMode, profileMeta) {
+      const meta = profileMeta || {};
       const payload = {
         callsign: callsign || "DRIVER",
         vehicle: vehicle || "apex-v10",
@@ -337,7 +755,15 @@
         circuit: circuit || "coastal",
         mp_mode: mpMode || "custom_race",
       };
+      if (meta.pfpId) payload.pfp_id = meta.pfpId;
+      if (typeof meta.driverLevel === "number") payload.driver_level = Math.max(0, Math.round(meta.driverLevel));
+      if (typeof meta.piRating === "number") payload.pi_rating = Math.round(meta.piRating);
+      if (Array.isArray(meta.boosters)) payload.boosters = meta.boosters;
+      if (meta.customization) payload.customization = meta.customization;
+      if (meta.trackVote) payload.track_vote = meta.trackVote;
+
       desiredJoin = null;
+      lastSentPose = null;
       if (connected) {
         desiredHost = null;
         sendPacket("host_room", payload);
@@ -346,11 +772,25 @@
       }
     }
 
-    function joinRoom(room, callsign, vehicle, livery, tuning) {
+    function joinRoom(room, callsign, vehicle, livery, tuning, profileMeta) {
       const cleanRoom = String(room || "").trim().toUpperCase();
       if (!cleanRoom) return;
+      const meta = profileMeta || {};
       desiredHost = null;
-      desiredJoin = { room: cleanRoom, callsign, vehicle, livery, tuning: tuning || "balanced" };
+      lastSentPose = null;
+      desiredJoin = {
+        room: cleanRoom,
+        callsign,
+        vehicle,
+        livery,
+        tuning: tuning || "balanced",
+      };
+      if (meta.pfpId) desiredJoin.pfp_id = meta.pfpId;
+      if (typeof meta.driverLevel === "number") desiredJoin.driver_level = Math.max(0, Math.round(meta.driverLevel));
+      if (typeof meta.piRating === "number") desiredJoin.pi_rating = Math.round(meta.piRating);
+      if (Array.isArray(meta.boosters)) desiredJoin.boosters = meta.boosters;
+      if (meta.customization) desiredJoin.customization = meta.customization;
+      if (meta.trackVote) desiredJoin.track_vote = meta.trackVote;
       sendPacket("join_room", desiredJoin);
     }
 
@@ -359,8 +799,50 @@
       desiredHost = null;
       roomCode = "";
       roster = [];
+      lastSentPose = null;
       buffers.clear();
       if (connected) sendPacket("leave_room", {});
+    }
+
+    function updateLobbyProfile(meta) {
+      if (!connected || (!roomCode && !desiredJoin) || !meta) return;
+      const patch = {};
+      if (meta.callsign) patch.callsign = meta.callsign;
+      if (meta.vehicle) patch.vehicle = meta.vehicle;
+      if (meta.livery) patch.livery = meta.livery;
+      if (meta.tuning) patch.tuning = meta.tuning;
+      if (meta.pfpId) patch.pfp_id = meta.pfpId;
+      if (typeof meta.driverLevel === "number") patch.driver_level = Math.max(0, Math.round(meta.driverLevel));
+      if (typeof meta.piRating === "number") patch.pi_rating = Math.round(meta.piRating);
+      if (Array.isArray(meta.boosters)) patch.boosters = meta.boosters;
+      if (meta.customization) patch.customization = meta.customization;
+      if (desiredJoin) Object.assign(desiredJoin, patch);
+      sendPacket("update_profile", patch);
+    }
+
+    function setBoosters(boosters) {
+      if (!connected || (!roomCode && !desiredJoin)) return;
+      const list = Array.isArray(boosters) ? boosters : [];
+      if (desiredJoin) desiredJoin.boosters = list;
+      sendPacket("set_boosters", { boosters: list });
+    }
+
+    function setReady(ready) {
+      if (!connected || (!roomCode && !desiredJoin)) return;
+      const payload = typeof ready === "boolean" ? { ready } : {};
+      sendPacket("set_ready", payload);
+    }
+
+    function voteTrack(circuit) {
+      if (!connected || (!roomCode && !desiredJoin) || !circuit) return;
+      sendPacket("vote_track", { circuit });
+    }
+
+    function sendLobbyChat(text) {
+      if (!connected || (!roomCode && !desiredJoin)) return false;
+      const clean = String(text || "").trim().slice(0, 140);
+      if (!clean) return false;
+      return sendPacket("lobby_chat", { text: clean });
     }
 
     function requestRoomList() {
@@ -388,8 +870,17 @@
       });
     }
 
+    function sendMapLoaded(circuit, loadToken) {
+      if (!connected) return;
+      sendPacket("map_loaded", {
+        circuit: circuit || "",
+        load_token: Number(loadToken) || 0,
+      });
+    }
+
     function sendVehicleReset(car) {
       if (!connected || !desiredJoin || !car) return;
+      lastSentPose = null;
       sendPacket("reset_vehicle", {
         pos: [car.x, car.y, car.z],
         yaw: car.yaw,
@@ -421,48 +912,91 @@
       sendPacket("eliminator_win", {});
     }
 
-    function emitVehicleState(car, input) {
-      if (!connected || !desiredJoin) return;
-      const q = Array.isArray(car.quat) && car.quat.length === 4 ? car.quat : eulerToQuat(car.yaw, car.pitch, car.roll);
-      sendPacket("vehicle_state", {
-        pos: [car.x, car.y, car.z],
-        vel: [car.vx, car.vy || 0, car.vz],
-        q,
-        yaw: car.yaw,
-        pitch: car.pitch,
-        roll: car.roll,
-        steer: car.steer,
-        wheel_spin: car.wheelSpinAngle || 0,
-        brake_lights: Boolean(car.brakeLights || (input && (input.brake || input.handbrake))),
-        throttle: input && input.throttle ? 1 : 0,
-        brake: input && input.brake ? 1 : 0,
-        handbrake: Boolean(input && input.handbrake),
-        nitro: Boolean(car.nitroActive),
-        rpm: car.rpm,
-        gear: car.gear,
-        drift_angle: (car.driftAngleDeg || 0) * 0.01745,
-        lap: Math.max(1, Math.floor(car.lap || 1)),
-        progress: Number(car.raceProgress || 0),
-        arena_score: Math.round(car.arenaScore || 0),
-        has_crown: Boolean(car.inCrownZone),
-        drift_score: Math.round(car.driftTrialScore || 0),
+    function emitVehicleState(car, input, opts) {
+      if (!connected || !desiredJoin || !car) return false;
+      const force = Boolean(opts && opts.force);
+      const nowMs = opts && typeof opts.nowMs === "number" ? opts.nowMs : Date.now();
+      if (!force && lastEmitAtMs > 0 && (nowMs - lastEmitAtMs) < EMIT_INTERVAL_MS - 1.5) {
+        return false;
+      }
+
+      const curLap = Math.max(1, Math.floor(car.lap || 1));
+      const curCp = Math.max(0, Math.floor(car.checkpointIndex ?? car.nextCpIndex ?? 0));
+      const nitroOn = Boolean(car.nitroActive);
+      const driftingOn = Boolean(car.driftActive || Math.abs(car.driftAngleDeg || 0) > 10);
+      const speedSq = (car.vx || 0) * (car.vx || 0) + (car.vy || 0) * (car.vy || 0) + (car.vz || 0) * (car.vz || 0);
+      const hasInput = Boolean(
+        input && (
+          input.throttle ||
+          input.brake ||
+          input.handbrake ||
+          input.nitro ||
+          Math.abs(input.steer || 0) > 0.02 ||
+          Math.abs(input.steerAxis || 0) > 0.02
+        )
+      );
+      const changed = !lastSentPose ||
+        Math.abs((car.x || 0) - lastSentPose.x) > 0.015 ||
+        Math.abs((car.y || 0) - lastSentPose.y) > 0.015 ||
+        Math.abs((car.z || 0) - lastSentPose.z) > 0.015 ||
+        Math.abs((car.yaw || 0) - lastSentPose.yaw) > 0.01 ||
+        lastSentPose.lap !== curLap ||
+        lastSentPose.cp !== curCp ||
+        lastSentPose.nitro !== nitroOn ||
+        lastSentPose.drift !== driftingOn;
+
+      if (!force && speedSq < 0.0064 && !hasInput && !changed && lastEmitAtMs > 0 && (nowMs - lastEmitAtMs) < STATIONARY_KEEPALIVE_MS) {
+        return false;
+      }
+
+      const pkt = buildTelemetryPayload(car, input, {
+        nowMs,
+        id: myId || "",
+        pingMs: rttMs || 12,
       });
+      const sent = sendPacket("vehicle_state", pkt);
+      if (sent) {
+        lastEmitAtMs = nowMs;
+        lastSentPose = {
+          x: car.x || 0,
+          y: car.y || 0,
+          z: car.z || 0,
+          yaw: car.yaw || 0,
+          lap: curLap,
+          cp: curCp,
+          nitro: nitroOn,
+          drift: driftingOn,
+        };
+      }
+      return sent;
     }
 
-    function getInterpolatedRemotes() {
-      const serverNow = Date.now() + clockOffsetMs;
+    function getInterpolatedRemotes(overrideNowMs) {
+      const serverNow = (typeof overrideNowMs === "number" ? overrideNowMs : Date.now()) + clockOffsetMs;
       const list = [];
       for (let i = 0; i < roster.length; i++) {
         const info = roster[i];
         if (info.id === myId) continue;
         const sample = sampleRemote(info.id, serverNow);
         if (!sample) continue;
+        const vArr = Array.isArray(sample.v) && sample.v.length === 3 ? sample.v : [0, 0, 0];
+        const speedMps = Math.hypot(vArr[0], vArr[2]);
         list.push({
           id: info.id,
           callsign: info.callsign || "RACER",
+          pfpId: info.pfp_id || "apex-cyan",
+          driverLevel: Math.max(0, Number(info.driver_level ?? 0)),
+          piRating: Math.max(100, Number(info.pi_rating ?? 900)),
+          carClass: resolveCarClassLetter(info.vehicle, info.pi_rating, info.car_class),
           x: sample.p[0],
           y: sample.p[1],
           z: sample.p[2],
+          v: vArr,
+          vx: vArr[0],
+          vy: vArr[1],
+          vz: vArr[2],
+          speedMps,
+          speedKmh: speedMps * 3.6,
           q: sample.q || eulerToQuat(sample.y, sample.pt, sample.rl),
           yaw: sample.y,
           pitch: sample.pt || 0,
@@ -470,12 +1004,18 @@
           steer: sample.st || 0,
           wheelSpin: sample.ws || 0,
           brakeLights: Boolean(sample.bl),
+          drifting: Boolean(sample.dr),
+          nitroActive: Boolean(sample.ni),
           ghostMs: Number(sample.gh) || 0,
           spawnIndex: Number(sample.si ?? info.spawn_index ?? info.slot ?? 0),
           livery: info.livery || "#06b6d4",
           vehicle: info.vehicle || "apex-v10",
-          lap: sample.lp || info.lap || 1,
+          lap: Number(sample.lap ?? sample.lp ?? info.lap ?? 1),
+          cp: Number(sample.cp ?? info.cp ?? 0),
           progress: typeof sample.pr === "number" ? sample.pr : Number(info.progress || 0),
+          bestLapSec: Number(sample.bl_sec || info.best_lap || 0),
+          finishTimeSec: Number(sample.ft_sec || info.finish_time || 0),
+          pingMs: Math.max(1, Number(sample.pm || info.ping_ms || rttMs || 12)),
           eliminated: Boolean(sample.el || info.eliminated),
           arenaScore: Number(sample.as ?? info.arena_score ?? 0),
           hasCrown: Boolean(sample.cr || info.has_crown),
@@ -485,19 +1025,40 @@
       return list;
     }
 
+    function destroy() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (pingTimer) {
+        clearInterval(pingTimer);
+        pingTimer = null;
+      }
+      if (ws) {
+        try { ws.close(); } catch {}
+        ws = null;
+      }
+    }
+
     connect();
     if (typeof setInterval !== "undefined") {
-      setInterval(() => sendPacket("ping", { client_ts: Date.now() }), 2500);
+      pingTimer = setInterval(() => sendPacket("ping", { client_ts: Date.now(), rtt_ms: rttMs }), PING_INTERVAL_MS);
     }
 
     return {
       hostRoom,
       joinRoom,
       leaveRoom,
+      updateLobbyProfile,
+      setBoosters,
+      setReady,
+      voteTrack,
+      sendLobbyChat,
       requestRoomList,
       syncEnvironment,
       setRoomMode,
       startRace,
+      sendMapLoaded,
       sendVehicleReset,
       submitResult,
       sendEmote,
@@ -507,25 +1068,40 @@
       sendEliminatorWin,
       emitVehicleState,
       getInterpolatedRemotes,
+      getBufferSize: (id) => (buffers.get(id) || []).length,
+      pushSnapshotForTest: pushSnapshot,
+      sampleRemoteForTest: sampleRemote,
       getRoomsCache: () => roomsCache,
       getRoomCode: () => roomCode,
       getRoster: () => roster,
-      isInRoom: () => Boolean(roomCode && desiredJoin),
+      isInRoom: () => Boolean(roomCode || desiredJoin),
       getIsHost: () => Boolean(roster.find((r) => r.id === myId && r.is_host)),
       getPingMs: () => rttMs,
       getMyId: () => myId,
       getMySpawnIndex: () => mySpawnIndex,
       getClockOffsetMs: () => clockOffsetMs,
       isConnected: () => connected,
+      destroy,
     };
   }
 
   const api = {
+    MAX_SNAPSHOT_BUFFER,
+    RENDER_DELAY_MS,
+    MAX_EXTRAPOLATION_S,
+    EMIT_INTERVAL_MS,
+    PING_INTERVAL_MS,
     createNetClient,
     lerpAngle,
     eulerToQuat,
     slerpQuat,
+    hermiteInterpolatePos,
     interpolateRemoteBuffer,
+    applyErrorCorrectionBlend,
+    buildTelemetryPayload,
+    resolveCarClassLetter,
+    computeRaceLadder,
+    calculatePodiumRewards,
   };
 
   if (typeof window !== "undefined") {

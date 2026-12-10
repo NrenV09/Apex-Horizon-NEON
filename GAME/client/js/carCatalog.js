@@ -403,21 +403,121 @@ function clamp01(v) {
   return Math.max(0, Math.min(1, v));
 }
 
+export const MAX_UPGRADE_STAGE = 5;
+
+export const UPGRADE_CATEGORIES = [
+  {
+    key: "engine",
+    label: "TOP SPEED",
+    subtitle: "Twin-Turbo ECU & Final Drive",
+    unit: "km/h",
+    proStage5Note: "Stage 5 Pro Vmax Calibration",
+  },
+  {
+    key: "brakes",
+    label: "ACCELERATION",
+    subtitle: "Launch Control & Lightweight Flywheel",
+    unit: "s",
+    proStage5Note: "Stage 5 Pro Launch Mapping",
+  },
+  {
+    key: "tires",
+    label: "HANDLING",
+    subtitle: "Semi-Slick Compound & Active Suspension",
+    unit: "g",
+    proStage5Note: "Stage 5 Pro Track Geometry",
+  },
+  {
+    key: "nitro",
+    label: "NITRO",
+    subtitle: "Plasma N2O Injectors & Drift Charge",
+    unit: "km/h",
+    proStage5Note: "Stage 5 Pro Shockwave Boost",
+  },
+];
+
+export const GARAGE_PAINT_SWATCHES = [
+  { id: "cobalt-blue", name: "Cobalt Blue", hex: "#2563eb" },
+  { id: "electric-cyan", name: "Electric Cyan", hex: "#06b6d4" },
+  { id: "crimson-red", name: "Crimson Red", hex: "#e11d48" },
+  { id: "solar-yellow", name: "Solar Yellow", hex: "#facc15" },
+  { id: "matte-stealth-black", name: "Matte Stealth Black", hex: "#111827", suggestedFinish: "matte" },
+  { id: "pure-pearl-white", name: "Pure Pearl White", hex: "#f8fafc" },
+  { id: "sunset-orange", name: "Sunset Orange", hex: "#f97316" },
+];
+
+export const GARAGE_PAINT_FINISHES = [
+  { id: "gloss", name: "Gloss Clearcoat", desc: "Deep mirror clearcoat" },
+  { id: "metallic", name: "Metallic", desc: "Fine metallic flake" },
+  { id: "matte", name: "Matte", desc: "Stealth satin finish" },
+];
+
+export const GARAGE_CALIPER_COLORS = [
+  { id: "red", name: "Red", hex: "#e11d48" },
+  { id: "cyan", name: "Cyan", hex: "#06b6d4" },
+  { id: "gold", name: "Gold", hex: "#f59e0b" },
+  { id: "lime", name: "Lime", hex: "#84cc16" },
+];
+
+export const GARAGE_UNDERGLOW_COLORS = [
+  { id: "off", name: "Off", hex: "off" },
+  { id: "cyan", name: "Electric Cyan", hex: "#00f0ff" },
+  { id: "red", name: "Crimson Red", hex: "#e11d48" },
+  { id: "yellow", name: "Solar Yellow", hex: "#facc15" },
+  { id: "lime", name: "Lime", hex: "#84cc16" },
+  { id: "magenta", name: "Neon Magenta", hex: "#ec4899" },
+];
+
+export const GARAGE_RIM_FINISHES = [
+  { id: "chrome", name: "Chrome", swatch: "#e2e8f0" },
+  { id: "black", name: "Satin Black", swatch: "#181c24" },
+  { id: "bronze", name: "Bronze", swatch: "#b87333" },
+];
+
+export function getUpgradeStageCost(carOrId, _categoryKey, currentStage) {
+  const car = typeof carOrId === "string" ? getCarById(carOrId) : (carOrId || CAR_ROSTER[0]);
+  const st = Math.max(0, Math.min(MAX_UPGRADE_STAGE - 1, Math.floor(Number(currentStage) || 0)));
+  const classMultMap = { D: 1.0, C: 1.25, B: 1.55, A: 1.9, S: 2.35 };
+  const mult = classMultMap[car.carClass] || 1.0;
+  const baseCredits = [1000, 2200, 4200, 7200, 12500];
+  const baseTokens = [6, 12, 20, 32, 48];
+  return {
+    nextStage: st + 1,
+    credits: Math.round((baseCredits[st] * mult) / 50) * 50,
+    tokens: Math.max(5, Math.round(baseTokens[st] * mult)),
+    isProStage5: st + 1 === MAX_UPGRADE_STAGE,
+  };
+}
+
+function isFiveStageUpgradeObject(u) {
+  if (!u || typeof u !== "object") return false;
+  if (Number(u.stageVersion) === 5 || Number(u.maxStage) === 5) return true;
+  return (
+    (Number(u.engine) || 0) > 3 ||
+    (Number(u.tires) || 0) > 3 ||
+    (Number(u.brakes) || 0) > 3 ||
+    (Number(u.nitro) || 0) > 3
+  );
+}
+
 export function computeCarStage(upgrades) {
   const u = upgrades || {};
-  const totalLevels =
-    Math.max(0, Number(u.engine) || 0) +
-    Math.max(0, Number(u.tires) || 0) +
-    Math.max(0, Number(u.brakes) || 0) +
-    Math.max(0, Number(u.nitro) || 0);
-  // 4 upgrade tracks x max 3 levels = 12 total levels -> mapped cleanly to Stage 0..5
-  const progress = clamp01(totalLevels / 12);
+  const fiveStage = isFiveStageUpgradeObject(u);
+  const maxPerTrack = fiveStage ? 5 : 3;
+  const maxLevels = maxPerTrack * 4;
+  const eng = Math.max(0, Math.min(maxPerTrack, Number(u.engine) || 0));
+  const tir = Math.max(0, Math.min(maxPerTrack, Number(u.tires) || 0));
+  const brk = Math.max(0, Math.min(maxPerTrack, Number(u.brakes) || 0));
+  const nit = Math.max(0, Math.min(maxPerTrack, Number(u.nitro) || 0));
+  const totalLevels = eng + tir + brk + nit;
+  const progress = clamp01(totalLevels / maxLevels);
   const stage = totalLevels <= 0 ? 0 : Math.min(5, Math.ceil(progress * 5));
   return {
     stage,
     maxStage: 5,
+    maxPerTrack,
     totalLevels,
-    maxLevels: 12,
+    maxLevels,
     stagePct: Math.round(progress * 100),
   };
 }
@@ -425,15 +525,19 @@ export function computeCarStage(upgrades) {
 export function computeCarStats(carOrId, upgrades) {
   const car = typeof carOrId === "string" ? getCarById(carOrId) : (carOrId || CAR_ROSTER[0]);
   const u = upgrades || {};
-  const eng = Math.max(0, Math.min(3, Number(u.engine) || 0)) / 3;
-  const tir = Math.max(0, Math.min(3, Number(u.tires) || 0)) / 3;
-  const brk = Math.max(0, Math.min(3, Number(u.brakes) || 0)) / 3;
-  const nit = Math.max(0, Math.min(3, Number(u.nitro) || 0)) / 3;
+  const fiveStage = isFiveStageUpgradeObject(u);
+  const denom = fiveStage ? 5 : 3;
+  const eng = Math.max(0, Math.min(denom, Number(u.engine) || 0)) / denom;
+  const tir = Math.max(0, Math.min(denom, Number(u.tires) || 0)) / denom;
+  const brk = Math.max(0, Math.min(denom, Number(u.brakes) || 0)) / denom;
+  const nit = Math.max(0, Math.min(denom, Number(u.nitro) || 0)) / denom;
   const avg = (eng + tir + brk + nit) * 0.25;
 
-  const topSpeedKmh = Math.min(280, Math.round(car.baseSpeedKmh + (car.maxSpeedKmh - car.baseSpeedKmh) * eng));
-  const accelSec = Number((car.baseAccelSec - (car.baseAccelSec - car.maxAccelSec) * (eng * 0.65 + brk * 0.35)).toFixed(2));
-  const handlingG = Number((car.baseHandlingG + (car.maxHandlingG - car.baseHandlingG) * (tir * 0.7 + brk * 0.3)).toFixed(2));
+  const topSpeedKmh = Math.min(car.maxSpeedKmh, Math.min(280, Math.round(car.baseSpeedKmh + (car.maxSpeedKmh - car.baseSpeedKmh) * eng)));
+  const accelFactor = fiveStage ? (brk * 0.78 + eng * 0.22) : (eng * 0.65 + brk * 0.35);
+  const accelSec = Number((car.baseAccelSec - (car.baseAccelSec - car.maxAccelSec) * accelFactor).toFixed(2));
+  const handlingFactor = fiveStage ? tir : (tir * 0.7 + brk * 0.3);
+  const handlingG = Number((car.baseHandlingG + (car.maxHandlingG - car.baseHandlingG) * handlingFactor).toFixed(2));
   const nitroBonusKmh = Math.round(car.baseNitroKmh + (car.maxNitroKmh - car.baseNitroKmh) * nit);
   const currentRank = Math.round(car.baseRank + (car.maxRank - car.baseRank) * avg);
   const stageInfo = computeCarStage(u);
@@ -475,6 +579,8 @@ export function computeCarStats(carOrId, upgrades) {
     stage: stageInfo.stage,
     maxStage: stageInfo.maxStage,
     stagePct: stageInfo.stagePct,
+    totalLevels: stageInfo.totalLevels,
+    maxLevels: stageInfo.maxLevels,
   };
 }
 
@@ -703,4 +809,490 @@ export function renderCareerBannerSvg(item) {
     <line x1="176" y1="78" x2="242" y2="120" stroke="${s.accent}" stroke-opacity="0.7" stroke-width="1.5" />
   </svg>`;
 }
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SESSION 9 — EXACT CAREER MODE (SEASONS 1–6 · 36 EVENTS · 180 STARS · 6 MODES)
+// ═══════════════════════════════════════════════════════════════════════════
+
+export const CAREER_TOTAL_STARS = 180;
+
+export const CAREER_MODES = Object.freeze({
+  classic: Object.freeze({
+    id: "classic",
+    label: "CLASSIC",
+    shortTag: "CLASSIC",
+    color: "#38bdf8",
+    playMode: "circuit",
+    summary: "Multi-lap circuit showdown against 7 AI rivals. Hold P1, chain clean laps, and unleash drift-charged nitro.",
+  }),
+  elimination: Object.freeze({
+    id: "elimination",
+    label: "ELIMINATION",
+    shortTag: "ELIM",
+    color: "#f43f5e",
+    playMode: "circuit",
+    summary: "Last-place driver is eliminated every 18 seconds. Stay ahead of the drop zone to be the last car standing.",
+  }),
+  knockout: Object.freeze({
+    id: "knockout",
+    label: "KNOCKOUT",
+    shortTag: "KO",
+    color: "#f97316",
+    playMode: "circuit",
+    summary: "High-aggression sprint takedowns. Overtake and shunt rival racers with nitro surges before time runs out.",
+  }),
+  "gate-drift": Object.freeze({
+    id: "gate-drift",
+    label: "GATE DRIFT",
+    shortTag: "DRIFT",
+    color: "#ec36bd",
+    playMode: "drift",
+    summary: "Slide sideways through apex drift sectors to multiply your score and charge plasma nitro cleanly.",
+  }),
+  infected: Object.freeze({
+    id: "infected",
+    label: "INFECTED",
+    shortTag: "INFECTED",
+    color: "#a3e635",
+    playMode: "circuit",
+    summary: "Bio-hazard overdrive! Drive with permanent boost pressure and pass rivals or checkpoints to extend the infection timer.",
+  }),
+  versus: Object.freeze({
+    id: "versus",
+    label: "VERSUS",
+    shortTag: "1v1",
+    color: "#fbbf24",
+    playMode: "sprint",
+    summary: "Head-to-head 1v1 boss duel against a Season Ace rival. Beat them across the finish line to claim the crown.",
+  }),
+});
+
+const BIOME_PALETTES = Object.freeze({
+  alpine: {
+    name: "ICELAND",
+    skyTop: "#071a34",
+    skyMid: "#0e4d7a",
+    skyLow: "#38bdf8",
+    accent: "#67e8f9",
+    horizonColor: "#134e6f",
+    roadGlow: "#22d3ee",
+  },
+  canyon: {
+    name: "NEON CANYON",
+    skyTop: "#140a2e",
+    skyMid: "#5b1566",
+    skyLow: "#ec36bd",
+    accent: "#f472b6",
+    horizonColor: "#3b0764",
+    roadGlow: "#ec36bd",
+  },
+  "neon-city": {
+    name: "TOKYO STREETS",
+    skyTop: "#061024",
+    skyMid: "#132952",
+    skyLow: "#06b6d4",
+    accent: "#22d3ee",
+    horizonColor: "#0f172a",
+    roadGlow: "#38bdf8",
+  },
+  coastal: {
+    name: "NEVADA DESERT",
+    skyTop: "#271219",
+    skyMid: "#9a3412",
+    skyLow: "#f59e0b",
+    accent: "#fbbf24",
+    horizonColor: "#451a03",
+    roadGlow: "#f59e0b",
+  },
+});
+
+function buildSeasonEvent(seasonNum, idx, cfg) {
+  const modeDef = CAREER_MODES[cfg.mode] || CAREER_MODES.classic;
+  const biome = BIOME_PALETTES[cfg.circuitKey] || BIOME_PALETTES.alpine;
+  const eventId = `s${seasonNum}-e${idx + 1}-${cfg.mode}`;
+  const defaultObjectives = cfg.objectives || (
+    cfg.mode === "gate-drift"
+      ? [
+          "Complete the Gate Drift run",
+          `Score ${(cfg.driftTarget1 || 3200).toLocaleString()}+ Drift Pts`,
+          `Score ${(cfg.driftTarget2 || 6800).toLocaleString()}+ Drift Pts`,
+          `Hit ${(cfg.speedTargetKmh || 190)} KM/H peak speed`,
+          `Zero wrecks & ${(cfg.driftTarget3 || 9800).toLocaleString()}+ Drift Pts`,
+        ]
+      : cfg.mode === "knockout"
+        ? [
+            "Finish the Knockout event",
+            "Finish in Top 3 (P3+)",
+            `Score ${cfg.koTarget || 2}+ Rival Knockouts`,
+            `Trigger ${cfg.nitroTarget || 2}+ Nitro Bursts`,
+            `Win P1 & ${cfg.koTarget || 2}+ Knockouts`,
+          ]
+        : cfg.mode === "elimination"
+          ? [
+              "Survive past 1st elimination",
+              "Finish in Top 3 (P3+)",
+              "Finish P1 (Last Car Standing)",
+              `Hit ${cfg.speedTargetKmh || 205} KM/H peak speed`,
+              "Zero wrecks & finish P1",
+            ]
+          : cfg.mode === "infected"
+            ? [
+                "Complete Infected Overdrive",
+                "Finish in Top 3 (P3+)",
+                "Tag / pass 3+ rivals during surge",
+                `Hit ${cfg.speedTargetKmh || 215} KM/H in Infected boost`,
+                "Win P1 without timing out",
+              ]
+            : cfg.mode === "versus"
+              ? [
+                  "Complete the 1v1 Boss Duel",
+                  "Keep gap under 3.0s at finish",
+                  "Defeat the Season Boss (P1)",
+                  `Hit ${cfg.speedTargetKmh || 210} KM/H top speed`,
+                  "Win P1 with zero wrecks",
+                ]
+              : [
+                  "Finish the Classic race",
+                  "Finish on the Podium (P3+)",
+                  "Win 1st Place (P1)",
+                  `Drift ${cfg.driftMetersTarget || 160}m+ to charge nitro`,
+                  "Win P1 with zero wrecks",
+                ]
+  );
+
+  return Object.freeze({
+    id: eventId,
+    seasonNum,
+    index: idx,
+    eventCode: `S${seasonNum}·0${idx + 1}`,
+    title: cfg.title,
+    location: biome.name,
+    circuitKey: cfg.circuitKey,
+    tod: cfg.tod || "dusk",
+    mode: cfg.mode,
+    modeLabel: modeDef.label,
+    modeShort: modeDef.shortTag,
+    modeColor: modeDef.color,
+    playMode: modeDef.playMode,
+    laps: cfg.laps || (cfg.mode === "versus" ? 1 : 2),
+    rivalCount: cfg.mode === "versus" ? 1 : (cfg.rivalCount || 7),
+    recommendedClass: cfg.recommendedClass,
+    recommendedRank: cfg.recommendedRank,
+    rewardCredits: cfg.rewardCredits,
+    sweepTokens: cfg.sweepTokens,
+    speedTargetKmh: cfg.speedTargetKmh || 200,
+    driftTarget1: cfg.driftTarget1 || 3200,
+    driftTarget2: cfg.driftTarget2 || 6800,
+    driftTarget3: cfg.driftTarget3 || 9800,
+    driftMetersTarget: cfg.driftMetersTarget || 160,
+    koTarget: cfg.koTarget || 2,
+    nitroTarget: cfg.nitroTarget || 2,
+    objectives: Object.freeze(defaultObjectives),
+    skyTop: biome.skyTop,
+    skyMid: biome.skyMid,
+    skyLow: biome.skyLow,
+    accent: biome.accent,
+    horizonColor: biome.horizonColor,
+    roadGlow: biome.roadGlow,
+  });
+}
+
+export const CAREER_SEASONS = Object.freeze([
+  Object.freeze({
+    id: "season-1",
+    seasonNum: 1,
+    name: "WELCOME TO APEX",
+    subtitle: "ROOKIE STREET SERIES · CLASS D / C",
+    classBadge: "CLASS D",
+    requiredStars: 0,
+    unlockHint: "UNLOCKED AT LEVEL 0",
+    milestoneStarsRequired: 18,
+    milestoneCredits: 25000,
+    milestoneTokens: 50,
+    accent: "#38bdf8",
+    events: Object.freeze([
+      buildSeasonEvent(1, 0, { title: "GLACIER OPENER", circuitKey: "alpine", tod: "dusk", mode: "classic", recommendedClass: "D", recommendedRank: 1120, rewardCredits: 4500, sweepTokens: 8, speedTargetKmh: 180, driftMetersTarget: 120 }),
+      buildSeasonEvent(1, 1, { title: "NEON DRIFT GATES", circuitKey: "canyon", tod: "night", mode: "gate-drift", recommendedClass: "D", recommendedRank: 1180, rewardCredits: 5200, sweepTokens: 8, speedTargetKmh: 185, driftTarget1: 2800, driftTarget2: 5600, driftTarget3: 8200 }),
+      buildSeasonEvent(1, 2, { title: "EXPRESSWAY SURVIVOR", circuitKey: "neon-city", tod: "night", mode: "elimination", recommendedClass: "D", recommendedRank: 1240, rewardCredits: 5800, sweepTokens: 10, speedTargetKmh: 192 }),
+      buildSeasonEvent(1, 3, { title: "SOLAR KNOCKOUT", circuitKey: "coastal", tod: "noon", mode: "knockout", recommendedClass: "C", recommendedRank: 1320, rewardCredits: 6400, sweepTokens: 10, koTarget: 2, nitroTarget: 2 }),
+      buildSeasonEvent(1, 4, { title: "PLASMA OUTBREAK", circuitKey: "canyon", tod: "night", mode: "infected", recommendedClass: "C", recommendedRank: 1400, rewardCredits: 7000, sweepTokens: 12, speedTargetKmh: 200 }),
+      buildSeasonEvent(1, 5, { title: "ROOKIE ACE DUEL", circuitKey: "alpine", tod: "dawn", mode: "versus", recommendedClass: "C", recommendedRank: 1480, rewardCredits: 8500, sweepTokens: 15, speedTargetKmh: 202 }),
+    ]),
+  }),
+  Object.freeze({
+    id: "season-2",
+    seasonNum: 2,
+    name: "GLACIER VELOCITY",
+    subtitle: "SUBZERO CIRCUIT TOUR · CLASS C / B",
+    classBadge: "CLASS C",
+    requiredStars: 12,
+    unlockHint: "UNLOCK AT 12 CAREER STARS",
+    milestoneStarsRequired: 18,
+    milestoneCredits: 40000,
+    milestoneTokens: 75,
+    accent: "#67e8f9",
+    events: Object.freeze([
+      buildSeasonEvent(2, 0, { title: "FROSTLINE GRAND PRIX", circuitKey: "alpine", tod: "noon", mode: "classic", recommendedClass: "C", recommendedRank: 1520, rewardCredits: 8200, sweepTokens: 10, speedTargetKmh: 205, driftMetersTarget: 150 }),
+      buildSeasonEvent(2, 1, { title: "ICE TUNNEL KNOCKOUT", circuitKey: "alpine", tod: "night", mode: "knockout", recommendedClass: "C", recommendedRank: 1580, rewardCredits: 9000, sweepTokens: 12, koTarget: 3, nitroTarget: 2 }),
+      buildSeasonEvent(2, 2, { title: "WANGAN SLIDE GATES", circuitKey: "neon-city", tod: "night", mode: "gate-drift", recommendedClass: "B", recommendedRank: 1680, rewardCredits: 9600, sweepTokens: 12, speedTargetKmh: 208, driftTarget1: 3500, driftTarget2: 6800, driftTarget3: 9600 }),
+      buildSeasonEvent(2, 3, { title: "CANYON DROP ZONE", circuitKey: "canyon", tod: "dusk", mode: "elimination", recommendedClass: "B", recommendedRank: 1740, rewardCredits: 10500, sweepTokens: 14, speedTargetKmh: 214 }),
+      buildSeasonEvent(2, 4, { title: "CRYO INFECTED RUN", circuitKey: "alpine", tod: "dusk", mode: "infected", recommendedClass: "B", recommendedRank: 1800, rewardCredits: 11200, sweepTokens: 15, speedTargetKmh: 218 }),
+      buildSeasonEvent(2, 5, { title: "FROSTBITE 1v1 BOSS", circuitKey: "neon-city", tod: "night", mode: "versus", recommendedClass: "B", recommendedRank: 1860, rewardCredits: 13000, sweepTokens: 18, speedTargetKmh: 220 }),
+    ]),
+  }),
+  Object.freeze({
+    id: "season-3",
+    seasonNum: 3,
+    name: "CANYON DRIFT SYNDICATE",
+    subtitle: "SYNTHWAVE APEX MASTERS · CLASS B / A",
+    classBadge: "CLASS B",
+    requiredStars: 30,
+    unlockHint: "UNLOCK AT 30 CAREER STARS",
+    milestoneStarsRequired: 18,
+    milestoneCredits: 60000,
+    milestoneTokens: 100,
+    accent: "#ec36bd",
+    events: Object.freeze([
+      buildSeasonEvent(3, 0, { title: "SYNTHWAVE GATES", circuitKey: "canyon", tod: "night", mode: "gate-drift", recommendedClass: "B", recommendedRank: 1880, rewardCredits: 12500, sweepTokens: 14, speedTargetKmh: 218, driftTarget1: 4200, driftTarget2: 7800, driftTarget3: 11000 }),
+      buildSeasonEvent(3, 1, { title: "REDLINE CLASSIC", circuitKey: "canyon", tod: "dusk", mode: "classic", recommendedClass: "B", recommendedRank: 1940, rewardCredits: 13500, sweepTokens: 14, speedTargetKmh: 222, driftMetersTarget: 180 }),
+      buildSeasonEvent(3, 2, { title: "NEVADA ELIMINATOR", circuitKey: "coastal", tod: "dusk", mode: "elimination", recommendedClass: "A", recommendedRank: 2050, rewardCredits: 14500, sweepTokens: 16, speedTargetKmh: 226 }),
+      buildSeasonEvent(3, 3, { title: "OUTLAW KNOCKOUT", circuitKey: "canyon", tod: "night", mode: "knockout", recommendedClass: "A", recommendedRank: 2120, rewardCredits: 15500, sweepTokens: 16, koTarget: 3, nitroTarget: 3 }),
+      buildSeasonEvent(3, 4, { title: "NEON BIO-SURGE", circuitKey: "neon-city", tod: "night", mode: "infected", recommendedClass: "A", recommendedRank: 2200, rewardCredits: 16500, sweepTokens: 18, speedTargetKmh: 230 }),
+      buildSeasonEvent(3, 5, { title: "SYNDICATE KING 1v1", circuitKey: "canyon", tod: "night", mode: "versus", recommendedClass: "A", recommendedRank: 2280, rewardCredits: 19000, sweepTokens: 22, speedTargetKmh: 232 }),
+    ]),
+  }),
+  Object.freeze({
+    id: "season-4",
+    seasonNum: 4,
+    name: "TOKYO MIDNIGHT EXPRESS",
+    subtitle: "WANGAN ELEVATED CIRCUIT · CLASS A",
+    classBadge: "CLASS A",
+    requiredStars: 54,
+    unlockHint: "UNLOCK AT 54 CAREER STARS",
+    milestoneStarsRequired: 18,
+    milestoneCredits: 85000,
+    milestoneTokens: 135,
+    accent: "#22d3ee",
+    events: Object.freeze([
+      buildSeasonEvent(4, 0, { title: "SHIBUYA NIGHT LOOP", circuitKey: "neon-city", tod: "night", mode: "classic", recommendedClass: "A", recommendedRank: 2320, rewardCredits: 18000, sweepTokens: 16, speedTargetKmh: 235, driftMetersTarget: 200 }),
+      buildSeasonEvent(4, 1, { title: "MIDNIGHT KNOCKOUT", circuitKey: "neon-city", tod: "night", mode: "knockout", recommendedClass: "A", recommendedRank: 2400, rewardCredits: 19500, sweepTokens: 18, koTarget: 4, nitroTarget: 3 }),
+      buildSeasonEvent(4, 2, { title: "HARBOR DRIFT GATES", circuitKey: "neon-city", tod: "dusk", mode: "gate-drift", recommendedClass: "A", recommendedRank: 2480, rewardCredits: 20500, sweepTokens: 18, speedTargetKmh: 236, driftTarget1: 4800, driftTarget2: 8800, driftTarget3: 12400 }),
+      buildSeasonEvent(4, 3, { title: "ZERO-HOUR SURVIVAL", circuitKey: "alpine", tod: "night", mode: "elimination", recommendedClass: "A", recommendedRank: 2560, rewardCredits: 22000, sweepTokens: 20, speedTargetKmh: 242 }),
+      buildSeasonEvent(4, 4, { title: "OVERCLOCK INFECTED", circuitKey: "neon-city", tod: "night", mode: "infected", recommendedClass: "A", recommendedRank: 2640, rewardCredits: 23500, sweepTokens: 22, speedTargetKmh: 246 }),
+      buildSeasonEvent(4, 5, { title: "WANGAN PHANTOM 1v1", circuitKey: "neon-city", tod: "night", mode: "versus", recommendedClass: "A", recommendedRank: 2720, rewardCredits: 27000, sweepTokens: 26, speedTargetKmh: 248 }),
+    ]),
+  }),
+  Object.freeze({
+    id: "season-5",
+    seasonNum: 5,
+    name: "NEVADA HYPERCAR RUN",
+    subtitle: "DESERT V-MAX PROVING GROUNDS · CLASS A / S",
+    classBadge: "CLASS A/S",
+    requiredStars: 84,
+    unlockHint: "UNLOCK AT 84 CAREER STARS",
+    milestoneStarsRequired: 18,
+    milestoneCredits: 115000,
+    milestoneTokens: 175,
+    accent: "#fbbf24",
+    events: Object.freeze([
+      buildSeasonEvent(5, 0, { title: "MOJAVE SPEEDWAY", circuitKey: "coastal", tod: "noon", mode: "classic", recommendedClass: "A", recommendedRank: 2780, rewardCredits: 25000, sweepTokens: 20, speedTargetKmh: 250, driftMetersTarget: 220 }),
+      buildSeasonEvent(5, 1, { title: "SCORCHED ELIMINATION", circuitKey: "coastal", tod: "dusk", mode: "elimination", recommendedClass: "S", recommendedRank: 2880, rewardCredits: 27000, sweepTokens: 22, speedTargetKmh: 254 }),
+      buildSeasonEvent(5, 2, { title: "MIRAGE KNOCKOUT", circuitKey: "coastal", tod: "noon", mode: "knockout", recommendedClass: "S", recommendedRank: 2960, rewardCredits: 28500, sweepTokens: 22, koTarget: 4, nitroTarget: 3 }),
+      buildSeasonEvent(5, 3, { title: "RED ROCK DRIFT GATES", circuitKey: "canyon", tod: "dusk", mode: "gate-drift", recommendedClass: "S", recommendedRank: 3040, rewardCredits: 30000, sweepTokens: 24, speedTargetKmh: 252, driftTarget1: 5400, driftTarget2: 9600, driftTarget3: 13800 }),
+      buildSeasonEvent(5, 4, { title: "SOLAR FLARE INFECTED", circuitKey: "coastal", tod: "noon", mode: "infected", recommendedClass: "S", recommendedRank: 3120, rewardCredits: 32000, sweepTokens: 26, speedTargetKmh: 260 }),
+      buildSeasonEvent(5, 5, { title: "DESERT TITAN 1v1", circuitKey: "coastal", tod: "dusk", mode: "versus", recommendedClass: "S", recommendedRank: 3200, rewardCredits: 36000, sweepTokens: 32, speedTargetKmh: 262 }),
+    ]),
+  }),
+  Object.freeze({
+    id: "season-6",
+    seasonNum: 6,
+    name: "APEX HORIZON CHAMPIONSHIP",
+    subtitle: "WORLD HYPERCAR FINALS · CLASS S",
+    classBadge: "CLASS S",
+    requiredStars: 120,
+    unlockHint: "UNLOCK AT 120 CAREER STARS",
+    milestoneStarsRequired: 20,
+    milestoneCredits: 160000,
+    milestoneTokens: 250,
+    accent: "#f43f5e",
+    events: Object.freeze([
+      buildSeasonEvent(6, 0, { title: "HYPERION FINALS GP", circuitKey: "neon-city", tod: "night", mode: "classic", recommendedClass: "S", recommendedRank: 3260, rewardCredits: 34000, sweepTokens: 25, speedTargetKmh: 262, driftMetersTarget: 240 }),
+      buildSeasonEvent(6, 1, { title: "GLACIER APEX ELIM", circuitKey: "alpine", tod: "dusk", mode: "elimination", recommendedClass: "S", recommendedRank: 3340, rewardCredits: 36500, sweepTokens: 26, speedTargetKmh: 265 }),
+      buildSeasonEvent(6, 2, { title: "CANYON HYPER DRIFT", circuitKey: "canyon", tod: "night", mode: "gate-drift", recommendedClass: "S", recommendedRank: 3420, rewardCredits: 38500, sweepTokens: 28, speedTargetKmh: 264, driftTarget1: 6000, driftTarget2: 10800, driftTarget3: 15200 }),
+      buildSeasonEvent(6, 3, { title: "FULL-CONTACT KO", circuitKey: "coastal", tod: "dusk", mode: "knockout", recommendedClass: "S", recommendedRank: 3500, rewardCredits: 41000, sweepTokens: 30, koTarget: 5, nitroTarget: 4 }),
+      buildSeasonEvent(6, 4, { title: "OMEGA INFECTED", circuitKey: "neon-city", tod: "night", mode: "infected", recommendedClass: "S", recommendedRank: 3580, rewardCredits: 44000, sweepTokens: 32, speedTargetKmh: 270 }),
+      buildSeasonEvent(6, 5, { title: "APEX HORIZON CROWN", circuitKey: "coastal", tod: "dawn", mode: "versus", recommendedClass: "S", recommendedRank: 3650, rewardCredits: 52000, sweepTokens: 45, speedTargetKmh: 274 }),
+    ]),
+  }),
+]);
+
+export function getAllCareerEvents() {
+  const out = [];
+  for (const season of CAREER_SEASONS) {
+    for (const ev of season.events) out.push(ev);
+  }
+  return out;
+}
+
+export function getCareerEventById(eventId) {
+  for (const season of CAREER_SEASONS) {
+    for (const ev of season.events) {
+      if (ev.id === eventId) return ev;
+    }
+  }
+  return CAREER_SEASONS[0].events[0];
+}
+
+export function getCareerTotalStars(careerProgress) {
+  const map = careerProgress && careerProgress.eventStars && typeof careerProgress.eventStars === "object"
+    ? careerProgress.eventStars
+    : {};
+  let sum = 0;
+  for (const season of CAREER_SEASONS) {
+    for (const ev of season.events) {
+      sum += Math.max(0, Math.min(5, Math.floor(Number(map[ev.id]) || 0)));
+    }
+  }
+  return sum;
+}
+
+export function getCareerSeasonStars(season, careerProgress) {
+  const s = typeof season === "number"
+    ? CAREER_SEASONS.find((item) => item.seasonNum === season) || CAREER_SEASONS[0]
+    : season;
+  const map = careerProgress && careerProgress.eventStars && typeof careerProgress.eventStars === "object"
+    ? careerProgress.eventStars
+    : {};
+  let sum = 0;
+  for (const ev of s.events) {
+    sum += Math.max(0, Math.min(5, Math.floor(Number(map[ev.id]) || 0)));
+  }
+  return sum;
+}
+
+export function isCareerSeasonUnlocked(season, careerProgress) {
+  const s = typeof season === "number"
+    ? CAREER_SEASONS.find((item) => item.seasonNum === season) || CAREER_SEASONS[0]
+    : season;
+  if (!s || s.seasonNum === 1 || (s.requiredStars || 0) <= 0) return true;
+  return getCareerTotalStars(careerProgress) >= s.requiredStars;
+}
+
+export function isCareerEventUnlocked(season, eventIndex, careerProgress) {
+  const s = typeof season === "number"
+    ? CAREER_SEASONS.find((item) => item.seasonNum === season) || CAREER_SEASONS[0]
+    : season;
+  if (!isCareerSeasonUnlocked(s, careerProgress)) return false;
+  if (eventIndex <= 1) return true; // First 2 events of an unlocked season are immediately playable
+  const map = careerProgress && careerProgress.eventStars ? careerProgress.eventStars : {};
+  const prevEv = s.events[eventIndex - 1];
+  return Boolean(prevEv && Number(map[prevEv.id] || 0) >= 1);
+}
+
+export function evaluateCareerEventStars(ev, metrics = {}) {
+  if (!ev) return { stars: 0, objectivesPassed: [false, false, false, false, false] };
+  const finished = Boolean(metrics.finished);
+  const pos = Math.max(1, Number(metrics.position) || 8);
+  const wrecks = Math.max(0, Number(metrics.wrecks) || 0);
+  const peakSpeedKmh = Math.max(0, Number(metrics.peakSpeedKmh) || 0);
+  const driftScore = Math.max(0, Number(metrics.driftScore) || 0);
+  const driftMeters = Math.max(0, Number(metrics.driftMeters) || 0);
+  const knockouts = Math.max(0, Number(metrics.knockouts) || 0);
+  const nitroBursts = Math.max(0, Number(metrics.nitroBursts) || 0);
+  const infectedTags = Math.max(0, Number(metrics.infectedTags) || 0);
+  const timedOut = Boolean(metrics.timedOut);
+  const bossGapSec = Number.isFinite(Number(metrics.bossGapSec)) ? Number(metrics.bossGapSec) : 99;
+
+  let checks = [false, false, false, false, false];
+  if (ev.mode === "gate-drift") {
+    checks = [
+      finished,
+      finished && driftScore >= (ev.driftTarget1 || 3200),
+      finished && driftScore >= (ev.driftTarget2 || 6800),
+      finished && peakSpeedKmh >= (ev.speedTargetKmh || 190),
+      finished && wrecks === 0 && driftScore >= (ev.driftTarget3 || 9800),
+    ];
+  } else if (ev.mode === "knockout") {
+    checks = [
+      finished,
+      finished && pos <= 3,
+      finished && knockouts >= (ev.koTarget || 2),
+      finished && nitroBursts >= (ev.nitroTarget || 2),
+      finished && pos === 1 && knockouts >= (ev.koTarget || 2),
+    ];
+  } else if (ev.mode === "elimination") {
+    checks = [
+      finished && !timedOut,
+      finished && pos <= 3,
+      finished && pos === 1,
+      finished && peakSpeedKmh >= (ev.speedTargetKmh || 205),
+      finished && pos === 1 && wrecks === 0,
+    ];
+  } else if (ev.mode === "infected") {
+    checks = [
+      finished && !timedOut,
+      finished && pos <= 3,
+      finished && infectedTags >= 3,
+      finished && peakSpeedKmh >= (ev.speedTargetKmh || 215),
+      finished && pos === 1 && !timedOut,
+    ];
+  } else if (ev.mode === "versus") {
+    checks = [
+      finished,
+      finished && (pos === 1 || bossGapSec <= 3.0),
+      finished && pos === 1,
+      finished && peakSpeedKmh >= (ev.speedTargetKmh || 210),
+      finished && pos === 1 && wrecks === 0,
+    ];
+  } else {
+    checks = [
+      finished,
+      finished && pos <= 3,
+      finished && pos === 1,
+      finished && driftMeters >= (ev.driftMetersTarget || 160),
+      finished && pos === 1 && wrecks === 0,
+    ];
+  }
+  const stars = checks.reduce((acc, ok) => acc + (ok ? 1 : 0), 0);
+  return { stars, objectivesPassed: checks };
+}
+
+export function renderCareerEventArtSvg(ev) {
+  const s = ev || CAREER_SEASONS[0].events[0];
+  const uid = `cev-${String(s.id).replace(/[^a-z0-9]/gi, "")}`;
+  const isCity = s.circuitKey === "neon-city";
+  const isDesert = s.circuitKey === "coastal";
+  const silhouette = isCity
+    ? `<rect x="18" y="34" width="22" height="62" fill="${s.horizonColor}" />
+       <rect x="46" y="22" width="28" height="74" fill="${s.horizonColor}" />
+       <rect x="82" y="40" width="20" height="56" fill="${s.horizonColor}" />
+       <rect x="198" y="28" width="26" height="68" fill="${s.horizonColor}" />
+       <rect x="232" y="18" width="32" height="78" fill="${s.horizonColor}" />
+       <rect x="272" y="38" width="24" height="58" fill="${s.horizonColor}" />
+       <line x1="52" y1="30" x2="68" y2="30" stroke="${s.accent}" stroke-width="1.5" stroke-opacity="0.7" />
+       <line x1="238" y1="28" x2="258" y2="28" stroke="${s.accent}" stroke-width="1.5" stroke-opacity="0.7" />`
+    : isDesert
+      ? `<polygon points="0,84 44,54 88,54 114,76 196,76 226,48 278,48 320,74 320,120 0,120" fill="${s.horizonColor}" fill-opacity="0.9" />`
+      : `<polygon points="0,86 52,44 108,78 164,34 226,74 280,42 320,70 320,120 0,120" fill="${s.horizonColor}" fill-opacity="0.9" />`;
+
+  return `<svg class="ah-career-banner-svg" viewBox="0 0 320 120" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="${uid}-sky" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${s.skyTop}" />
+        <stop offset="60%" stop-color="${s.skyMid}" />
+        <stop offset="100%" stop-color="${s.skyLow}" />
+      </linearGradient>
+    </defs>
+    <rect width="320" height="120" fill="url(#${uid}-sky)" />
+    <circle cx="256" cy="36" r="24" fill="${s.accent}" fill-opacity="0.20" />
+    <circle cx="256" cy="36" r="12" fill="${s.accent}" fill-opacity="0.46" />
+    ${silhouette}
+    <polygon points="98,120 148,74 178,74 248,120" fill="#081220" />
+    <line x1="163" y1="74" x2="174" y2="120" stroke="${s.modeColor || s.accent}" stroke-width="2.2" stroke-dasharray="6 5" />
+    <line x1="148" y1="74" x2="98" y2="120" stroke="${s.accent}" stroke-opacity="0.72" stroke-width="1.5" />
+    <line x1="178" y1="74" x2="248" y2="120" stroke="${s.accent}" stroke-opacity="0.72" stroke-width="1.5" />
+    <polygon points="0,104 320,88 320,120 0,120" fill="#070e1c" fill-opacity="0.45" />
+  </svg>`;
+}
+
 

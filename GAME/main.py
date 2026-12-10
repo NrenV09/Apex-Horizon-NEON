@@ -69,10 +69,13 @@ CLIENT_DIR = os.path.join(GAME_DIR, "client")
 MODELS_DIR = os.path.join(GAME_DIR, "models")
 
 PROTOCOL_VERSION = 1
-TICK_HZ = 25.0
+TICK_HZ = 30.0
 TICK_INTERVAL = 1.0 / TICK_HZ
+MAX_ROOM_PLAYERS = 8
+LOBBY_COUNTDOWN_MS = 5_000
 SPAWN_MIN_RADIUS_M = 6.0
 SPAWN_GHOST_MS = 3000
+MAP_LOAD_TIMEOUT_MS = 20_000
 MAX_HTTP_HEADER_BYTES = 16_384
 MAX_WS_FRAME_BYTES = 65_536
 MAX_PACKET_BYTES = 16_384
@@ -116,6 +119,7 @@ VALID_TOD_PRESETS = ("dusk", "night", "dawn", "noon")
 VALID_WEATHERS = ("clear", "rain")
 VALID_TUNINGS = ("balanced", "drift", "topspeed", "track")
 VALID_MP_MODES = ("free_roam", "custom_race", "sprint", "drift", "elimination", "arena")
+VALID_BOOSTERS = ("nitro_starter", "tuning_kit", "extra_tank")
 MIN_CUSTOM_LAPS = 1
 MAX_CUSTOM_LAPS = 10
 MIN_ELIM_INTERVAL_S = 15
@@ -127,6 +131,25 @@ QUICK_EMOTES: dict[str, str] = {
     "drift": "Let's Drift!",
     "gg": "Good Race!",
 }
+
+
+def enable_tcp_nodelay(target: Any) -> bool:
+    """Disable Nagle buffering on TCP client sockets immediately upon WebSocket handshake."""
+    sock = target.get_extra_info("socket") if hasattr(target, "get_extra_info") else target
+    if sock is None:
+        return False
+    applied = False
+    try:
+        sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+        applied = True
+    except (OSError, AttributeError):
+        pass
+    if hasattr(socket, "TCP_QUICKACK"):
+        try:
+            sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_QUICKACK, 1)
+        except (OSError, AttributeError):
+            pass
+    return applied
 
 
 def yaw_to_quat(yaw: float) -> list[float]:
@@ -264,50 +287,65 @@ def decode_packet(raw_text: str) -> tuple[str, int, dict[str, Any]]:
 
 
 def validate_vehicle_state(data: dict[str, Any]) -> dict[str, Any]:
-    pos = data.get("pos", [0.0, 0.0, 0.0])
-    vel = data.get("vel", [0.0, 0.0, 0.0])
+    pos = data.get("p", data.get("pos", [0.0, 0.0, 0.0]))
+    vel = data.get("v", data.get("vel", [0.0, 0.0, 0.0]))
     if not isinstance(pos, list) or len(pos) != 3:
         pos = [0.0, 0.0, 0.0]
     if not isinstance(vel, list) or len(vel) != 3:
         vel = [0.0, 0.0, 0.0]
     raw_q = data.get("q")
-    yaw = _fnum(data.get("yaw", 0.0), 0, -1000, 1000)
+    yaw = _fnum(data.get("y", data.get("yaw", 0.0)), 0, -1000, 1000)
     if isinstance(raw_q, list) and len(raw_q) == 4:
         qx, qy, qz, qw = (_fnum(raw_q[i], 0.0 if i < 3 else 1.0, -1.0, 1.0) for i in range(4))
         qlen = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
         quat = [qx / qlen, qy / qlen, qz / qlen, qw / qlen] if qlen > 1e-4 else yaw_to_quat(yaw)
     else:
         quat = yaw_to_quat(yaw)
-    gear = data.get("gear", 1)
-    gear = max(-1, min(8, gear)) if isinstance(gear, int) and not isinstance(gear, bool) else 1
-    lap = data.get("lap", 1)
-    lap = max(1, min(999, lap)) if isinstance(lap, int) and not isinstance(lap, bool) else 1
-    arena_score = data.get("arena_score", 0)
+    gear_raw = data.get("g", data.get("gear", 1))
+    gear = max(-1, min(8, gear_raw)) if isinstance(gear_raw, int) and not isinstance(gear_raw, bool) else 1
+    lap_raw = data.get("lap", data.get("lp", 1))
+    lap = max(1, min(999, lap_raw)) if isinstance(lap_raw, int) and not isinstance(lap_raw, bool) else 1
+    cp_raw = data.get("cp", data.get("checkpoint_index", 0))
+    cp = max(0, min(999, int(cp_raw))) if isinstance(cp_raw, (int, float)) and not isinstance(cp_raw, bool) else 0
+    arena_score = data.get("as", data.get("arena_score", 0))
     arena_score = max(0, min(9_999_999, int(arena_score))) if isinstance(arena_score, (int, float)) and not isinstance(arena_score, bool) else 0
-    drift_score = data.get("drift_score", 0)
+    drift_score = data.get("ds", data.get("drift_score", 0))
     drift_score = max(0, min(9_999_999, int(drift_score))) if isinstance(drift_score, (int, float)) and not isinstance(drift_score, bool) else 0
+    brake_val = _fnum(data.get("br", data.get("brake", 0.0)), 0, 0.0, 1.0)
+    drift_raw = data.get("dr", data.get("drifting", False))
+    drift_angle = _fnum(data.get("da", data.get("drift_angle", 0.0)), 0, -3.2, 3.2)
+    t_raw = data.get("t", 0)
+    telemetry_ts = int(t_raw) if isinstance(t_raw, (int, float)) and not isinstance(t_raw, bool) and t_raw > 0 else 0
+    ping_raw = data.get("pm", data.get("ping_ms", 0))
+    ping_ms = max(1, min(999, int(ping_raw))) if isinstance(ping_raw, (int, float)) and not isinstance(ping_raw, bool) and ping_raw > 0 else 0
     return {
+        "t": telemetry_ts,
         "pos": [_fnum(pos[0], 0, -50_000, 50_000), _fnum(pos[1], 0, -500, 5_000), _fnum(pos[2], 0, -50_000, 50_000)],
         "vel": [_fnum(vel[0], 0, -220, 220), _fnum(vel[1], 0, -100, 100), _fnum(vel[2], 0, -220, 220)],
         "q": quat,
         "yaw": yaw,
-        "pitch": _fnum(data.get("pitch", 0.0), 0, -1.6, 1.6),
-        "roll": _fnum(data.get("roll", 0.0), 0, -1.6, 1.6),
-        "steer": _fnum(data.get("steer", 0.0), 0, -1.0, 1.0),
-        "wheel_spin": _fnum(data.get("wheel_spin", 0.0), 0, -1e6, 1e6),
-        "brake_lights": bool(data.get("brake_lights", data.get("brake", 0.0) > 0.1)),
-        "throttle": _fnum(data.get("throttle", 0.0), 0, 0.0, 1.0),
-        "brake": _fnum(data.get("brake", 0.0), 0, 0.0, 1.0),
-        "handbrake": bool(data.get("handbrake", False)),
-        "nitro": bool(data.get("nitro", False)),
+        "pitch": _fnum(data.get("pt", data.get("pitch", 0.0)), 0, -1.6, 1.6),
+        "roll": _fnum(data.get("rl", data.get("roll", 0.0)), 0, -1.6, 1.6),
+        "steer": _fnum(data.get("st", data.get("steer", 0.0)), 0, -1.0, 1.0),
+        "wheel_spin": _fnum(data.get("ws", data.get("wheel_spin", 0.0)), 0, -1e6, 1e6),
+        "brake_lights": bool(data.get("bl", data.get("brake_lights", brake_val > 0.1))),
+        "throttle": _fnum(data.get("th", data.get("throttle", 0.0)), 0, 0.0, 1.0),
+        "brake": brake_val,
+        "handbrake": bool(data.get("hb", data.get("handbrake", False))),
+        "nitro": bool(data.get("ni", data.get("nitro", False))),
+        "drifting": bool(drift_raw) if not isinstance(drift_raw, (int, float)) else (abs(float(drift_raw)) > 0.01 or abs(drift_angle) > 0.18),
         "rpm": _fnum(data.get("rpm", 950.0), 950.0, 0.0, 14_000.0),
         "gear": gear,
-        "drift_angle": _fnum(data.get("drift_angle", 0.0), 0, -3.2, 3.2),
+        "drift_angle": drift_angle,
         "lap": lap,
-        "progress": _fnum(data.get("progress", 0.0), 0.0, 0.0, 1000.0),
+        "cp": cp,
+        "progress": _fnum(data.get("pr", data.get("progress", 0.0)), 0.0, 0.0, 1000.0),
         "arena_score": arena_score,
-        "has_crown": bool(data.get("has_crown", False)),
+        "has_crown": bool(data.get("cr", data.get("has_crown", False))),
         "drift_score": drift_score,
+        "best_lap_sec": _fnum(data.get("bl_sec", data.get("best_lap_sec", 0.0)), 0.0, 0.0, 3600.0),
+        "finish_time_sec": _fnum(data.get("ft_sec", data.get("finish_time_sec", 0.0)), 0.0, 0.0, 7200.0),
+        "ping_ms": ping_ms,
     }
 
 
@@ -334,6 +372,10 @@ class PlayerSession:
     tuning: str = "balanced"
     is_host: bool = False
     ready: bool = False
+    pfp_id: str = "apex-cyan"
+    boosters: list[str] = field(default_factory=list)
+    track_vote: str = ""
+    customization: dict[str, Any] = field(default_factory=dict)
     joined_at: float = field(default_factory=time.monotonic)
     last_packet_at: float = field(default_factory=time.monotonic)
     last_seq: int = 0
@@ -350,6 +392,7 @@ class PlayerSession:
     brake: float = 0.0
     handbrake: bool = False
     nitro: bool = False
+    drifting: bool = False
     rpm: float = 950.0
     gear: int = 1
     drift_angle: float = 0.0
@@ -360,12 +403,16 @@ class PlayerSession:
     best_jump_m: float = 0.0
     boards_smashed: int = 0
     best_lap_sec: float = 0.0
+    finish_time_sec: float = 0.0
     skill_score: int = 0
-    driver_level: int = 1
+    driver_level: int = 0
     credits: int = 0
-    pi_rating: int = 900
+    pi_rating: int = 980
+    ping_ms: int = 12
+    last_telemetry_ts: int = 0
     violations: int = 0
     lap: int = 1
+    checkpoint_index: int = 0
     race_progress: float = 0.0
     eliminated: bool = False
     eliminated_place: int = 0
@@ -384,9 +431,12 @@ class PlayerSession:
         self.quat = yaw_to_quat(self.spawn_yaw)
         self.pitch = self.roll = self.speed_mps = self.steer = self.wheel_spin = 0.0
         self.brake_lights = False
+        self.drifting = False
         self.gear, self.rpm = 1, 950.0
         self.lap = 1
+        self.checkpoint_index = 0
         self.race_progress = 0.0
+        self.finish_time_sec = 0.0
         self.eliminated = False
         self.eliminated_place = 0
         self.ghost_until_ms = ts + SPAWN_GHOST_MS
@@ -398,11 +448,16 @@ class PlayerSession:
         return {
             "id": self.player_id,
             "callsign": self.callsign,
+            "pfp_id": self.pfp_id,
             "livery": self.livery,
             "vehicle": self.vehicle,
             "tuning": self.tuning,
+            "customization": self.customization,
+            "boosters": list(self.boosters),
+            "track_vote": self.track_vote,
             "ready": self.ready,
             "is_host": self.is_host,
+            "lan_tag": "LAN",
             "slot": self.slot,
             "spawn_index": self.spawn_index,
             "spawn": [round(v, 2) for v in self.spawn],
@@ -411,6 +466,7 @@ class PlayerSession:
             "eliminated": self.eliminated,
             "eliminated_place": self.eliminated_place,
             "lap": self.lap,
+            "cp": self.checkpoint_index,
             "progress": round(self.race_progress, 4),
             "arena_score": self.arena_score,
             "has_crown": self.has_crown,
@@ -420,32 +476,49 @@ class PlayerSession:
             "best_drift_zone": self.best_drift_zone,
             "best_jump_m": round(self.best_jump_m, 1),
             "boards_smashed": self.boards_smashed,
-            "best_lap": round(self.best_lap_sec, 2),
+            "best_lap": round(self.best_lap_sec, 3),
+            "finish_time": round(self.finish_time_sec, 3),
             "skill_score": self.skill_score,
             "driver_level": self.driver_level,
             "credits": self.credits,
             "pi_rating": self.pi_rating,
+            "ping_ms": self.ping_ms,
         }
 
     def to_snapshot(self, now_ms: int = 0) -> dict[str, Any]:
+        """Compact 30 Hz live telemetry frame (zero static metadata repeated inside the tick loop)."""
         gh_rem = max(0, self.ghost_until_ms - now_ms) if now_ms > 0 else 0
         return {
+            "t": now_ms if now_ms > 0 else self.last_telemetry_ts,
             "id": self.player_id,
             "p": [round(v, 3) for v in self.pos],
-            "v": [round(v, 3) for v in self.vel],
             "q": [round(v, 4) for v in self.quat],
-            "y": round(self.yaw, 4), "pt": round(self.pitch, 4), "rl": round(self.roll, 4),
-            "st": round(self.steer, 3), "ws": round(self.wheel_spin, 2), "bl": self.brake_lights,
-            "th": round(self.throttle, 2), "br": round(self.brake, 2),
-            "hb": self.handbrake, "no": self.nitro, "rpm": round(self.rpm, 1),
-            "g": self.gear, "da": round(self.drift_angle, 3), "sp": round(self.speed_mps, 2),
-            "lp": self.lap, "pr": round(self.race_progress, 4), "el": self.eliminated,
-            "si": self.spawn_index, "gh": gh_rem, "as": self.arena_score, "cr": self.has_crown, "ds": self.drift_score,
+            "v": [round(v, 3) for v in self.vel],
+            "y": round(self.yaw, 4),
+            "pt": round(self.pitch, 4),
+            "rl": round(self.roll, 4),
+            "st": round(self.steer, 3),
+            "dr": 1 if self.drifting else 0,
+            "ni": 1 if self.nitro else 0,
+            "lap": self.lap,
+            "cp": self.checkpoint_index,
+            "ws": round(self.wheel_spin, 2),
+            "bl": 1 if self.brake_lights else 0,
+            "pr": round(self.race_progress, 4),
+            "el": 1 if self.eliminated else 0,
+            "si": self.spawn_index,
+            "gh": gh_rem,
+            "as": self.arena_score,
+            "cr": 1 if self.has_crown else 0,
+            "ds": self.drift_score,
+            "bl_sec": round(self.best_lap_sec, 3),
+            "ft_sec": round(self.finish_time_sec, 3),
+            "pm": self.ping_ms,
         }
 
 
 class GameRoom:
-    def __init__(self, code: str, palette: tuple[str, ...], max_players: int = 12) -> None:
+    def __init__(self, code: str, palette: tuple[str, ...], max_players: int = MAX_ROOM_PLAYERS) -> None:
         self.code = code
         self.palette = palette
         self.max_players = max_players
@@ -462,6 +535,30 @@ class GameRoom:
         self.tod_preset = "dusk"
         self.weather = "clear"
         self.race_start_ts = 0
+        self.lobby_countdown_ts = 0
+        self.loaded_players: set[str] = set()
+        self.load_deadline_ms = 0
+        self.load_token = 0
+        self.chat_history: list[dict[str, Any]] = []
+
+    def track_vote_counts(self) -> dict[str, int]:
+        counts: dict[str, int] = {k: 0 for k in VALID_CIRCUITS}
+        for p in self.players.values():
+            if p.track_vote in counts:
+                counts[p.track_vote] += 1
+        return counts
+
+    def resolve_voted_circuit(self) -> str:
+        counts = self.track_vote_counts()
+        best_count = max(counts.values(), default=0)
+        if best_count <= 0:
+            return self.circuit
+        if counts.get(self.circuit, 0) == best_count:
+            return self.circuit
+        for ckey in VALID_CIRCUITS:
+            if counts.get(ckey, 0) == best_count:
+                return ckey
+        return self.circuit
 
     def assign_player_spawn(self, p: PlayerSession, now_ms: int | None = None) -> None:
         occupied = [other.pos for oid, other in self.players.items() if oid != p.player_id]
@@ -489,9 +586,16 @@ class GameRoom:
         vehicle: str = "apex-v10",
         livery: str | None = None,
         tuning: str = "balanced",
+        pfp_id: str | None = None,
+        driver_level: int | None = None,
+        pi_rating: int | None = None,
+        boosters: list[str] | None = None,
+        customization: dict[str, Any] | None = None,
     ) -> PlayerSession:
         clean_livery = livery if (isinstance(livery, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", livery)) else None
         clean_tuning = tuning if tuning in VALID_TUNINGS else "balanced"
+        clean_pfp = sanitize_token(pfp_id, r"[^a-zA-Z0-9\-_]", 24, "apex-cyan").lower() if pfp_id else None
+        clean_boosters = [b for b in (boosters or []) if isinstance(b, str) and b in VALID_BOOSTERS][:3] if isinstance(boosters, list) else None
         if pid in self.players:
             p = self.players[pid]
             p.callsign = callsign
@@ -499,30 +603,77 @@ class GameRoom:
             p.tuning = clean_tuning
             if clean_livery:
                 p.livery = clean_livery
+            if clean_pfp:
+                p.pfp_id = clean_pfp
+            if isinstance(driver_level, int) and not isinstance(driver_level, bool):
+                p.driver_level = max(0, min(999, driver_level))
+            if isinstance(pi_rating, int) and not isinstance(pi_rating, bool):
+                p.pi_rating = max(400, min(2500, pi_rating))
+            if clean_boosters is not None:
+                p.boosters = clean_boosters
+            if isinstance(customization, dict):
+                p.customization = {k: v for k, v in customization.items() if isinstance(k, str) and len(k) <= 24}
             return p
         if len(self.players) >= self.max_players:
-            raise ValueError(f"Room '{self.code}' is full")
+            raise ValueError(f"Room '{self.code}' is full (max {self.max_players} players)")
         used = {p.slot for p in self.players.values()}
         slot = next(i for i in range(self.max_players + 1) if i not in used)
         occupied = [other.pos for other in self.players.values()]
         spawn_index, spawn, spawn_yaw = resolve_safe_spawn_pad(slot, self.circuit, self.mp_mode, occupied)
         chosen_livery = clean_livery or self.palette[slot % len(self.palette)]
+        init_lvl = max(0, min(999, driver_level)) if isinstance(driver_level, int) and not isinstance(driver_level, bool) else 0
+        init_pi = max(400, min(2500, pi_rating)) if isinstance(pi_rating, int) and not isinstance(pi_rating, bool) else 980
         player = PlayerSession(
             pid, callsign, chosen_livery, slot, spawn, vehicle, clean_tuning,
-            is_host=not self.players, spawn_index=spawn_index, spawn_yaw=spawn_yaw,
+            is_host=not self.players,
+            ready=False,
+            pfp_id=clean_pfp or "apex-cyan",
+            boosters=clean_boosters or [],
+            customization={k: v for k, v in customization.items() if isinstance(k, str) and len(k) <= 24} if isinstance(customization, dict) else {},
+            driver_level=init_lvl,
+            pi_rating=init_pi,
+            spawn_index=spawn_index, spawn_yaw=spawn_yaw,
         )
         player.reset_spawn()
         self.players[pid] = player
+        self.lobby_countdown_ts = 0
         return player
 
     def remove_player(self, pid: str) -> tuple[PlayerSession | None, str | None]:
         removed = self.players.pop(pid, None)
+        self.loaded_players.discard(pid)
+        if removed:
+            self.lobby_countdown_ts = 0
         new_host = None
         if removed and removed.is_host and self.players:
             nxt = min(self.players.values(), key=lambda p: p.joined_at)
             nxt.is_host = True
             new_host = nxt.player_id
         return removed, new_host
+
+    def loading_payload(self) -> dict[str, Any]:
+        ordered = sorted(self.players.values(), key=lambda x: x.slot)
+        loaded_ids = [p.player_id for p in ordered if p.player_id in self.loaded_players]
+        return {
+            "circuit": self.circuit,
+            "mp_mode": self.mp_mode,
+            "laps": self.custom_laps,
+            "elim_interval_ms": self.elim_interval_ms,
+            "deadline_ms": self.load_deadline_ms,
+            "load_token": self.load_token,
+            "loaded_ids": loaded_ids,
+            "loaded_count": len(loaded_ids),
+            "total_players": len(ordered),
+            "players": [
+                {
+                    "id": p.player_id,
+                    "callsign": p.callsign,
+                    "loaded": p.player_id in self.loaded_players,
+                    "is_host": p.is_host,
+                }
+                for p in ordered
+            ],
+        }
 
     def summary_payload(self) -> dict[str, Any]:
         return {
@@ -540,12 +691,16 @@ class GameRoom:
             entry = p.to_lobby()
             if p.eliminated:
                 entry["status"] = "OUT"
+            elif self.phase == "loading":
+                entry["status"] = "LOADED" if p.player_id in self.loaded_players else "LOADING"
             elif self.phase in ("racing", "countdown"):
                 entry["status"] = "RACING"
+            elif p.ready:
+                entry["status"] = "READY"
             elif p.is_host:
                 entry["status"] = "HOST"
             else:
-                entry["status"] = "READY"
+                entry["status"] = "LOBBY"
             players_out.append(entry)
         return {
             "room": self.code,
@@ -557,26 +712,28 @@ class GameRoom:
             "elim_round": self.elim_round,
             "elim_winner_id": self.elim_winner_id,
             "circuit": self.circuit,
+            "track_votes": self.track_vote_counts(),
             "max_players": self.max_players,
             "time_of_day": round(self.tod, 3),
             "tod_preset": self.tod_preset,
             "weather": self.weather,
             "race_start_ts": self.race_start_ts,
+            "lobby_countdown_ts": self.lobby_countdown_ts,
+            "loaded_players": sorted(pid for pid in self.loaded_players if pid in self.players),
+            "load_deadline_ms": self.load_deadline_ms,
+            "load_token": self.load_token,
+            "chat": self.chat_history[-20:],
             "players": players_out,
         }
 
     def snapshot_payload(self, ts_ms: int) -> dict[str, Any]:
+        """Lightweight 30 Hz world telemetry packet with zero static metadata strings."""
         return {
-            "room": self.code,
+            "t": ts_ms,
             "ts": ts_ms,
-            "circuit": self.circuit,
-            "mp_mode": self.mp_mode,
-            "custom_laps": self.custom_laps,
+            "room": self.code,
             "next_elim_ts": self.next_elim_ts,
             "elim_round": self.elim_round,
-            "tod": round(self.tod, 3),
-            "tod_preset": self.tod_preset,
-            "weather": self.weather,
             "players": [p.to_snapshot(ts_ms) for p in self.players.values()],
         }
 
@@ -605,11 +762,20 @@ class LobbyManager:
         tuning: str = "balanced",
         circuit: str | None = None,
         mp_mode: str | None = None,
+        pfp_id: str | None = None,
+        driver_level: int | None = None,
+        pi_rating: int | None = None,
+        boosters: list[str] | None = None,
+        customization: dict[str, Any] | None = None,
     ) -> tuple[GameRoom, PlayerSession]:
         if pid in self.player_to_room:
             self.leave_room(pid)
         code = self.generate_room_code()
-        room, player = self.join_room(pid, code, raw_callsign, vehicle, livery, tuning)
+        room, player = self.join_room(
+            pid, code, raw_callsign, vehicle, livery, tuning,
+            pfp_id=pfp_id, driver_level=driver_level, pi_rating=pi_rating,
+            boosters=boosters, customization=customization,
+        )
         if circuit in VALID_CIRCUITS:
             room.circuit = circuit
         if mp_mode in VALID_MP_MODES:
@@ -625,6 +791,11 @@ class LobbyManager:
         vehicle: str = "apex-v10",
         livery: str | None = None,
         tuning: str = "balanced",
+        pfp_id: str | None = None,
+        driver_level: int | None = None,
+        pi_rating: int | None = None,
+        boosters: list[str] | None = None,
+        customization: dict[str, Any] | None = None,
     ) -> tuple[GameRoom, PlayerSession]:
         code = sanitize_token(raw_room, r"[^A-Za-z0-9\-]", 12, "HORIZON-1", upper=True)
         callsign = sanitize_token(raw_callsign, r"[^A-Za-z0-9 _\-]", 18, "DRIVER")
@@ -632,9 +803,94 @@ class LobbyManager:
         if prev and prev != code:
             self.leave_room(pid)
         room = self.rooms.setdefault(code, GameRoom(code, self.palette))
-        player = room.add_player(pid, callsign, vehicle[:24], livery, tuning)
+        player = room.add_player(
+            pid, callsign, vehicle[:28], livery, tuning,
+            pfp_id=pfp_id, driver_level=driver_level, pi_rating=pi_rating,
+            boosters=boosters, customization=customization,
+        )
         self.player_to_room[pid] = code
         return room, player
+
+    def update_player_profile(
+        self,
+        pid: str,
+        callsign: str | None = None,
+        vehicle: str | None = None,
+        livery: str | None = None,
+        tuning: str | None = None,
+        pfp_id: str | None = None,
+        driver_level: int | None = None,
+        pi_rating: int | None = None,
+        boosters: list[str] | None = None,
+        customization: dict[str, Any] | None = None,
+    ) -> GameRoom | None:
+        room, p = self.get_player(pid)
+        if not room or not p:
+            return None
+        if isinstance(callsign, str) and callsign.strip():
+            p.callsign = sanitize_token(callsign, r"[^A-Za-z0-9 _\-]", 18, p.callsign)
+        if isinstance(vehicle, str) and vehicle.strip():
+            p.vehicle = vehicle.strip()[:28]
+        if isinstance(livery, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", livery):
+            p.livery = livery
+        if tuning in VALID_TUNINGS:
+            p.tuning = tuning
+        if isinstance(pfp_id, str) and pfp_id.strip():
+            p.pfp_id = sanitize_token(pfp_id, r"[^a-zA-Z0-9\-_]", 24, p.pfp_id).lower()
+        if isinstance(driver_level, int) and not isinstance(driver_level, bool):
+            p.driver_level = max(0, min(999, driver_level))
+        if isinstance(pi_rating, int) and not isinstance(pi_rating, bool):
+            p.pi_rating = max(400, min(2500, pi_rating))
+        if isinstance(boosters, list):
+            p.boosters = [b for b in boosters if isinstance(b, str) and b in VALID_BOOSTERS][:3]
+        if isinstance(customization, dict):
+            p.customization = {k: v for k, v in customization.items() if isinstance(k, str) and len(k) <= 24}
+        return room
+
+    def set_player_ready(self, pid: str, ready: bool | None = None, now_ms: int | None = None) -> GameRoom | None:
+        room, p = self.get_player(pid)
+        if not room or not p:
+            return None
+        p.ready = (not p.ready) if ready is None else bool(ready)
+        ts = now_ms if now_ms is not None else int(time.time() * 1000)
+        if len(room.players) >= 2 and all(op.ready for op in room.players.values()):
+            if room.lobby_countdown_ts <= 0:
+                room.lobby_countdown_ts = ts + LOBBY_COUNTDOWN_MS
+        elif not p.ready:
+            room.lobby_countdown_ts = 0
+        return room
+
+    def vote_track(self, pid: str, circuit: str) -> GameRoom | None:
+        room, p = self.get_player(pid)
+        if not room or not p or circuit not in VALID_CIRCUITS:
+            return None
+        p.track_vote = circuit
+        chosen = room.resolve_voted_circuit()
+        if chosen != room.circuit:
+            room.circuit = chosen
+            room.reassign_all_spawns()
+        return room
+
+    def add_lobby_chat(self, pid: str, raw_text: str, now_ms: int | None = None) -> tuple[GameRoom | None, dict[str, Any] | None]:
+        room, p = self.get_player(pid)
+        if not room or not p or not isinstance(raw_text, str):
+            return None, None
+        clean = re.sub(r"[\x00-\x1f\x7f<>]", "", raw_text).strip()[:140]
+        if not clean:
+            return None, None
+        ts = now_ms if now_ms is not None else int(time.time() * 1000)
+        entry = {
+            "id": f"c_{ts}_{p.slot}",
+            "player_id": p.player_id,
+            "callsign": p.callsign,
+            "pfp_id": p.pfp_id,
+            "text": clean,
+            "ts": ts,
+        }
+        room.chat_history.append(entry)
+        if len(room.chat_history) > 40:
+            room.chat_history = room.chat_history[-40:]
+        return room, entry
 
     def set_room_env(
         self,
@@ -673,27 +929,11 @@ class LobbyManager:
             room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
         return room
 
-    def trigger_race_start(
-        self,
-        pid: str,
-        now_ms: int | None = None,
-        mp_mode: str | None = None,
-        custom_laps: int | None = None,
-        elim_interval_s: int | None = None,
-    ) -> GameRoom | None:
-        room, _ = self.get_player(pid)
-        if not room:
-            return None
-        if mp_mode in VALID_MP_MODES:
-            room.mp_mode = mp_mode
-        elif room.mp_mode not in ("custom_race", "sprint", "drift", "elimination", "arena"):
-            room.mp_mode = "custom_race"
-        if isinstance(custom_laps, int) and not isinstance(custom_laps, bool):
-            room.custom_laps = max(MIN_CUSTOM_LAPS, min(MAX_CUSTOM_LAPS, custom_laps))
-        if isinstance(elim_interval_s, int) and not isinstance(elim_interval_s, bool):
-            room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
-
+    def finalize_race_start(self, room: GameRoom, now_ms: int | None = None) -> GameRoom:
         ts = now_ms if now_ms is not None else int(time.time() * 1000)
+        room.loaded_players.clear()
+        room.load_deadline_ms = 0
+        room.lobby_countdown_ts = 0
         room.reassign_all_spawns(now_ms=ts)
 
         if room.mp_mode == "free_roam":
@@ -715,6 +955,102 @@ class LobbyManager:
             room.elim_round = 0
             room.elim_winner_id = ""
         return room
+
+    def begin_map_load(
+        self,
+        pid: str,
+        now_ms: int | None = None,
+        mp_mode: str | None = None,
+        custom_laps: int | None = None,
+        elim_interval_s: int | None = None,
+        timeout_ms: int = MAP_LOAD_TIMEOUT_MS,
+    ) -> GameRoom | None:
+        room, _ = self.get_player(pid)
+        if not room:
+            return None
+        if mp_mode in VALID_MP_MODES:
+            room.mp_mode = mp_mode
+        elif room.mp_mode not in ("custom_race", "sprint", "drift", "elimination", "arena"):
+            room.mp_mode = "custom_race"
+        if isinstance(custom_laps, int) and not isinstance(custom_laps, bool):
+            room.custom_laps = max(MIN_CUSTOM_LAPS, min(MAX_CUSTOM_LAPS, custom_laps))
+        if isinstance(elim_interval_s, int) and not isinstance(elim_interval_s, bool):
+            room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
+        if room.mp_mode == "arena" and "proving-grounds" in VALID_CIRCUITS:
+            room.circuit = "proving-grounds"
+        else:
+            voted = room.resolve_voted_circuit()
+            if voted in VALID_CIRCUITS:
+                room.circuit = voted
+
+        ts = now_ms if now_ms is not None else int(time.time() * 1000)
+        room.reassign_all_spawns(now_ms=ts)
+        room.phase = "loading"
+        room.lobby_countdown_ts = 0
+        room.loaded_players.clear()
+        room.load_token += 1
+        room.load_deadline_ms = ts + max(2000, int(timeout_ms))
+        room.race_start_ts = 0
+        room.next_elim_ts = 0
+        room.elim_round = 0
+        room.elim_winner_id = ""
+        return room
+
+    def mark_player_map_loaded(
+        self,
+        pid: str,
+        now_ms: int | None = None,
+        load_token: int | None = None,
+        circuit: str | None = None,
+    ) -> tuple[GameRoom | None, bool]:
+        room, p = self.get_player(pid)
+        if not room or not p or room.phase != "loading":
+            return room, False
+        if isinstance(load_token, int) and load_token > 0 and load_token != room.load_token:
+            return room, False
+        if isinstance(circuit, str) and circuit and circuit != room.circuit:
+            return room, False
+        room.loaded_players.add(pid)
+        if room.players and all(oid in room.loaded_players for oid in room.players):
+            self.finalize_race_start(room, now_ms=now_ms)
+            return room, True
+        return room, False
+
+    def check_map_load_ready(self, room: GameRoom, now_ms: int) -> bool:
+        if room.phase != "loading":
+            return False
+        if not room.players:
+            room.phase = "free_roam"
+            room.loaded_players.clear()
+            room.load_deadline_ms = 0
+            return False
+        all_loaded = all(oid in room.loaded_players for oid in room.players)
+        timed_out = room.load_deadline_ms > 0 and now_ms >= room.load_deadline_ms
+        if all_loaded or timed_out:
+            self.finalize_race_start(room, now_ms=now_ms)
+            return True
+        return False
+
+    def trigger_race_start(
+        self,
+        pid: str,
+        now_ms: int | None = None,
+        mp_mode: str | None = None,
+        custom_laps: int | None = None,
+        elim_interval_s: int | None = None,
+    ) -> GameRoom | None:
+        room, _ = self.get_player(pid)
+        if not room:
+            return None
+        if mp_mode in VALID_MP_MODES:
+            room.mp_mode = mp_mode
+        elif room.mp_mode not in ("custom_race", "sprint", "drift", "elimination", "arena"):
+            room.mp_mode = "custom_race"
+        if isinstance(custom_laps, int) and not isinstance(custom_laps, bool):
+            room.custom_laps = max(MIN_CUSTOM_LAPS, min(MAX_CUSTOM_LAPS, custom_laps))
+        if isinstance(elim_interval_s, int) and not isinstance(elim_interval_s, bool):
+            room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
+        return self.finalize_race_start(room, now_ms=now_ms)
 
     def list_rooms(self) -> list[dict[str, Any]]:
         return [r.summary_payload() for r in sorted(self.rooms.values(), key=lambda x: (-len(x.players), x.code))]
@@ -839,11 +1175,11 @@ class LobbyManager:
         if isinstance(boards_smashed, int) and not isinstance(boards_smashed, bool):
             p.boards_smashed = max(p.boards_smashed, min(50, max(0, boards_smashed)))
         if isinstance(driver_level, int) and not isinstance(driver_level, bool):
-            p.driver_level = max(p.driver_level, min(999, max(1, driver_level)))
+            p.driver_level = max(p.driver_level, min(999, max(0, driver_level)))
         if isinstance(credits, int) and not isinstance(credits, bool):
             p.credits = min(99_999_999, max(0, credits))
         if isinstance(pi_rating, int) and not isinstance(pi_rating, bool):
-            p.pi_rating = min(999, max(500, pi_rating))
+            p.pi_rating = min(2500, max(400, pi_rating))
         return room
 
     def leave_room(self, pid: str) -> tuple[GameRoom | None, PlayerSession | None, str | None]:
@@ -902,12 +1238,22 @@ class LobbyManager:
         p.wheel_spin = c["wheel_spin"]
         p.brake_lights = c["brake_lights"]
         p.throttle, p.brake, p.handbrake, p.nitro = c["throttle"], c["brake"], c["handbrake"], c["nitro"]
+        p.drifting = c["drifting"]
         p.rpm, p.gear, p.drift_angle, p.speed_mps = c["rpm"], c["gear"], c["drift_angle"], speed
         p.lap = c["lap"]
+        p.checkpoint_index = c["cp"]
         p.race_progress = c["progress"]
         p.arena_score = max(p.arena_score, c["arena_score"])
         p.has_crown = c["has_crown"]
         p.drift_score = max(p.drift_score, c["drift_score"])
+        if c["best_lap_sec"] > 1.0 and (p.best_lap_sec <= 0.0 or c["best_lap_sec"] < p.best_lap_sec):
+            p.best_lap_sec = c["best_lap_sec"]
+        if c["finish_time_sec"] > 0.0:
+            p.finish_time_sec = c["finish_time_sec"]
+        if c["ping_ms"] > 0:
+            p.ping_ms = c["ping_ms"]
+        if c["t"] > 0:
+            p.last_telemetry_ts = c["t"]
         p.last_packet_at = t
         if seq > 0:
             p.last_seq = seq
@@ -1194,6 +1540,7 @@ class ApexHorizonServer:
             await self._send_http(writer, 200, ctype, fh.read(), head_only, cache_control=cache_ctl, accept_encoding=accept_enc)
 
     async def _handle_ws(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, ws_key: str) -> None:
+        enable_tcp_nodelay(writer)
         writer.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {compute_ws_accept(ws_key)}\r\n\r\n".encode("ascii"))
         await writer.drain()
         pid = f"p_{secrets.token_hex(4)}"
@@ -1231,6 +1578,11 @@ class ApexHorizonServer:
     async def _dispatch(self, conn: WSConnection, text: str) -> None:
         mtype, seq, data = decode_packet(text)
         if mtype == "ping":
+            rtt_raw = data.get("rtt_ms")
+            if isinstance(rtt_raw, (int, float)) and not isinstance(rtt_raw, bool) and rtt_raw > 0:
+                _, p = self.lobby.get_player(conn.player_id)
+                if p:
+                    p.ping_ms = max(1, min(999, int(round(rtt_raw))))
             await conn.send_packet("pong", {"client_ts": data.get("client_ts", 0), "server_ts": int(time.time() * 1000)})
         elif mtype == "host_room":
             try:
@@ -1242,6 +1594,11 @@ class ApexHorizonServer:
                     str(data.get("tuning", "balanced")),
                     str(data.get("circuit", "")) or None,
                     str(data.get("mp_mode", "")) or None,
+                    pfp_id=str(data.get("pfp_id", "")) or None,
+                    driver_level=data.get("driver_level") if isinstance(data.get("driver_level"), int) else None,
+                    pi_rating=data.get("pi_rating") if isinstance(data.get("pi_rating"), int) else None,
+                    boosters=data.get("boosters") if isinstance(data.get("boosters"), list) else None,
+                    customization=data.get("customization") if isinstance(data.get("customization"), dict) else None,
                 )
                 await self._broadcast(room.code, "room_state", room.state_payload())
                 await conn.send_packet("rooms_list", {"rooms": self.lobby.list_rooms(), "online": len(self.conns)})
@@ -1263,10 +1620,43 @@ class ApexHorizonServer:
                     str(data.get("vehicle", "apex-v10")),
                     str(data.get("livery", "")) or None,
                     str(data.get("tuning", "balanced")),
+                    pfp_id=str(data.get("pfp_id", "")) or None,
+                    driver_level=data.get("driver_level") if isinstance(data.get("driver_level"), int) else None,
+                    pi_rating=data.get("pi_rating") if isinstance(data.get("pi_rating"), int) else None,
+                    boosters=data.get("boosters") if isinstance(data.get("boosters"), list) else None,
+                    customization=data.get("customization") if isinstance(data.get("customization"), dict) else None,
                 )
                 await self._broadcast(room.code, "room_state", room.state_payload())
             except ValueError as exc:
                 await conn.send_packet("error", {"message": str(exc)})
+        elif mtype in ("update_profile", "set_boosters"):
+            room = self.lobby.update_player_profile(
+                conn.player_id,
+                callsign=data.get("callsign") if isinstance(data.get("callsign"), str) else None,
+                vehicle=data.get("vehicle") if isinstance(data.get("vehicle"), str) else None,
+                livery=data.get("livery") if isinstance(data.get("livery"), str) else None,
+                tuning=data.get("tuning") if isinstance(data.get("tuning"), str) else None,
+                pfp_id=data.get("pfp_id") if isinstance(data.get("pfp_id"), str) else None,
+                driver_level=data.get("driver_level") if isinstance(data.get("driver_level"), int) else None,
+                pi_rating=data.get("pi_rating") if isinstance(data.get("pi_rating"), int) else None,
+                boosters=data.get("boosters") if isinstance(data.get("boosters"), list) else None,
+                customization=data.get("customization") if isinstance(data.get("customization"), dict) else None,
+            )
+            if room:
+                await self._broadcast(room.code, "room_state", room.state_payload())
+        elif mtype == "set_ready":
+            ready_arg = data.get("ready") if isinstance(data.get("ready"), bool) else None
+            room = self.lobby.set_player_ready(conn.player_id, ready_arg)
+            if room:
+                await self._broadcast(room.code, "room_state", room.state_payload())
+        elif mtype == "vote_track":
+            room = self.lobby.vote_track(conn.player_id, str(data.get("circuit", "")))
+            if room:
+                await self._broadcast(room.code, "room_state", room.state_payload())
+        elif mtype == "lobby_chat":
+            room, entry = self.lobby.add_lobby_chat(conn.player_id, str(data.get("text", "")))
+            if room and entry:
+                await self._broadcast(room.code, "race_event", {"event": "lobby_chat", **entry})
         elif mtype == "set_env":
             room = self.lobby.set_room_env(
                 conn.player_id,
@@ -1289,30 +1679,35 @@ class ApexHorizonServer:
             req_mode = str(data.get("mp_mode", "")) or "custom_race"
             req_laps = data.get("custom_laps") if isinstance(data.get("custom_laps"), int) else None
             req_elim_s = data.get("elim_interval_s") if isinstance(data.get("elim_interval_s"), int) else None
-            room = self.lobby.trigger_race_start(
+            room = self.lobby.begin_map_load(
                 conn.player_id,
                 mp_mode=req_mode,
                 custom_laps=req_laps,
                 elim_interval_s=req_elim_s,
             )
             if room:
-                # Broadcast authoritative room_state FIRST so every client has its exact side-by-side spawn_index
+                # Broadcast authoritative room_state + map_loading barrier so every iPad loads & warms shaders before countdown
                 await self._broadcast(room.code, "room_state", room.state_payload())
-                if room.mp_mode == "free_roam":
+                await self._broadcast(room.code, "race_event", {
+                    "event": "map_loading",
+                    **room.loading_payload(),
+                })
+        elif mtype == "map_loaded":
+            req_token = data.get("load_token") if isinstance(data.get("load_token"), int) else None
+            req_circuit = str(data.get("circuit", "")) or None
+            room, launched = self.lobby.mark_player_map_loaded(
+                conn.player_id,
+                load_token=req_token,
+                circuit=req_circuit,
+            )
+            if room:
+                if launched:
+                    await self._broadcast_race_launch(room)
+                elif room.phase == "loading":
+                    await self._broadcast(room.code, "room_state", room.state_payload())
                     await self._broadcast(room.code, "race_event", {
-                        "event": "mp_mode_start",
-                        "mp_mode": "free_roam",
-                        "circuit": room.circuit,
-                    })
-                else:
-                    await self._broadcast(room.code, "race_event", {
-                        "event": "race_countdown",
-                        "start_ts": room.race_start_ts,
-                        "circuit": room.circuit,
-                        "mp_mode": room.mp_mode,
-                        "laps": room.custom_laps,
-                        "elim_interval_ms": room.elim_interval_ms,
-                        "next_elim_ts": room.next_elim_ts,
+                        "event": "map_load_progress",
+                        **room.loading_payload(),
                     })
         elif mtype == "submit_result":
             room = self.lobby.record_telemetry_best(
@@ -1405,6 +1800,25 @@ class ApexHorizonServer:
                 if p:
                     await conn.send_packet("race_event", {"event": "position_correction", "reason": note, "pos": p.pos, "yaw": p.yaw})
 
+    async def _broadcast_race_launch(self, room: GameRoom) -> None:
+        await self._broadcast(room.code, "room_state", room.state_payload())
+        if room.mp_mode == "free_roam":
+            await self._broadcast(room.code, "race_event", {
+                "event": "mp_mode_start",
+                "mp_mode": "free_roam",
+                "circuit": room.circuit,
+            })
+        else:
+            await self._broadcast(room.code, "race_event", {
+                "event": "race_countdown",
+                "start_ts": room.race_start_ts,
+                "circuit": room.circuit,
+                "mp_mode": room.mp_mode,
+                "laps": room.custom_laps,
+                "elim_interval_ms": room.elim_interval_ms,
+                "next_elim_ts": room.next_elim_ts,
+            })
+
     async def _disconnect(self, pid: str) -> None:
         conn = self.conns.pop(pid, None)
         if conn:
@@ -1412,9 +1826,19 @@ class ApexHorizonServer:
         room, removed, new_host = self.lobby.leave_room(pid)
         if room and removed and room.players:
             await self._broadcast(room.code, "race_event", {"event": "peer_left", "player_id": pid})
-            await self._broadcast(room.code, "room_state", room.state_payload())
             if new_host:
                 await self._broadcast(room.code, "race_event", {"event": "host_migrated", "host_id": new_host})
+            if room.phase == "loading":
+                if self.lobby.check_map_load_ready(room, int(time.time() * 1000)):
+                    await self._broadcast_race_launch(room)
+                    return
+                await self._broadcast(room.code, "room_state", room.state_payload())
+                await self._broadcast(room.code, "race_event", {
+                    "event": "map_load_progress",
+                    **room.loading_payload(),
+                })
+                return
+            await self._broadcast(room.code, "room_state", room.state_payload())
 
     async def _broadcast(self, room_code: str, mtype: str, payload: dict[str, Any]) -> None:
         room = self.lobby.rooms.get(room_code)
@@ -1433,6 +1857,20 @@ class ApexHorizonServer:
             now_ms = int(time.time() * 1000)
             for room in list(self.lobby.rooms.values()):
                 room.tod = (room.tod + dt / 60.0) % 24.0
+                if room.phase in ("free_roam", "lobby", "finished") and room.lobby_countdown_ts > 0 and now_ms >= room.lobby_countdown_ts:
+                    host_id = next((p.player_id for p in room.players.values() if p.is_host), None) or next(iter(room.players), None)
+                    if host_id:
+                        req_mode = room.mp_mode if room.mp_mode != "free_roam" else "custom_race"
+                        self.lobby.begin_map_load(host_id, now_ms=now_ms, mp_mode=req_mode)
+                        await self._broadcast(room.code, "room_state", room.state_payload())
+                        await self._broadcast(room.code, "race_event", {
+                            "event": "map_loading",
+                            **room.loading_payload(),
+                        })
+                    else:
+                        room.lobby_countdown_ts = 0
+                if room.phase == "loading" and self.lobby.check_map_load_ready(room, now_ms):
+                    await self._broadcast_race_launch(room)
                 if room.phase == "countdown" and now_ms >= room.race_start_ts:
                     room.phase = "racing"
                 elim_events = self.lobby.step_elimination(room, now_ms)
@@ -1754,13 +2192,16 @@ class _SelfTests(unittest.TestCase):
         room, host = lm.host_room("p1", "KAI_APEX", "apex-v10", "#e11d48", "balanced", "coastal", "custom_race")
         self.assertRegex(room.code, r"^[A-Z]{4}$")
         self.assertTrue(host.is_host)
+        self.assertEqual(host.driver_level, 0)
         _, guest = lm.join_room("p2", room.code, "RIVAL_TWO", "porsche-911", "#00f0ff", "track")
         state = room.state_payload()
         self.assertEqual(len(state["players"]), 2)
         self.assertEqual(state["players"][0]["callsign"], "KAI_APEX")
         self.assertEqual(state["players"][0]["status"], "HOST")
         self.assertEqual(state["players"][1]["callsign"], "RIVAL_TWO")
-        self.assertEqual(state["players"][1]["status"], "READY")
+        self.assertEqual(state["players"][1]["status"], "LOBBY")
+        lm.set_player_ready("p2", True, now_ms=40_000)
+        self.assertEqual(room.state_payload()["players"][1]["status"], "READY")
         # Road starting grid pads 0 and 1 sit cleanly side-by-side (same z, 6.8m apart)
         pads = get_spawn_pads("coastal", "custom_race")
         self.assertEqual(pads[0][2], pads[1][2])
@@ -1772,6 +2213,128 @@ class _SelfTests(unittest.TestCase):
         self.assertEqual(guest.pos, [246.8, 0.0, 12.0])
         ok, note = lm.apply_state("p2", 1, {"pos": [246.8, 0.0, 13.0], "vel": [0, 0, 25]}, now=guest.last_packet_at + 0.05)
         self.assertTrue(ok and note is None)
+
+    def test_session17_ws_tcp_nodelay_30hz_static_separation_and_8_player_lobby(self) -> None:
+        self.assertEqual(TICK_HZ, 30.0)
+        self.assertEqual(MAX_ROOM_PLAYERS, 8)
+        lm = LobbyManager()
+        room, p1 = lm.host_room(
+            "p1", "HOST_ALPHA", "dodge-dart-gt", "#e11d48", "balanced", "coastal", "custom_race",
+            pfp_id="cobalt-pro", driver_level=0, pi_rating=980, boosters=["nitro_starter", "tuning_kit"],
+        )
+        self.assertEqual((room.max_players, p1.driver_level, p1.pfp_id), (8, 0, "cobalt-pro"))
+        for i in range(2, 9):
+            lm.join_room(f"p{i}", room.code, f"RACER_{i}", pfp_id="apex-cyan", driver_level=0, pi_rating=1050 + i * 20)
+        with self.assertRaises(ValueError):
+            lm.join_room("p9", room.code, "OVER_CAP")
+
+        # Track voting switches winning circuit; boosters & chat sync via lobby state only
+        lm.vote_track("p2", "alpine")
+        lm.vote_track("p3", "alpine")
+        self.assertEqual(room.circuit, "alpine")
+        _, chat_msg = lm.add_lobby_chat("p1", "See you at T1!")
+        self.assertIsNotNone(chat_msg)
+        self.assertEqual(chat_msg["text"], "See you at T1!")
+
+        # All 8 ready -> starts server lobby countdown; unready cancels
+        for i in range(1, 9):
+            lm.set_player_ready(f"p{i}", True, now_ms=10_000)
+        self.assertEqual(room.lobby_countdown_ts, 15_000)
+        lm.set_player_ready("p4", False, now_ms=11_000)
+        self.assertEqual(room.lobby_countdown_ts, 0)
+
+        # Compact 30 Hz telemetry snapshot excludes static metadata strings
+        lm.apply_state("p1", 1, {
+            "p": [12.5, 0.0, 28.0], "v": [18.0, 0.0, 24.0],
+            "q": [0.0, 0.1, 0.0, 0.995], "st": 0.22, "dr": 1, "ni": 1, "lap": 2, "cp": 5,
+        }, now=p1.last_packet_at + 0.033)
+        snap = room.snapshot_payload(20_000)
+        self.assertIn("t", snap)
+        p1_snap = next(item for item in snap["players"] if item["id"] == "p1")
+        for k in ("p", "q", "v", "st", "dr", "ni", "lap", "cp"):
+            self.assertIn(k, p1_snap)
+        for static_k in ("callsign", "pfp_id", "vehicle", "livery", "boosters", "track_vote", "customization"):
+            self.assertNotIn(static_k, p1_snap)
+
+        # Real asyncio WebSocket handshake verifies TCP_NODELAY = 1 on client socket & finally cleanup
+        async def check_ws_nodelay() -> None:
+            srv = ApexHorizonServer("127.0.0.1", 0)
+            await srv.start()
+            try:
+                r, w = await asyncio.open_connection("127.0.0.1", srv.bound_port)
+                key = base64.b64encode(b"session17-nodelay").decode("ascii")
+                w.write((
+                    f"GET /ws HTTP/1.1\r\nHost: 127.0.0.1:{srv.bound_port}\r\n"
+                    f"Upgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                ).encode("ascii"))
+                await w.drain()
+                resp = await asyncio.wait_for(r.readuntil(b"\r\n\r\n"), timeout=2.0)
+                self.assertIn(b"101 Switching Protocols", resp)
+                _, op, raw_welcome = await asyncio.wait_for(read_ws_frame(r), timeout=2.0)
+                self.assertEqual(op, WS_OP_TEXT)
+                mtype, _, welcome_d = decode_packet(raw_welcome.decode("utf-8"))
+                self.assertEqual(mtype, "welcome")
+                self.assertEqual(welcome_d["tick_hz"], 30.0)
+                pid = welcome_d["player_id"]
+                conn = srv.conns[pid]
+                sock = conn.writer.get_extra_info("socket")
+                self.assertEqual(sock.getsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY), 1)
+                w.close()
+                await asyncio.sleep(0.05)
+                self.assertNotIn(pid, srv.conns)
+            finally:
+                await srv.stop()
+        asyncio.run(check_ws_nodelay())
+
+    def test_multiplayer_map_loading_sync_barrier_disconnect_and_timeout(self) -> None:
+        lm = LobbyManager()
+        room, _ = lm.host_room("p1", "FAST_IPAD", "apex-v10", "#e11d48", "balanced", "coastal", "custom_race")
+        lm.join_room("p2", room.code, "SLOW_IPAD", "porsche-911", "#00f0ff", "track")
+
+        # 1. Initiating start enters 'loading' phase instead of immediately starting countdown
+        lm.begin_map_load("p1", now_ms=10_000, mp_mode="custom_race", custom_laps=4, timeout_ms=15_000)
+        self.assertEqual(room.phase, "loading")
+        self.assertEqual(room.race_start_ts, 0)
+        self.assertEqual(room.load_deadline_ms, 25_000)
+        lp0 = room.loading_payload()
+        self.assertEqual((lp0["loaded_count"], lp0["total_players"]), (0, 2))
+
+        # 2. Fast iPad finishes loading first -> still waiting for slow iPad
+        _, launched1 = lm.mark_player_map_loaded("p1", now_ms=11_200, load_token=room.load_token, circuit="coastal")
+        self.assertFalse(launched1)
+        self.assertEqual(room.phase, "loading")
+        self.assertEqual(room.loading_payload()["loaded_count"], 1)
+        # Duplicate map_loaded from fast iPad is idempotent
+        _, launched1b = lm.mark_player_map_loaded("p1", now_ms=11_300, load_token=room.load_token, circuit="coastal")
+        self.assertFalse(launched1b)
+        self.assertEqual(room.loading_payload()["loaded_count"], 1)
+        # Stale token is ignored
+        _, launched_stale = lm.mark_player_map_loaded("p2", now_ms=11_400, load_token=999, circuit="coastal")
+        self.assertFalse(launched_stale)
+        self.assertEqual(room.phase, "loading")
+
+        # 3. Slow iPad finishes loading -> both launch simultaneously into synchronized countdown
+        _, launched2 = lm.mark_player_map_loaded("p2", now_ms=15_500, load_token=room.load_token, circuit="coastal")
+        self.assertTrue(launched2)
+        self.assertEqual(room.phase, "countdown")
+        self.assertEqual(room.race_start_ts, 18_700)
+
+        # 4. Disconnect of slow peer while loading immediately unblocks loaded peers
+        lm.begin_map_load("p1", now_ms=30_000, mp_mode="sprint", timeout_ms=15_000)
+        _, l_p1 = lm.mark_player_map_loaded("p1", now_ms=30_800, load_token=room.load_token, circuit="coastal")
+        self.assertFalse(l_p1)
+        lm.leave_room("p2")
+        self.assertTrue(lm.check_map_load_ready(room, now_ms=31_000))
+        self.assertEqual(room.phase, "countdown")
+        self.assertEqual(room.race_start_ts, 34_200)
+
+        # 5. Safety timeout auto-launches if a peer stalls past load_deadline_ms
+        lm.join_room("p3", room.code, "STALLED_IPAD")
+        lm.begin_map_load("p1", now_ms=50_000, mp_mode="free_roam", timeout_ms=10_000)
+        lm.mark_player_map_loaded("p1", now_ms=50_500, load_token=room.load_token, circuit="coastal")
+        self.assertFalse(lm.check_map_load_ready(room, now_ms=59_999))
+        self.assertTrue(lm.check_map_load_ready(room, now_ms=60_000))
+        self.assertEqual(room.phase, "free_roam")
 
 
 async def _serve(host: str, port: int, stop_event: asyncio.Event | None = None) -> None:

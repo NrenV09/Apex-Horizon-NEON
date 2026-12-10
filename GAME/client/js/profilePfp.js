@@ -3,6 +3,54 @@
 
 export const PROFILE_SCHEMA_VERSION = 2;
 
+export const DEFAULT_UI_SETTINGS = Object.freeze({
+  controlScheme: "tap",
+  steerSensitivity: 75,
+  autoAccel: true,
+  horizonTilt: true,
+  units: "kmh",
+  motionBlur: true,
+  cameraView: 0,
+  musicVolume: 85,
+  sfxVolume: 90,
+  voiceChat: false,
+});
+
+export function sanitizeUiSettings(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const scheme = src.controlScheme === "tilt" || src.controlScheme === "wheel" || src.controlScheme === "tap"
+    ? src.controlScheme
+    : DEFAULT_UI_SETTINGS.controlScheme;
+  const sensRaw = Number(src.steerSensitivity);
+  const steerSensitivity = Number.isFinite(sensRaw)
+    ? Math.max(25, Math.min(100, Math.round(sensRaw / 5) * 5))
+    : DEFAULT_UI_SETTINGS.steerSensitivity;
+  const camRaw = Number(src.cameraView);
+  const cameraView = Number.isFinite(camRaw)
+    ? Math.max(0, Math.min(3, Math.floor(camRaw)))
+    : DEFAULT_UI_SETTINGS.cameraView;
+  const musRaw = Number(src.musicVolume);
+  const musicVolume = Number.isFinite(musRaw)
+    ? Math.max(0, Math.min(100, Math.round(musRaw)))
+    : DEFAULT_UI_SETTINGS.musicVolume;
+  const sfxRaw = Number(src.sfxVolume);
+  const sfxVolume = Number.isFinite(sfxRaw)
+    ? Math.max(0, Math.min(100, Math.round(sfxRaw)))
+    : DEFAULT_UI_SETTINGS.sfxVolume;
+  return {
+    controlScheme: scheme,
+    steerSensitivity,
+    autoAccel: typeof src.autoAccel === "boolean" ? src.autoAccel : DEFAULT_UI_SETTINGS.autoAccel,
+    horizonTilt: typeof src.horizonTilt === "boolean" ? src.horizonTilt : DEFAULT_UI_SETTINGS.horizonTilt,
+    units: src.units === "mph" ? "mph" : "kmh",
+    motionBlur: typeof src.motionBlur === "boolean" ? src.motionBlur : DEFAULT_UI_SETTINGS.motionBlur,
+    cameraView,
+    musicVolume,
+    sfxVolume,
+    voiceChat: typeof src.voiceChat === "boolean" ? src.voiceChat : DEFAULT_UI_SETTINGS.voiceChat,
+  };
+}
+
 export const MOTORSPORT_PFPS = Object.freeze([
   Object.freeze({
     id: "apex-cyan",
@@ -163,6 +211,11 @@ export function createFreshPlayerProfile(isSoftwareGl = false) {
     credits: 15000,
     tokens: 0,
     careerStars: 0,
+    careerProgress: {
+      eventStars: {},
+      claimedSweeps: {},
+      claimedSeasonRewards: {},
+    },
     duelsWon: 0,
     totalKm: 0,
     rainKm: 0,
@@ -173,7 +226,7 @@ export function createFreshPlayerProfile(isSoftwareGl = false) {
     boardsSmashed: 0,
     racesFinished: 0,
     unlockedAccolades: {},
-    upgrades: { engine: 0, tires: 0, brakes: 0, nitro: 0 },
+    upgrades: { engine: 0, tires: 0, brakes: 0, nitro: 0, stageVersion: 5 },
     underglowUnlocked: true,
     underglowColor: "off",
     wheelspins: 0,
@@ -189,6 +242,9 @@ export function createFreshPlayerProfile(isSoftwareGl = false) {
     ownedVehicles: ["dodge-dart-gt"],
     selectedCarId: "dodge-dart-gt",
     carUpgrades: {},
+    carCustomizations: {},
+    carBodyKits: {},
+    carDecals: {},
     barnFindsFound: {},
     transmission: "auto",
     arcadesWon: 0,
@@ -198,15 +254,19 @@ export function createFreshPlayerProfile(isSoftwareGl = false) {
     skillBankedForSp: 0,
     touchMode: "auto",
     touchSteerStyle: "arrows",
-    touchAutoGas: false,
+    touchAutoGas: true,
     graphicsQuality: isSoftwareGl ? "low" : "medium",
+    uiSettings: { ...DEFAULT_UI_SETTINGS },
     proTune: { finalDrive: 1.0, aeroDownforce: 0.5, tireGripBias: 0.0, rideHeight: 0.0, brakeBias: 1.0 },
     paintStudio: {
       finish: "metallic",
       stripeStyle: "none",
       stripeColor: "#f8fafc",
-      rimFinish: "black",
+      rimFinish: "chrome",
       caliperColor: "#e11d48",
+      aeroKit: "stock",
+      rearWing: true,
+      aeroTrimColor: "#00f0ff",
       plateText: "APEX",
     },
   };
@@ -251,7 +311,28 @@ export function migrateOrNormalizeProfile(parsed, defaults) {
     xp: Math.max(0, Math.floor(Number(parsed.xp) || 0)),
     credits: Math.max(0, Math.floor(Number(parsed.credits != null ? parsed.credits : defaults.credits) || 0)),
     tokens: Math.max(0, Math.floor(Number(parsed.tokens != null ? parsed.tokens : defaults.tokens) || 0)),
-    careerStars: Math.max(0, Math.floor(Number(parsed.careerStars) || 0)),
+    careerProgress: (() => {
+      const rawCp = parsed.careerProgress && typeof parsed.careerProgress === "object" ? parsed.careerProgress : {};
+      const cleanEventStars = {};
+      if (rawCp.eventStars && typeof rawCp.eventStars === "object") {
+        for (const [k, v] of Object.entries(rawCp.eventStars)) {
+          cleanEventStars[k] = Math.max(0, Math.min(5, Math.floor(Number(v) || 0)));
+        }
+      }
+      return {
+        eventStars: cleanEventStars,
+        claimedSweeps: rawCp.claimedSweeps && typeof rawCp.claimedSweeps === "object" ? { ...rawCp.claimedSweeps } : {},
+        claimedSeasonRewards: rawCp.claimedSeasonRewards && typeof rawCp.claimedSeasonRewards === "object" ? { ...rawCp.claimedSeasonRewards } : {},
+      };
+    })(),
+    careerStars: (() => {
+      const rawCp = parsed.careerProgress && typeof parsed.careerProgress === "object" ? parsed.careerProgress : null;
+      if (rawCp && rawCp.eventStars && typeof rawCp.eventStars === "object") {
+        const sum = Object.values(rawCp.eventStars).reduce((acc, v) => acc + Math.max(0, Math.min(5, Math.floor(Number(v) || 0))), 0);
+        return Math.max(sum, Math.floor(Number(parsed.careerStars) || 0));
+      }
+      return Math.max(0, Math.floor(Number(parsed.careerStars) || 0));
+    })(),
     unlockedAccolades: { ...(parsed.unlockedAccolades || {}) },
     upgrades: {
       ...defaults.upgrades,
@@ -262,10 +343,17 @@ export function migrateOrNormalizeProfile(parsed, defaults) {
     ownedVehicles: mergedOwned,
     selectedCarId: typeof parsed.selectedCarId === "string" && parsed.selectedCarId ? parsed.selectedCarId : defaults.selectedCarId,
     carUpgrades: parsed.carUpgrades && typeof parsed.carUpgrades === "object" ? { ...parsed.carUpgrades } : {},
+    carCustomizations: parsed.carCustomizations && typeof parsed.carCustomizations === "object" ? { ...parsed.carCustomizations } : {},
+    carBodyKits: parsed.carBodyKits && typeof parsed.carBodyKits === "object" ? { ...parsed.carBodyKits } : {},
+    carDecals: parsed.carDecals && typeof parsed.carDecals === "object" ? { ...parsed.carDecals } : {},
     barnFindsFound: { ...(parsed.barnFindsFound || {}) },
     masteryPerks: { ...(parsed.masteryPerks || {}) },
     transmission: parsed.transmission === "manual" ? "manual" : "auto",
     graphicsQuality: validQual,
+    uiSettings: sanitizeUiSettings(parsed.uiSettings),
+    touchAutoGas: typeof parsed.touchAutoGas === "boolean"
+      ? parsed.touchAutoGas
+      : sanitizeUiSettings(parsed.uiSettings).autoAccel,
     proTune: {
       ...defaults.proTune,
       ...(parsed.proTune || {}),

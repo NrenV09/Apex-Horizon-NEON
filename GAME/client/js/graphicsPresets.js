@@ -37,6 +37,11 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     fogEnabled: false,
     particlesEnabled: false,
     reflectionsEnabled: false,
+    wetReflections: 0.0,
+    brakeRotorGlow: false,
+    sparkBudget: 0.0,
+    weatherParticleBudget: 0.0,
+    nitroFxLevel: 0,
     emissiveScale: 1.25,
     emissiveBaseline: 1.25,
     cameraFar: 480,
@@ -68,6 +73,11 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     fogEnabled: true,
     particlesEnabled: true,
     reflectionsEnabled: true,
+    wetReflections: 0.35,
+    brakeRotorGlow: true,
+    sparkBudget: 0.35,
+    weatherParticleBudget: 0.35,
+    nitroFxLevel: 1,
     emissiveScale: 1.4,
     emissiveBaseline: 1.4,
     cameraFar: 780,
@@ -99,6 +109,11 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     fogEnabled: true,
     particlesEnabled: true,
     reflectionsEnabled: true,
+    wetReflections: 0.68,
+    brakeRotorGlow: true,
+    sparkBudget: 0.65,
+    weatherParticleBudget: 0.65,
+    nitroFxLevel: 2,
     emissiveScale: 1.0,
     emissiveBaseline: 1.0,
     cameraFar: 1100,
@@ -130,6 +145,11 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     fogEnabled: true,
     particlesEnabled: true,
     reflectionsEnabled: true,
+    wetReflections: 0.92,
+    brakeRotorGlow: true,
+    sparkBudget: 1.0,
+    weatherParticleBudget: 1.0,
+    nitroFxLevel: 3,
     emissiveScale: 1.0,
     emissiveBaseline: 1.0,
     cameraFar: 1450,
@@ -161,6 +181,11 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     fogEnabled: true,
     particlesEnabled: true,
     reflectionsEnabled: true,
+    wetReflections: 1.0,
+    brakeRotorGlow: true,
+    sparkBudget: 1.35,
+    weatherParticleBudget: 1.35,
+    nitroFxLevel: 3,
     emissiveScale: 1.0,
     emissiveBaseline: 1.0,
     cameraFar: 1680,
@@ -182,6 +207,20 @@ export function normalizeGraphicsPreset(preset) {
 
 export function getGraphicsPresetConfig(preset) {
   return GRAPHICS_PRESET_CONFIGS[normalizeGraphicsPreset(preset)];
+}
+
+export function getSession12FxProfile(preset) {
+  const cfg = getGraphicsPresetConfig(preset);
+  return {
+    id: cfg.id,
+    reflectionsEnabled: Boolean(cfg.reflectionsEnabled),
+    particlesEnabled: Boolean(cfg.particlesEnabled),
+    wetReflections: typeof cfg.wetReflections === "number" ? cfg.wetReflections : 0,
+    brakeRotorGlow: Boolean(cfg.brakeRotorGlow),
+    sparkBudget: typeof cfg.sparkBudget === "number" ? cfg.sparkBudget : 0,
+    weatherParticleBudget: typeof cfg.weatherParticleBudget === "number" ? cfg.weatherParticleBudget : 0,
+    nitroFxLevel: typeof cfg.nitroFxLevel === "number" ? cfg.nitroFxLevel : 0,
+  };
 }
 
 export function computePresetPixelRatio(preset, devicePixelRatio = 1) {

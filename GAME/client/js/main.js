@@ -2,6 +2,8 @@
 import { createEngine } from "/js/engine.js";
 import {
   MOTORSPORT_PFPS,
+  DEFAULT_UI_SETTINGS,
+  sanitizeUiSettings,
   getPfpById,
   renderPfpSvg,
   sanitizeCallsign,
@@ -23,9 +25,28 @@ import {
   SHOWROOM_BODY_KITS,
   SHOWROOM_DECALS,
   SHOWROOM_IMPORT_PARTS,
+  MAX_UPGRADE_STAGE,
+  UPGRADE_CATEGORIES,
+  GARAGE_PAINT_SWATCHES,
+  GARAGE_PAINT_FINISHES,
+  GARAGE_CALIPER_COLORS,
+  GARAGE_UNDERGLOW_COLORS,
+  GARAGE_RIM_FINISHES,
+  getUpgradeStageCost,
   CAREER_SERIES,
   DAILY_CHALLENGES,
   renderCareerBannerSvg,
+  CAREER_TOTAL_STARS,
+  CAREER_MODES,
+  CAREER_SEASONS,
+  getAllCareerEvents,
+  getCareerEventById,
+  getCareerTotalStars,
+  getCareerSeasonStars,
+  isCareerSeasonUnlocked,
+  isCareerEventUnlocked,
+  evaluateCareerEventStars,
+  renderCareerEventArtSvg,
 } from "/js/carCatalog.js";
 
 (async function () {
@@ -105,6 +126,17 @@ import {
   let countdownTargetMs = 0;
   let lastCountdownStep = 0;
   let latestRoster = [];
+  const mpLoadState = {
+    active: false,
+    localLoaded: false,
+    loadToken: 0,
+    circuit: "",
+    mpMode: "custom_race",
+    loadedCount: 0,
+    totalPlayers: 1,
+    deadlineMs: 0,
+    players: [],
+  };
   let emoteFlashTimer = 0;
   let lastOdoKm = 0;
   let lastRainKm = 0;
@@ -140,6 +172,10 @@ import {
   let selectedCareerSeriesId = CAREER_SERIES[0].id;
   let selectedCareerMode = CAREER_SERIES[0].defaultMode;
   let selectedCareerTod = CAREER_SERIES[0].defaultTod;
+  let selectedCareerSeasonNum = 1;
+  let selectedCareerEventId = CAREER_SEASONS[0].events[0].id;
+  let pendingCareerEvent = null;
+  let activeCareerRun = null;
   const pauseModal = document.getElementById("pause-modal");
   const finishModal = document.getElementById("finish-modal");
   const boardModal = document.getElementById("board-modal");
@@ -149,6 +185,11 @@ import {
   const playlistModal = document.getElementById("playlist-modal");
   const telPanel = document.getElementById("tel-panel");
   const countdownBanner = document.getElementById("countdown-banner");
+  const mpLoadingBanner = document.getElementById("mp-loading-banner");
+  const mpLoadingTitle = document.getElementById("mp-loading-title");
+  const mpLoadingSub = document.getElementById("mp-loading-sub");
+  const mpLoadingBarFill = document.getElementById("mp-loading-bar-fill");
+  const mpLoadingPlayers = document.getElementById("mp-loading-players");
   const rewindBanner = document.getElementById("rewind-banner");
   const radioToast = document.getElementById("radio-toast");
   const radioToastStation = document.getElementById("radio-toast-station");
@@ -233,6 +274,7 @@ import {
   const hudSkillBank = document.getElementById("hud-skill-bank");
   const hudCarName = document.getElementById("hud-car-name");
   const hudSpeed = document.getElementById("hud-speed");
+  const hudSpeedUnit = document.getElementById("hud-speed-unit");
   const hudGear = document.getElementById("hud-gear");
   const tachArc = document.getElementById("tach-arc");
   const hudNitro = document.getElementById("hud-nitro");
@@ -243,70 +285,48 @@ import {
   const hudNitroSegments = document.querySelectorAll("#hud-nitro-segments .n-seg");
   const hudNitroState = document.getElementById("hud-nitro-state");
   const hudNitroPct = document.getElementById("hud-nitro-pct");
-  const a9NitroTicksGroup = document.getElementById("a9-nitro-ticks");
-  const a9NitroCallout = document.getElementById("a9-nitro-callout");
-  const a9PerfectNitro = document.getElementById("a9-perfect-nitro");
-  const a9NitroMult = document.getElementById("a9-nitro-mult");
+  const a9NitroGlassFill = document.getElementById("a9-nitro-glass-fill");
+  const a9NitroGlassCore = document.getElementById("a9-nitro-glass-core");
   const a9NearbyList = document.getElementById("a9-nearby-list");
+  const a9HudConn = document.getElementById("a9-hud-conn");
   const a9PingVal = document.getElementById("a9-ping-val");
-  const a9StuntAlerts = document.getElementById("a9-stunt-alerts");
+  const hudRivalTagsLayer = document.getElementById("hud-rival-tags");
   const hudTachBlade = document.getElementById("hud-tach-blade");
   const hudRpmVal = document.getElementById("hud-rpm-val");
   const hudShiftLight = document.getElementById("hud-shift-light");
   const hudRpmSegments = document.querySelectorAll("#hud-rpm-segments .r-seg");
 
-  // Build 24 flat segmented Nitro bar ticks inside the horizontal gauge
-  const a9NitroTicks = [];
-  if (a9NitroTicksGroup) {
-    const SVG_NS = "http://www.w3.org/2000/svg";
-    const tickCount = 24;
-    for (let i = 0; i < tickCount; i++) {
-      const rect = document.createElementNS(SVG_NS, "rect");
-      rect.setAttribute("x", (6 + i * 18.75).toFixed(1));
-      rect.setAttribute("y", "6");
-      rect.setAttribute("width", "14.5");
-      rect.setAttribute("height", "14");
-      rect.setAttribute("rx", "3");
-      rect.setAttribute("ry", "3");
-      rect.setAttribute("class", "a9-nitro-tick");
-      a9NitroTicksGroup.appendChild(rect);
-      a9NitroTicks.push(rect);
+  // Session 18 — Pre-allocated pool of 8 floating 3D rival nameplates (Player Name, LVL X, Car Class, Live Distance/Time Gap)
+  const rivalTagPool = [];
+  if (hudRivalTagsLayer) {
+    for (let i = 0; i < 8; i++) {
+      const el = document.createElement("div");
+      el.className = "ah-rival-tag hidden";
+      el.innerHTML = `<span class="ah-rtag-pos">P2</span><span class="ah-rtag-name">RIVAL</span><span class="ah-rtag-lvl">LVL 0</span><span class="ah-rtag-class">CLASS A</span><span class="ah-rtag-dist">+1.2s · 45m</span>`;
+      hudRivalTagsLayer.appendChild(el);
+      rivalTagPool.push({
+        el,
+        posEl: el.querySelector(".ah-rtag-pos"),
+        nameEl: el.querySelector(".ah-rtag-name"),
+        lvlEl: el.querySelector(".ah-rtag-lvl"),
+        classEl: el.querySelector(".ah-rtag-class"),
+        distEl: el.querySelector(".ah-rtag-dist"),
+        lastPos: "",
+        lastName: "",
+        lastLvl: "",
+        lastClass: "",
+        lastDist: "",
+        visible: false,
+      });
     }
   }
+  const _rivalProjScratch = { x: 0, y: 0, visible: false, dist: 0 };
 
   let _lastNearbySig = "";
-  let _lastStuntTs = 0;
   let _wasNitroLive = false;
-  let _driftAlertAccum = 0;
 
-  function triggerStuntAlert(title, rewardText, nitroGrant) {
-    if (!a9StuntAlerts) return;
-    const nowMs = performance.now();
-    if (nowMs - _lastStuntTs < 380 && a9StuntAlerts.children.length >= 2) return;
-    _lastStuntTs = nowMs;
-    if (nitroGrant && player) {
-      player.nitro = Math.min(100, (player.nitro || 0) + nitroGrant);
-    }
-    while (a9StuntAlerts.children.length >= 2) {
-      a9StuntAlerts.removeChild(a9StuntAlerts.firstElementChild);
-    }
-    const card = document.createElement("div");
-    card.className = "a9-stunt-card";
-    const tEl = document.createElement("span");
-    tEl.className = "a9-stunt-title";
-    tEl.textContent = String(title || "STUNT").toUpperCase();
-    card.appendChild(tEl);
-    if (rewardText) {
-      const rEl = document.createElement("span");
-      rEl.className = "a9-stunt-reward";
-      rEl.textContent = String(rewardText).toUpperCase();
-      card.appendChild(rEl);
-    }
-    a9StuntAlerts.appendChild(card);
-    setTimeout(() => {
-      if (card.parentNode) card.parentNode.removeChild(card);
-    }, 2000);
-  }
+  // Racing HUD stays free of drift/nitro/stunt popup banners
+  function triggerStuntAlert() {}
 
   window.__APEX_HUD__ = {
     triggerStuntAlert,
@@ -514,10 +534,165 @@ import {
   saveProfile();
   window.__APEX_PROFILE__ = () => profile;
 
+  // Session 8 — Speed Unit Formatting (KM/H vs MPH) & UI Settings Helpers
+  const KMH_TO_MPH = 0.621371;
+
+  function getUiSettings() {
+    if (!profile.uiSettings || typeof profile.uiSettings !== "object") {
+      profile.uiSettings = { ...DEFAULT_UI_SETTINGS };
+    }
+    return profile.uiSettings;
+  }
+
+  function isMphUnit() {
+    return getUiSettings().units === "mph";
+  }
+
+  function convertSpeedUnit(kmh) {
+    const n = Number(kmh) || 0;
+    return Math.round(isMphUnit() ? n * KMH_TO_MPH : n);
+  }
+
+  function getSpeedUnitLabel(lower = false) {
+    const u = isMphUnit() ? "MPH" : "KM/H";
+    return lower ? u.toLowerCase() : u;
+  }
+
+  function formatSpeedText(kmh, lower = false) {
+    return `${convertSpeedUnit(kmh)} ${getSpeedUnitLabel(lower)}`;
+  }
+
+  function syncSpeedUnitHud() {
+    const unitUpper = getSpeedUnitLabel(false);
+    if (hudSpeedUnit) hudSpeedUnit.textContent = unitUpper;
+    document.querySelectorAll(".a9-speed-unit").forEach((el) => {
+      el.textContent = unitUpper;
+    });
+  }
+
+  // Restore persisted Settings on boot (Camera View, Audio Volumes, Auto-Accel, Speed Units)
+  {
+    const bootSet = sanitizeUiSettings(profile.uiSettings);
+    profile.uiSettings = bootSet;
+    profile.touchAutoGas = Boolean(bootSet.autoAccel);
+    camMode = bootSet.cameraView || 0;
+    if (audio && typeof audio.setMusicVolume === "function") audio.setMusicVolume(bootSet.musicVolume);
+    if (audio && typeof audio.setSfxVolume === "function") audio.setSfxVolume(bootSet.sfxVolume);
+    syncSpeedUnitHud();
+  }
+
   function isRosterCarOwned(carId) {
     const car = getCarById(carId);
     if (car.starter) return true;
     return Array.isArray(profile.ownedVehicles) && profile.ownedVehicles.includes(car.id);
+  }
+
+  function setTelemetryBarScale(el, pct) {
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(100, Number(pct) || 0));
+    el.style.width = "100%";
+    el.style.transformOrigin = "left center";
+    el.style.transform = `scaleX(${(clamped / 100).toFixed(4)})`;
+  }
+
+  function getRosterCarUpgrades(carId) {
+    if (!profile.carUpgrades || typeof profile.carUpgrades !== "object") {
+      profile.carUpgrades = {};
+    }
+    const id = getCarById(carId).id;
+    const existing = profile.carUpgrades[id];
+    if (!existing || typeof existing !== "object") {
+      profile.carUpgrades[id] = { engine: 0, tires: 0, brakes: 0, nitro: 0, stageVersion: MAX_UPGRADE_STAGE };
+    } else if (Number(existing.stageVersion) !== MAX_UPGRADE_STAGE) {
+      existing.stageVersion = MAX_UPGRADE_STAGE;
+    }
+    return profile.carUpgrades[id];
+  }
+
+  function getCarCustomization(carId) {
+    const car = getCarById(carId);
+    if (!profile.carCustomizations || typeof profile.carCustomizations !== "object") {
+      profile.carCustomizations = {};
+    }
+    if (!profile.carBodyKits || typeof profile.carBodyKits !== "object") {
+      profile.carBodyKits = {};
+    }
+    if (!profile.carDecals || typeof profile.carDecals !== "object") {
+      profile.carDecals = {};
+    }
+    const existing = profile.carCustomizations[car.id];
+    const defaultRearWing = car.id !== "dodge-dart-gt";
+    if (!existing || typeof existing !== "object") {
+      profile.carCustomizations[car.id] = {
+        paint: car.defaultLivery || "#2563eb",
+        finish: "gloss",
+        caliperColor: "#e11d48",
+        underglowColor: "off",
+        rimFinish: "chrome",
+        aeroKit: profile.carBodyKits[car.id] || "stock",
+        rearWing: defaultRearWing,
+        aeroTrimColor: car.accentColor || "#00f0ff",
+        decalId: profile.carDecals[car.id] || "none",
+      };
+    } else {
+      if (!existing.paint) existing.paint = car.defaultLivery || "#2563eb";
+      if (!existing.finish) existing.finish = "gloss";
+      if (!existing.caliperColor) existing.caliperColor = "#e11d48";
+      if (!existing.underglowColor) existing.underglowColor = "off";
+      if (!existing.rimFinish) existing.rimFinish = "chrome";
+      if (!existing.aeroKit) existing.aeroKit = profile.carBodyKits[car.id] || "stock";
+      if (car.id === "dodge-dart-gt") {
+        existing.rearWing = false;
+      } else if (typeof existing.rearWing !== "boolean") {
+        existing.rearWing = true;
+      }
+      if (!existing.aeroTrimColor) existing.aeroTrimColor = car.accentColor || "#00f0ff";
+      if (!existing.decalId) existing.decalId = profile.carDecals[car.id] || "none";
+    }
+    return profile.carCustomizations[car.id];
+  }
+
+  function applyCarCustomization(carId, patch = null, opts = {}) {
+    const car = getCarById(carId);
+    const cust = getCarCustomization(car.id);
+    if (patch && typeof patch === "object") {
+      Object.assign(cust, patch);
+    }
+    profile.carBodyKits[car.id] = cust.aeroKit || "stock";
+    profile.carDecals[car.id] = cust.decalId || "none";
+
+    const dec = SHOWROOM_DECALS.find((d) => d.id === cust.decalId) || SHOWROOM_DECALS[0];
+    const kit = SHOWROOM_BODY_KITS.find((k) => k.id === cust.aeroKit) || SHOWROOM_BODY_KITS[0];
+
+    selectedLivery = cust.paint || car.defaultLivery || selectedLivery;
+    profile.paintStudio = Object.assign(profile.paintStudio || {}, {
+      finish: cust.finish || "gloss",
+      caliperColor: cust.caliperColor || "#e11d48",
+      rimFinish: cust.rimFinish || "chrome",
+      aeroKit: cust.aeroKit || "stock",
+      rearWing: typeof cust.rearWing === "boolean" ? cust.rearWing : true,
+      aeroTrimColor: cust.aeroTrimColor || (dec && dec.accent) || car.accentColor || "#00f0ff",
+      accent: (dec && dec.accent) || cust.aeroTrimColor || "#22d3ee",
+      pattern: (dec && dec.pattern) || "none",
+    });
+
+    const ug = cust.underglowColor && cust.underglowColor !== "off" ? cust.underglowColor : "";
+    profile.underglowColor = ug;
+    if (ug) {
+      profile.underglowUnlocked = true;
+      lastUnderglowColor = ug;
+    }
+
+    if (kit && kit.tuning && selectedTuning !== kit.tuning) {
+      selectedTuning = kit.tuning;
+      window.ApexPhysics.setVehicleSpec(player, carModels, selectedVehicle, tuningModels, selectedTuning);
+      window.ApexPhysics.setUpgrades(player, getRosterCarUpgrades(car.id));
+    }
+
+    if (patch || opts.save) {
+      saveProfile();
+    }
+    return cust;
   }
 
   let selectedRosterCarId = getCarById(profile.selectedCarId || DEFAULT_STARTER_CAR_ID).id;
@@ -527,6 +702,7 @@ import {
     selectedVehicle = resolvePhysicsVehicleKey(initCar.id, carModels);
     selectedLivery = initCar.defaultLivery || selectedLivery;
     window.ApexPhysics.setVehicleSpec(player, carModels, selectedVehicle, tuningModels, selectedTuning);
+    applyCarCustomization(initCar.id, null, { save: false });
   }
 
   if (profile.callsign) {
@@ -535,7 +711,9 @@ import {
   }
   if (profile.graphicsQuality) engine.setQuality(profile.graphicsQuality);
   if (profile.underglowColor) lastUnderglowColor = profile.underglowColor;
-  window.ApexPhysics.setUpgrades(player, profile.upgrades);
+  const initUpgrades = getRosterCarUpgrades(selectedRosterCarId);
+  profile.upgrades = { ...initUpgrades };
+  window.ApexPhysics.setUpgrades(player, initUpgrades);
   window.ApexPhysics.setProTune(player, profile.proTune);
   window.ApexPhysics.setMasteryPerks(player, profile.masteryPerks);
   window.ApexPhysics.setTransmissionMode(player, profile.transmission);
@@ -543,31 +721,31 @@ import {
     track.barnFind.discovered = true;
   }
 
-  const UPGRADE_COSTS = [1500, 3500, 7000];
+  const UPGRADE_COSTS = [1000, 2200, 4200, 7200, 12500];
   const UPGRADE_DEFS = [
     {
       key: "engine",
-      name: "TWIN-TURBO ENGINE",
-      desc: "Forged internals & titanium boost manifolds (+4.5% power & top speed / Lv)",
-      stat: (lv) => `+${(lv * 4.5).toFixed(1)}% POWER`,
-    },
-    {
-      key: "tires",
-      name: "RACE SLICKS & AERO",
-      desc: "Semi-slick horizon compound & active rear wing (+6% corner grip / Lv)",
-      stat: (lv) => `+${lv * 6}% GRIP`,
+      name: "TOP SPEED",
+      desc: "Twin-Turbo ECU & Final Drive (+top speed up to car cap)",
+      stat: (lv) => `STAGE ${lv} / ${MAX_UPGRADE_STAGE}`,
     },
     {
       key: "brakes",
-      name: "CARBON-CERAMIC BRAKES",
-      desc: "6-piston rotors & stiffer sway bars (+8% braking & +3% turn-in / Lv)",
-      stat: (lv) => `+${lv * 8}% BRAKE`,
+      name: "ACCELERATION",
+      desc: "Launch Control, Flywheel & Braking (+launch & turn-in)",
+      stat: (lv) => `STAGE ${lv} / ${MAX_UPGRADE_STAGE}`,
+    },
+    {
+      key: "tires",
+      name: "HANDLING",
+      desc: "Semi-Slick Compound & Active Suspension (+cornering G)",
+      stat: (lv) => `STAGE ${lv} / ${MAX_UPGRADE_STAGE}`,
     },
     {
       key: "nitro",
-      name: "DUAL-STAGE NITROUS",
-      desc: "High-flow N2O injectors & rapid turbine refill (+14% thrust & +18% refill / Lv)",
-      stat: (lv) => `+${lv * 14}% N2O`,
+      name: "NITRO",
+      desc: "Plasma N2O Injectors & Drift Charge (+boost & refill)",
+      stat: (lv) => `STAGE ${lv} / ${MAX_UPGRADE_STAGE}`,
     },
   ];
 
@@ -664,6 +842,10 @@ import {
           saveProfile();
           refreshProfileBadges();
           renderProfilePfpModal();
+          if (typeof renderMpLobbyLeftColumn === "function") renderMpLobbyLeftColumn();
+          if (net && typeof net.updateLobbyProfile === "function" && net.isInRoom && net.isInRoom()) {
+            net.updateLobbyProfile({ pfpId: profile.pfpId });
+          }
         });
         grid.appendChild(btn);
       }
@@ -892,9 +1074,11 @@ import {
   }
 
   function installUpgrade(key) {
-    const curLv = Math.max(0, Math.min(3, Number(profile.upgrades[key]) || 0));
-    if (curLv >= 3) return;
-    const cost = UPGRADE_COSTS[curLv];
+    const upg = getRosterCarUpgrades(equippedOwnedCarId);
+    const curLv = Math.max(0, Math.min(MAX_UPGRADE_STAGE, Number(upg[key]) || 0));
+    if (curLv >= MAX_UPGRADE_STAGE) return;
+    const costInfo = getUpgradeStageCost(equippedOwnedCarId, key, curLv);
+    const cost = costInfo.credits;
     const useVoucher = (profile.freeVouchers || 0) > 0;
     if (!useVoucher && profile.credits < cost) return;
     if (useVoucher) {
@@ -902,11 +1086,14 @@ import {
     } else {
       profile.credits -= cost;
     }
-    profile.upgrades[key] = curLv + 1;
+    upg[key] = curLv + 1;
+    upg.stageVersion = MAX_UPGRADE_STAGE;
+    profile.upgrades = { ...upg };
     window.ApexPhysics.setUpgrades(player, profile.upgrades);
     saveProfile();
     audio.playUpgradeInstall();
     refreshProfileBadges();
+    syncHubGarageMetrics();
     renderShopModal();
     const pi = getPlayerPi();
     net.submitResult({
@@ -914,38 +1101,27 @@ import {
       credits: profile.credits,
       pi_rating: pi.pi,
     });
-    showProfileToast("UPGRADE INSTALLED", `${key.toUpperCase()} LV ${curLv + 1} · NOW ${pi.label}`);
+    showProfileToast("UPGRADE INSTALLED", `${key.toUpperCase()} STAGE ${curLv + 1}/${MAX_UPGRADE_STAGE} · NOW ${pi.label}`);
   }
 
   function selectUnderglow(hex) {
-    if (!profile.underglowUnlocked) {
-      if (profile.credits < UNDERGLOW_COST) return;
-      profile.credits -= UNDERGLOW_COST;
-      profile.underglowUnlocked = true;
-      profile.underglowColor = hex || "#06b6d4";
-      lastUnderglowColor = profile.underglowColor;
-      saveProfile();
-      audio.playUpgradeInstall();
-      refreshProfileBadges();
-      renderShopModal();
-      net.submitResult({ driver_level: profile.level, credits: profile.credits, pi_rating: getPlayerPi().pi });
-      showProfileToast("NEON KIT UNLOCKED", "FESTIVAL UNDERGLOW INSTALLED (N TO TOGGLE)");
-      return;
-    }
-    profile.underglowColor = hex;
-    if (hex) lastUnderglowColor = hex;
-    saveProfile();
+    const nextUg = hex && hex !== "off" ? hex : "off";
+    applyCarCustomization(selectedRosterCarId, { underglowColor: nextUg });
+    audio.playUpgradeInstall();
+    refreshProfileBadges();
+    syncA9PaintAndUnderglowUi();
     renderShopModal();
+    renderShowroomDetailScreen();
   }
 
   function toggleUnderglowQuick() {
-    if (!profile.underglowUnlocked) {
-      showProfileToast("NEON UNDERGLOW LOCKED", "UNLOCK IN UPGRADE SHOP (U) FOR 1,200 CR");
-      return;
-    }
-    profile.underglowColor = profile.underglowColor ? "" : (lastUnderglowColor || "#06b6d4");
-    saveProfile();
-    showProfileToast("NEON UNDERGLOW", profile.underglowColor ? "UNDERGLOW ON" : "UNDERGLOW OFF");
+    const cur = getCarCustomization(selectedRosterCarId);
+    const isOn = cur.underglowColor && cur.underglowColor !== "off";
+    const nextUg = isOn ? "off" : (lastUnderglowColor || "#00f0ff");
+    applyCarCustomization(selectedRosterCarId, { underglowColor: nextUg });
+    showProfileToast("NEON UNDERGLOW", nextUg !== "off" ? "UNDERGLOW ON" : "UNDERGLOW OFF");
+    syncA9PaintAndUnderglowUi();
+    renderShowroomDetailScreen();
     if (shopModal && !shopModal.classList.contains("hidden")) renderShopModal();
   }
 
@@ -993,21 +1169,23 @@ import {
     const uGrid = document.getElementById("upgrade-grid");
     if (uGrid) {
       uGrid.innerHTML = "";
+      const activeUpg = getRosterCarUpgrades(equippedOwnedCarId);
       for (let i = 0; i < UPGRADE_DEFS.length; i++) {
         const def = UPGRADE_DEFS[i];
-        const lv = Math.max(0, Math.min(3, Number(profile.upgrades[def.key]) || 0));
-        const maxed = lv >= 3;
-        const cost = maxed ? 0 : UPGRADE_COSTS[lv];
+        const lv = Math.max(0, Math.min(MAX_UPGRADE_STAGE, Number(activeUpg[def.key]) || 0));
+        const maxed = lv >= MAX_UPGRADE_STAGE;
+        const costInfo = maxed ? { credits: 0 } : getUpgradeStageCost(equippedOwnedCarId, def.key, lv);
+        const cost = costInfo.credits;
         const hasVoucher = (profile.freeVouchers || 0) > 0;
         const canAfford = !maxed && (hasVoucher || profile.credits >= cost);
         const card = document.createElement("div");
         card.className = "upgrade-item" + (maxed ? " maxed" : "");
-        const pips = [0, 1, 2].map((p) => `<span class="upgrade-pip${p < lv ? " filled" : ""}"></span>`).join("");
-        const btnLabel = maxed ? "MAXED" : hasVoucher ? "USE VOUCHER" : `INSTALL · ${cost.toLocaleString()} CR`;
+        const pips = [0, 1, 2, 3, 4].map((p) => `<span class="upgrade-pip${p < lv ? " filled" : ""}"></span>`).join("");
+        const btnLabel = maxed ? "MAXED" : hasVoucher ? "USE VOUCHER" : `STAGE ${lv + 1} · ${cost.toLocaleString()} C`;
         card.innerHTML = `
           <div class="upgrade-top">
             <span class="upgrade-name">${def.name}</span>
-            <span class="upgrade-lvl">LV ${lv} / 3</span>
+            <span class="upgrade-lvl">STAGE ${lv} / ${MAX_UPGRADE_STAGE}</span>
           </div>
           <div class="upgrade-desc">${def.desc}</div>
           <div class="upgrade-pips">${pips}</div>
@@ -1398,6 +1576,10 @@ import {
     renderGarageControls();
     refreshProfileBadges();
     renderShopModal();
+    if (typeof renderMpLobbyLeftColumn === "function") renderMpLobbyLeftColumn();
+    if (net && typeof net.updateLobbyProfile === "function" && net.isInRoom && net.isInRoom()) {
+      net.updateLobbyProfile({ vehicle: selectedVehicle, livery: selectedLivery, tuning: selectedTuning, piRating: getPlayerPi().pi, driverLevel: profile.level });
+    }
     net.submitResult({ driver_level: profile.level, credits: profile.credits, pi_rating: getPlayerPi().pi });
   }
 
@@ -1620,20 +1802,42 @@ import {
     }
   }
 
-  // Session 10 — 4-Angle Forza Camera Suite
+  // Session 8 — 4 Calibrated Camera Views (Action / Close / Far / Immersive)
   const CAM_MODES = [
-    { btn: "Cam", name: "CHASE FAR" },
-    { btn: "Cls", name: "CHASE CLOSE" },
-    { btn: "Hood", name: "HOOD CAM" },
-    { btn: "Bmpr", name: "BUMPER CAM" },
+    { btn: "Act", name: "ACTION" },
+    { btn: "Cls", name: "CLOSE" },
+    { btn: "Far", name: "FAR" },
+    { btn: "Imm", name: "IMMERSIVE" },
   ];
 
-  function cycleCamera() {
-    camMode = (camMode + 1) % CAM_MODES.length;
+  function applyCameraView(nextIdx, { silent = false, persist = true } = {}) {
+    const clamped = Math.max(0, Math.min(CAM_MODES.length - 1, Math.floor(Number(nextIdx) || 0)));
+    camMode = clamped;
     const info = CAM_MODES[camMode];
     if (btnCam) btnCam.textContent = info.btn;
-    if (camMode >= 2) engine.snapCamera(player, camMode);
-    showProfileToast("CAMERA VIEW", info.name);
+    const btnCamQ = document.getElementById("btn-cam-quick");
+    if (btnCamQ) {
+      btnCamQ.dataset.camMode = info.name;
+      btnCamQ.setAttribute("title", `Camera: ${info.name} (C)`);
+      btnCamQ.setAttribute("aria-label", `Switch camera view (${info.name})`);
+    }
+    if (camMode === 3 && player) engine.snapCamera(player, camMode);
+    getUiSettings().cameraView = camMode;
+    if (persist) saveProfile();
+    if (typeof syncSettingsScreenUi === "function") syncSettingsScreenUi();
+    if (!silent) showProfileToast("CAMERA VIEW", info.name);
+    return camMode;
+  }
+
+  function cycleCamera() {
+    applyCameraView((camMode + 1) % CAM_MODES.length, { silent: false, persist: true });
+  }
+  if (btnCam && CAM_MODES[camMode]) btnCam.textContent = CAM_MODES[camMode].btn;
+  const _initCamQuick = document.getElementById("btn-cam-quick");
+  if (_initCamQuick && CAM_MODES[camMode]) {
+    _initCamQuick.dataset.camMode = CAM_MODES[camMode].name;
+    _initCamQuick.setAttribute("title", `Camera: ${CAM_MODES[camMode].name} (C)`);
+    _initCamQuick.setAttribute("aria-label", `Switch camera view (${CAM_MODES[camMode].name})`);
   }
 
   // Session 10 — Interactive Horizon World Map & Instant Fast-Travel
@@ -2143,9 +2347,15 @@ import {
   }
 
   function buildMinimap() {
+    const mmShortcuts = document.getElementById("minimap-shortcuts");
+    const mmTunnels = document.getElementById("minimap-tunnels");
+    const mmBridges = document.getElementById("minimap-bridges");
     if (track.isArena) {
       document.getElementById("minimap-track-bg").setAttribute("d", "");
       document.getElementById("minimap-track").setAttribute("d", "");
+      if (mmShortcuts) mmShortcuts.innerHTML = "";
+      if (mmTunnels) mmTunnels.innerHTML = "";
+      if (mmBridges) mmBridges.innerHTML = "";
       if (minimapDriftArc) minimapDriftArc.setAttribute("d", "");
       if (minimapSpeedArc) minimapSpeedArc.setAttribute("d", "");
       if (minimapTrap) minimapTrap.setAttribute("transform", "translate(-20,-20)");
@@ -2190,6 +2400,60 @@ import {
     const d = parts.join(" ") + " Z";
     document.getElementById("minimap-track-bg").setAttribute("d", d);
     document.getElementById("minimap-track").setAttribute("d", d);
+
+    // Session 11 — Render branching split-shortcut paths, bridges & enclosed tunnels on circular radar minimap
+    const buildSvgPathFromSamples = (sampleList, step = 1) => {
+      if (!sampleList || sampleList.length < 2) return "";
+      const seg = [];
+      for (let i = 0; i < sampleList.length; i += step) {
+        const pt = sampleList[i];
+        const { mx, my } = track.worldToMinimap(pt.x, pt.z, 156);
+        seg.push(`${seg.length === 0 ? "M" : "L"}${mx.toFixed(1)},${my.toFixed(1)}`);
+      }
+      const last = sampleList[sampleList.length - 1];
+      const lp = track.worldToMinimap(last.x, last.z, 156);
+      seg.push(`L${lp.mx.toFixed(1)},${lp.my.toFixed(1)}`);
+      return seg.join(" ");
+    };
+
+    if (mmShortcuts) {
+      const scHtml = [];
+      const shortcuts = track.shortcuts || [];
+      for (let i = 0; i < shortcuts.length; i++) {
+        const sc = shortcuts[i];
+        const scD = buildSvgPathFromSamples(sc.samples, 2);
+        if (!scD) continue;
+        scHtml.push(`<path class="mm-shortcut-bg" d="${scD}" fill="none" stroke="rgba(6, 18, 38, 0.72)" stroke-width="4.8" stroke-linecap="round" stroke-linejoin="round" />`);
+        scHtml.push(`<path class="mm-shortcut-path" data-branch="${sc.id}" d="${scD}" fill="none" stroke="#22d3ee" stroke-width="2.4" stroke-dasharray="4 2.6" stroke-linecap="round" stroke-linejoin="round" />`);
+      }
+      mmShortcuts.innerHTML = scHtml.join("");
+    }
+
+    if (mmBridges) {
+      const brHtml = [];
+      const bridges = track.bridges || [];
+      for (let i = 0; i < bridges.length; i++) {
+        const br = bridges[i];
+        const brD = buildSvgPathFromSamples(br.samples, 2);
+        if (!brD) continue;
+        const strokeCol = br.style === "overpass" ? "#38bdf8" : "#fbbf24";
+        brHtml.push(`<path class="mm-bridge-span" d="${brD}" fill="none" stroke="${strokeCol}" stroke-opacity="0.82" stroke-width="3.6" stroke-linecap="round" />`);
+      }
+      mmBridges.innerHTML = brHtml.join("");
+    }
+
+    if (mmTunnels) {
+      const tnHtml = [];
+      const tunnels = track.tunnels || [];
+      for (let i = 0; i < tunnels.length; i++) {
+        const tn = tunnels[i];
+        const tnD = buildSvgPathFromSamples(tn.samples, 2);
+        if (!tnD) continue;
+        const tnCol = tn.material === "ice" ? "#7dd3fc" : tn.material === "rock" ? "#f97316" : "#a78bfa";
+        tnHtml.push(`<path class="mm-tunnel-span" d="${tnD}" fill="none" stroke="${tnCol}" stroke-opacity="0.58" stroke-width="5.2" stroke-linecap="butt" />`);
+      }
+      mmTunnels.innerHTML = tnHtml.join("");
+    }
 
     if (track.driftZone && minimapDriftArc) {
       const dzParts = [];
@@ -2257,7 +2521,16 @@ import {
 
   function switchCircuit(circuitKey, syncNet) {
     if (!worldModel.circuits || !worldModel.circuits[circuitKey]) return;
+    const alreadyLoaded =
+      Boolean(track && track.key === circuitKey) &&
+      Boolean(engine && typeof engine.getLoadedTrackKey === "function" && engine.getLoadedTrackKey() === circuitKey);
     selectedCircuit = circuitKey;
+    if (alreadyLoaded) {
+      if (typeof syncPlayModeUi === "function") syncPlayModeUi();
+      refreshEnvUi();
+      if (syncNet) net.syncEnvironment(todPreset, weather, selectedCircuit);
+      return;
+    }
     track = window.ApexTrack.createCircuitTrack(worldModel, selectedCircuit);
     if (track.barnFind && profile.barnFindsFound[track.barnFind.id]) {
       track.barnFind.discovered = true;
@@ -2495,7 +2768,7 @@ import {
         ? `${ownedTotalHub} / ${CAR_ROSTER.length}`
         : `${formatCompactPrice(rosterCar.priceCredits)} C · ${rosterCar.priceTokens} T`;
     }
-    if (hubColFill) hubColFill.style.width = `${owned ? hubColPct : 0}%`;
+    if (hubColFill) setTelemetryBarScale(hubColFill, owned ? hubColPct : 0);
 
     const ownBadgeEl = document.getElementById("ah-spec-own-badge");
     if (ownBadgeEl) {
@@ -2508,19 +2781,19 @@ import {
     const elAccelV = document.getElementById("a9-stat-accel-val");
     const elHandV = document.getElementById("a9-stat-handling-val");
     const elNitroV = document.getElementById("a9-stat-nitro-val");
-    if (elSpeedV) elSpeedV.textContent = `${st.topSpeedKmh} km/h`;
+    if (elSpeedV) elSpeedV.textContent = formatSpeedText(st.topSpeedKmh, true);
     if (elAccelV) elAccelV.textContent = `${st.accelSec.toFixed(2)}s`;
     if (elHandV) elHandV.textContent = `${st.handlingG.toFixed(2)}G`;
-    if (elNitroV) elNitroV.textContent = `+${st.nitroBonusKmh} km/h`;
+    if (elNitroV) elNitroV.textContent = `+${formatSpeedText(st.nitroBonusKmh, true)}`;
 
     const barSpeed = document.getElementById("a9-bar-speed");
     const barAccel = document.getElementById("a9-bar-accel");
     const barHand = document.getElementById("a9-bar-handling");
     const barNitro = document.getElementById("a9-bar-nitro");
-    if (barSpeed) barSpeed.style.width = `${st.speedPct}%`;
-    if (barAccel) barAccel.style.width = `${st.accelPct}%`;
-    if (barHand) barHand.style.width = `${st.handlingPct}%`;
-    if (barNitro) barNitro.style.width = `${st.nitroPct}%`;
+    setTelemetryBarScale(barSpeed, st.speedPct);
+    setTelemetryBarScale(barAccel, st.accelPct);
+    setTelemetryBarScale(barHand, st.handlingPct);
+    setTelemetryBarScale(barNitro, st.nitroPct);
 
     const hubSpecCard = document.getElementById("a9-spec-card");
     if (hubSpecCard) {
@@ -2552,19 +2825,38 @@ import {
     selectedRosterCarId = car.id;
     const owned = isRosterCarOwned(car.id);
     selectedVehicle = resolvePhysicsVehicleKey(car.id, carModels);
-    selectedLivery = car.defaultLivery || selectedLivery;
+    const carUpg = getRosterCarUpgrades(car.id);
+    const cust = getCarCustomization(car.id);
+    const kit = SHOWROOM_BODY_KITS.find((k) => k.id === cust.aeroKit) || SHOWROOM_BODY_KITS[0];
+    selectedTuning = (kit && kit.tuning) || tuningModels.defaultPreset || "balanced";
     window.ApexPhysics.setVehicleSpec(player, carModels, selectedVehicle, tuningModels, selectedTuning);
-    window.ApexPhysics.setUpgrades(player, (profile.carUpgrades && profile.carUpgrades[car.id]) || profile.upgrades);
+    window.ApexPhysics.setUpgrades(player, carUpg);
+    applyCarCustomization(car.id, null, { save: false });
 
     if (owned) {
       equippedOwnedCarId = car.id;
       profile.selectedCarId = car.id;
+      profile.upgrades = { ...carUpg };
       saveProfile();
       if (typeof net !== "undefined" && net && typeof net.isInRoom === "function" && net.isInRoom()) {
-        const code = net.getRoomCode();
-        if (code) net.joinRoom(code, getActiveCallsign(), selectedVehicle, selectedLivery, selectedTuning);
+        if (typeof net.updateLobbyProfile === "function") {
+          net.updateLobbyProfile({
+            callsign: getActiveCallsign(),
+            pfpId: profile.pfpId,
+            driverLevel: profile.level,
+            piRating: getPlayerPi().pi,
+            vehicle: selectedVehicle,
+            livery: selectedLivery,
+            tuning: selectedTuning,
+            customization: cust,
+          });
+        } else {
+          const code = net.getRoomCode();
+          if (code) net.joinRoom(code, getActiveCallsign(), selectedVehicle, selectedLivery, selectedTuning);
+        }
       }
     }
+    if (typeof renderMpLobbyLeftColumn === "function") renderMpLobbyLeftColumn();
 
     if (engine && typeof engine.loadRosterGlbForHeroCar === "function") {
       engine.loadRosterGlbForHeroCar(car.glbPath || "").then(() => {
@@ -2640,6 +2932,11 @@ import {
           ${priceHtml}
         </div>
       `;
+      card.addEventListener("pointerenter", () => {
+        if (engine && typeof engine.loadRosterGlbForHeroCar === "function" && car.glbPath) {
+          engine.loadRosterGlbForHeroCar(car.glbPath, { background: true });
+        }
+      });
       card.addEventListener("click", () => selectRosterCar(car.id, { scrollIntoView: true }));
       wrap.appendChild(card);
     }
@@ -2669,7 +2966,7 @@ import {
       row.innerHTML = `
         <div class="mp-room-info">
           <span class="mp-room-code">${r.room}</span>
-          <span class="mp-room-sub">${modeName} · ${mapName} · ${r.players || 0}/${r.max_players || 12} racers · ${pingTxt}</span>
+          <span class="mp-room-sub">${modeName} · ${mapName} · ${r.players || 0}/${r.max_players || 8} racers · ${pingTxt}</span>
         </div>
         <button type="button" class="mp-room-join-btn">JOIN</button>
       `;
@@ -2811,10 +3108,248 @@ import {
   renderGarageControls();
   refreshEnvUi();
 
-  function formatVehicleDisplayName(vehicleKey) {
+  function formatVehicleDisplayName(vehicleKey, playerObj) {
+    const customCarId = playerObj && playerObj.customization && playerObj.customization.carId;
+    if (customCarId) {
+      const catCar = getCarById(customCarId);
+      if (catCar) return `${catCar.make} ${catCar.model}`.toUpperCase();
+    }
+    if (playerObj && playerObj.id && net && typeof net.getMyId === "function" && playerObj.id === net.getMyId()) {
+      const myCar = getCarById(selectedRosterCarId);
+      if (myCar) return `${myCar.make} ${myCar.model}`.toUpperCase();
+    }
     const vDef = carModels && carModels.vehicles && carModels.vehicles[vehicleKey];
     if (vDef && vDef.name) return vDef.name.toUpperCase();
     return String(vehicleKey || "APEX GT-R").replace(/-/g, " ").toUpperCase();
+  }
+
+  const MP_LOBBY_TRACKS = [
+    { key: "alpine", title: "Icelandic Volcanic Glacier", env: "GLACIER" },
+    { key: "coastal", title: "Neon Canyon & Coastal City", env: "COASTAL" },
+    { key: "neon-city", title: "Tokyo Neon Streets", env: "TOKYO" },
+    { key: "canyon", title: "Nevada Desert Highway", env: "DESERT" },
+  ];
+  let selectedMpBoosters = [];
+  let mpReadyLocal = false;
+  let mpVoteOffset = 0;
+  let lobbyChatMessages = [];
+  let lobbyTrackVotes = {};
+  let lobbyCountdownTargetMs = 0;
+  let lobbyCountdownTimer = null;
+  let returnToMpAfterGarage = false;
+
+  function getMpLobbyProfileMeta() {
+    const pi = getPlayerPi();
+    const myVote = MP_LOBBY_TRACKS.some((t) => t.key === selectedCircuit) ? selectedCircuit : "alpine";
+    return {
+      pfpId: profile.pfpId || "apex_driver",
+      driverLevel: Math.max(0, Number(profile.level) || 0),
+      piRating: pi.pi,
+      boosters: selectedMpBoosters.slice(),
+      customization: {
+        ...getCarCustomization(selectedRosterCarId),
+        carId: selectedRosterCarId,
+      },
+      trackVote: myVote,
+    };
+  }
+
+  function renderMpLobbyLeftColumn() {
+    const pfpEl = document.getElementById("mp-self-pfp");
+    const nameEl = document.getElementById("mp-self-name");
+    const lvlEl = document.getElementById("mp-self-level");
+    const piEl = document.getElementById("mp-self-rating");
+    if (pfpEl) pfpEl.innerHTML = renderPfpSvg(profile.pfpId, 38);
+    if (nameEl) nameEl.textContent = getActiveCallsign();
+    if (lvlEl) lvlEl.textContent = `LVL ${Math.max(0, Number(profile.level) || 0)}`;
+    const pi = getPlayerPi();
+    if (piEl) piEl.textContent = pi.label;
+
+    const car = getCarById(selectedRosterCarId);
+    const st = computeCarStats(car, getRosterCarUpgrades(car.id));
+    const clsEl = document.getElementById("mp-self-car-class");
+    const cNameEl = document.getElementById("mp-self-car-name");
+    const cSubEl = document.getElementById("mp-self-car-sub");
+    const spdEl = document.getElementById("mp-stat-spd");
+    const accEl = document.getElementById("mp-stat-acc");
+    const grpEl = document.getElementById("mp-stat-grp");
+    if (clsEl) clsEl.textContent = car.carClass || "D";
+    if (cNameEl) cNameEl.textContent = `${car.make} ${car.model}`.toUpperCase();
+    if (cSubEl) cSubEl.textContent = `${car.classLabel} · STAGE ${st.stage}/${st.maxStage}`;
+    if (spdEl) spdEl.style.width = `${Math.max(12, Math.min(100, Math.round(st.speedPct)))}%`;
+    if (accEl) accEl.style.width = `${Math.max(12, Math.min(100, Math.round(st.accelPct)))}%`;
+    if (grpEl) grpEl.style.width = `${Math.max(12, Math.min(100, Math.round(st.handlingPct)))}%`;
+
+    const grid = document.getElementById("mp-boosters-grid");
+    const countEl = document.getElementById("mp-boosters-active-count");
+    if (countEl) countEl.textContent = `${selectedMpBoosters.length} / 3 ACTIVE`;
+    if (grid) {
+      grid.querySelectorAll("[data-booster]").forEach((btn) => {
+        const on = selectedMpBoosters.includes(btn.dataset.booster);
+        btn.classList.toggle("active", on);
+        btn.setAttribute("aria-pressed", String(on));
+      });
+    }
+  }
+
+  function updateMpCountdownBadge() {
+    const cdEl = document.getElementById("mp-lobby-countdown");
+    if (!cdEl) return;
+    if (lobbyCountdownTargetMs > 0) {
+      const remMs = lobbyCountdownTargetMs - Date.now();
+      if (remMs > 0) {
+        cdEl.textContent = `STARTS IN ${Math.ceil(remMs / 1000)}S`;
+        cdEl.classList.add("is-counting");
+        return;
+      }
+      cdEl.textContent = "LAUNCHING...";
+      cdEl.classList.add("is-counting");
+      return;
+    }
+    cdEl.classList.remove("is-counting");
+    const inRoom = net && typeof net.isInRoom === "function" && net.isInRoom();
+    cdEl.textContent = !inRoom ? "SOLO / READY" : mpReadyLocal ? "WAITING PEERS" : "READY UP";
+  }
+
+  function renderMpVoteTrackStrip() {
+    const strip = document.getElementById("mp-vote-track-strip");
+    const selLabel = document.getElementById("mp-vote-selected-label");
+    const myId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
+    const me = myId ? latestRoster.find((p) => p.id === myId) : null;
+    const myVote = (me && me.track_vote) || selectedCircuit;
+    const activeMeta = MP_LOBBY_TRACKS.find((t) => t.key === selectedCircuit) || MP_LOBBY_TRACKS[0];
+    if (selLabel) selLabel.textContent = activeMeta.title.toUpperCase();
+    if (!strip) return;
+
+    strip.innerHTML = "";
+    const visibleCount = 3;
+    for (let i = 0; i < visibleCount; i++) {
+      const item = MP_LOBBY_TRACKS[(mpVoteOffset + i) % MP_LOBBY_TRACKS.length];
+      const votes = Number(lobbyTrackVotes[item.key] || 0);
+      const isSelected = item.key === selectedCircuit || item.key === myVote;
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mp-vote-card" + (isSelected ? " active" : "") + (item.key === selectedCircuit ? " is-winner" : "");
+      btn.dataset.voteTrack = item.key;
+      btn.setAttribute("aria-pressed", String(isSelected));
+      btn.innerHTML = `
+        <div class="mp-vote-top">
+          <span class="mp-vote-env">${item.env}</span>
+          <span class="mp-vote-tally">${votes} ${votes === 1 ? "VOTE" : "VOTES"}</span>
+        </div>
+        <strong class="mp-vote-title">${item.title}</strong>
+      `;
+      btn.addEventListener("click", () => {
+        if (worldModel && worldModel.circuits && worldModel.circuits[item.key]) {
+          switchCircuit(item.key, true);
+        }
+        if (net && typeof net.voteTrack === "function" && net.isInRoom && net.isInRoom()) {
+          net.voteTrack(item.key);
+        } else {
+          lobbyTrackVotes = { [item.key]: 1 };
+        }
+        renderMpVoteTrackStrip();
+      });
+      strip.appendChild(btn);
+    }
+  }
+
+  function renderMpOpponentCards() {
+    const grid = document.getElementById("mp-opponent-cards");
+    const oppCountEl = document.getElementById("mp-opp-count");
+    const myId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
+    const inRoom = net && typeof net.isInRoom === "function" && net.isInRoom();
+    const list = latestRoster.slice(0, 8);
+    if (oppCountEl) oppCountEl.textContent = `Opponents: ${list.length}/8`;
+
+    const readyBtn = document.getElementById("btn-mp-ready");
+    if (readyBtn) {
+      const me = myId ? list.find((p) => p.id === myId) : null;
+      const effectiveReady = me ? Boolean(me.ready) : mpReadyLocal;
+      readyBtn.classList.toggle("active", effectiveReady);
+      readyBtn.setAttribute("aria-pressed", String(effectiveReady));
+      readyBtn.textContent = effectiveReady ? "READY ✓" : "READY";
+    }
+
+    if (!grid) return;
+    grid.innerHTML = "";
+    for (let slot = 0; slot < 8; slot++) {
+      const p = list[slot];
+      const card = document.createElement("div");
+      if (!p) {
+        card.className = "mp-opp-card is-empty";
+        card.innerHTML = `<span>SLOT ${slot + 1} · OPEN</span>`;
+        grid.appendChild(card);
+        continue;
+      }
+      const isMe = Boolean(p.id && p.id === myId);
+      const isReady = Boolean(p.ready);
+      const statusText = isReady ? "READY" : (p.is_host ? "HOST" : (p.status || "LOBBY"));
+      const lvl = Math.max(0, Number(p.driver_level) || 0);
+      const pi = Math.max(100, Number(p.pi_rating) || 980);
+      const carName = formatVehicleDisplayName(p.vehicle, p);
+      const pfpSvg = renderPfpSvg(p.pfp_id || "apex_driver", 24);
+      card.className = `mp-opp-card${isMe ? " is-me" : ""}${isReady ? " is-ready" : ""}`;
+      card.innerHTML = `
+        <div class="mp-opp-top">
+          <div class="mp-opp-pfp" aria-hidden="true">${pfpSvg}</div>
+          <div class="mp-opp-id">
+            <strong class="mp-opp-name">${String(p.callsign || "RACER").replace(/[<>&"]/g, "")}${isMe ? " (YOU)" : ""}</strong>
+            <span class="mp-opp-lvl-pi">LVL ${lvl} · PI ${pi}</span>
+          </div>
+        </div>
+        <div class="mp-opp-bottom">
+          <span class="mp-opp-car">${carName}</span>
+          <div class="mp-opp-tags">
+            <span class="mp-opp-lan-tag">LAN</span>
+            <span class="mp-opp-status ${isReady ? "is-ready" : (p.is_host ? "is-host" : "")}">${statusText}</span>
+          </div>
+        </div>
+      `;
+      grid.appendChild(card);
+    }
+    renderMpLobbyLeftColumn();
+    updateMpCountdownBadge();
+    const leaveBtn = document.getElementById("btn-mp-leave");
+    if (leaveBtn) leaveBtn.disabled = !inRoom;
+  }
+
+  function renderMpChatFeed() {
+    const feed = document.getElementById("mp-chat-feed");
+    if (!feed) return;
+    feed.innerHTML = "";
+    if (!lobbyChatMessages.length) {
+      feed.innerHTML = `<div class="mp-chat-empty">Join or host a room to chat over LAN.</div>`;
+      return;
+    }
+    for (let i = 0; i < lobbyChatMessages.length; i++) {
+      const m = lobbyChatMessages[i];
+      const row = document.createElement("div");
+      row.className = "mp-chat-msg";
+      const author = document.createElement("span");
+      author.className = "mp-chat-author";
+      author.textContent = `${String(m.callsign || "RACER").toUpperCase()}:`;
+      const txt = document.createElement("span");
+      txt.textContent = String(m.text || "");
+      row.appendChild(author);
+      row.appendChild(txt);
+      feed.appendChild(row);
+    }
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  function sendMpLobbyChatMessage(rawText) {
+    const inp = document.getElementById("mp-chat-input");
+    const msg = String(rawText != null ? rawText : (inp ? inp.value : "")).trim().slice(0, 140);
+    if (!msg) return;
+    if (inp && rawText == null) inp.value = "";
+    if (net && typeof net.sendLobbyChat === "function" && net.isInRoom && net.isInRoom()) {
+      net.sendLobbyChat(msg);
+      return;
+    }
+    lobbyChatMessages.push({ callsign: getActiveCallsign(), text: msg });
+    if (lobbyChatMessages.length > 40) lobbyChatMessages.shift();
+    renderMpChatFeed();
   }
 
   function renderMpRosterTable() {
@@ -2825,9 +3360,10 @@ import {
     const activeCode = net && typeof net.getRoomCode === "function" ? net.getRoomCode() : "";
     const myId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
 
-    if (codeEl) codeEl.textContent = activeCode || "NOT IN ROOM";
-    if (countEl) countEl.textContent = `${latestRoster.length} / 12`;
-    if (leaveBtn) leaveBtn.classList.toggle("hidden", !activeCode);
+    if (codeEl) codeEl.textContent = activeCode || "LOCAL";
+    if (countEl) countEl.textContent = `${latestRoster.length} / 8`;
+    if (leaveBtn) leaveBtn.disabled = !activeCode;
+    renderMpOpponentCards();
 
     if (!tbody) return;
     tbody.innerHTML = "";
@@ -2851,11 +3387,11 @@ import {
       tdName.textContent = p.id === myId ? `${p.callsign} (YOU)` : p.callsign;
 
       const tdCar = document.createElement("td");
-      tdCar.textContent = formatVehicleDisplayName(p.vehicle);
+      tdCar.textContent = formatVehicleDisplayName(p.vehicle, p);
 
       const tdStatus = document.createElement("td");
       tdStatus.className = "flat-mp-status-cell";
-      tdStatus.textContent = p.status || (p.eliminated ? "OUT" : p.is_host ? "HOST" : "READY");
+      tdStatus.textContent = p.ready ? "READY" : (p.status || (p.eliminated ? "OUT" : p.is_host ? "HOST" : "LOBBY"));
 
       tr.appendChild(tdName);
       tr.appendChild(tdCar);
@@ -2874,9 +3410,15 @@ import {
       if (el) el.textContent = String(msg || "ERROR").toUpperCase();
     },
     onPing: (ms) => {
-      hudPing.textContent = `${ms} ms`;
+      const pingMs = Math.max(1, Math.round(Number(ms) || 0));
+      hudPing.textContent = `${pingMs} ms`;
       const badge = document.getElementById("mp-ping-badge");
-      if (badge) badge.textContent = `${ms} MS`;
+      if (badge) badge.textContent = `${pingMs} MS`;
+      if (a9PingVal) a9PingVal.textContent = `${pingMs}MS`;
+      if (a9HudConn) {
+        const bars = pingMs <= 45 ? 4 : pingMs <= 95 ? 3 : pingMs <= 160 ? 2 : 1;
+        a9HudConn.dataset.bars = String(bars);
+      }
     },
     onRoomsList: (rooms) => {
       renderRoomBrowser(rooms);
@@ -2886,8 +3428,25 @@ import {
         engine.removeRemoteCar(id);
       }
     },
+    onLobbyChat: (ev) => {
+      lobbyChatMessages.push({
+        callsign: ev.callsign || "RACER",
+        text: ev.text || "",
+      });
+      if (lobbyChatMessages.length > 40) lobbyChatMessages.shift();
+      renderMpChatFeed();
+    },
     onRoomState: (st) => {
       latestRoster = st.players || [];
+      const selfId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
+      const myEntry = selfId ? latestRoster.find((p) => p.id === selfId) : null;
+      if (myEntry) mpReadyLocal = Boolean(myEntry.ready);
+      lobbyTrackVotes = st.trackVotes || {};
+      lobbyCountdownTargetMs = st.lobbyCountdownMs ? (st.lobbyCountdownMs - net.getClockOffsetMs()) : 0;
+      if (Array.isArray(st.chat)) {
+        lobbyChatMessages = st.chat.slice(-40);
+        renderMpChatFeed();
+      }
       hudRoom.textContent = st.room || "LOCAL";
       hudPlayers.textContent = `${latestRoster.length} ${latestRoster.length === 1 ? "RACER" : "RACERS"}`;
       const wsStatusEl = document.getElementById("title-ws-status");
@@ -2913,6 +3472,28 @@ import {
       } else {
         refreshEnvUi();
       }
+      if (st.phase === "loading") {
+        const loadedSet = new Set(st.loadedPlayers || []);
+        const mappedPlayers = latestRoster.map((p) => ({
+          id: p.id,
+          callsign: p.callsign,
+          loaded: loadedSet.has(p.id) || p.status === "LOADED",
+          is_host: Boolean(p.is_host),
+        }));
+        handleMpMapLoading({
+          isStart: !mpLoadState.active || (st.loadToken > 0 && st.loadToken !== mpLoadState.loadToken),
+          circuit: st.circuit || selectedCircuit,
+          mpMode: st.mpMode || selectedMpMode,
+          laps: st.customLaps || selectedCustomLaps,
+          elimIntervalMs: st.elimIntervalMs || selectedElimIntervalSec * 1000,
+          localDeadlineMs: st.loadDeadlineMs ? st.loadDeadlineMs - net.getClockOffsetMs() : Date.now() + 20000,
+          loadToken: Number(st.loadToken) || 0,
+          loadedIds: st.loadedPlayers || [],
+          loadedCount: mappedPlayers.filter((p) => p.loaded).length,
+          totalPlayers: Math.max(1, mappedPlayers.length),
+          players: mappedPlayers,
+        });
+      }
       if (typeof syncMpLobbyUi === "function") syncMpLobbyUi();
       renderMpRosterTable();
 
@@ -2934,13 +3515,18 @@ import {
         if (meta.elimRound > 0) mpElim.round = meta.elimRound;
       }
     },
+    onMapLoading: (info) => {
+      handleMpMapLoading(info);
+    },
     onMpModeStart: (ev) => {
+      clearMpLoadingState();
       if (ev.circuit && ev.circuit !== selectedCircuit && worldModel.circuits[ev.circuit]) {
         switchCircuit(ev.circuit, false);
       }
       launchMpModeLocally(ev.mpMode || "free_roam", {});
     },
     onRaceCountdown: (localStartTs, circuitKey, opts) => {
+      clearMpLoadingState();
       if (circuitKey && circuitKey !== selectedCircuit && worldModel.circuits[circuitKey]) {
         switchCircuit(circuitKey, false);
       }
@@ -3124,6 +3710,8 @@ import {
       }
     }
     renderMpCircuitStrip();
+    renderMpVoteTrackStrip();
+    renderMpOpponentCards();
   }
 
   function applyMyGridSlotOffset(modeName) {
@@ -3165,26 +3753,58 @@ import {
   }
 
   function computeLiveStanding(remotes) {
-    const entries = [];
-    const myCallsign = (document.getElementById("input-callsign")?.value || "YOU").trim() || "YOU";
-    if (!mpElim || !mpElim.playerEliminated) {
-      entries.push({ id: "__player__", kind: "player", name: myCallsign, progress: Number(player.raceProgress || 0) });
-    }
-    for (let i = 0; i < rivals.length; i++) {
-      const bot = rivals[i];
-      if (!bot.eliminated) {
-        entries.push({ id: `ai_${i}`, kind: "ai", index: i, name: bot.name || `Rival ${i + 1}`, progress: Number(bot.progress || 0) });
-      }
-    }
+    const myCallsign = (document.getElementById("input-callsign")?.value || profile.callsign || "YOU").trim() || "YOU";
+    const myCar = getCarById(selectedRosterCarId);
+    const localPing = net && typeof net.getPingMs === "function" && net.getPingMs() > 0 ? net.getPingMs() : 12;
+    const localPlayerObj = (!mpElim || !mpElim.playerEliminated)
+      ? {
+          ...player,
+          id: "__player__",
+          callsign: myCallsign,
+          pfpId: profile.pfpId || "apex_driver",
+          driverLevel: Math.max(0, Number(profile.level) || 0),
+          carClass: (myCar && myCar.carClass) || "A",
+          vehicleName: myCar ? `${myCar.make} ${myCar.model}` : (player.spec ? player.spec.name : "Apex GT"),
+          pingMs: localPing,
+        }
+      : null;
+
     const remList = Array.isArray(remotes) ? remotes : [];
-    for (let i = 0; i < remList.length; i++) {
-      const r = remList[i];
-      if (!r.eliminated) {
-        entries.push({ id: r.id, kind: "remote", name: r.callsign || "RACER", progress: Number(r.progress || 0) });
-      }
+    const aiList = [];
+    const maxAiSlots = remList.length > 0 ? Math.max(0, 8 - (1 + remList.length)) : rivals.length;
+    for (let i = 0; i < Math.min(rivals.length, maxAiSlots); i++) {
+      const bot = rivals[i];
+      if (!bot || bot.eliminated) continue;
+      aiList.push({
+        ...bot,
+        id: `ai_${i}`,
+        index: i,
+        name: bot.name || `RIVAL ${i + 1}`,
+        pfpId: bot.pfpId || "apex_helmet_cyan",
+        driverLevel: Math.max(0, Number(bot.driverLevel ?? (i + 2))),
+        carClass: bot.carClass || "A",
+        vehicleName: bot.spec ? bot.spec.name : (bot.vehicle || "GT Rival"),
+      });
     }
-    entries.sort((a, b) => b.progress - a.progress);
-    const myIdx = entries.findIndex((e) => e.id === "__player__");
+
+    const ladder = window.ApexNet && typeof window.ApexNet.computeRaceLadder === "function"
+      ? window.ApexNet.computeRaceLadder(localPlayerObj, remList, aiList, track, {
+          maxGrid: 8,
+          totalCheckpoints: (raceSession && raceSession.totalCheckpoints) || 8,
+          localPingMs: localPing,
+        })
+      : { position: 1, total: 1, entries: [] };
+
+    const entries = ladder.entries.map((e) => {
+      const aiMatch = String(e.id).startsWith("ai_") ? Number(String(e.id).slice(3)) : undefined;
+      return {
+        ...e,
+        kind: e.isPlayer ? "player" : (e.isRemote ? "remote" : "ai"),
+        index: aiMatch,
+      };
+    });
+
+    const myIdx = entries.findIndex((e) => e.id === "__player__" || e.isPlayer);
     const total = Math.max(1, entries.length);
     const pos = myIdx >= 0 ? myIdx + 1 : total;
     const lastEntry = entries.length > 0 ? entries[entries.length - 1] : null;
@@ -3197,7 +3817,125 @@ import {
     };
   }
 
+  function updateMpLoadingOverlay() {
+    if (!mpLoadingBanner) return;
+    if (!mpLoadState.active) {
+      mpLoadingBanner.classList.add("hidden");
+      return;
+    }
+    mpLoadingBanner.classList.remove("hidden");
+    const total = Math.max(1, Number(mpLoadState.totalPlayers) || 1);
+    const loaded = Math.max(0, Math.min(total, Number(mpLoadState.loadedCount) || 0));
+    const pct = Math.max(8, Math.round((loaded / total) * 100));
+    const circuitLabel = (CIRCUIT_SHORT[mpLoadState.circuit] || mpLoadState.circuit || selectedCircuit || "CIRCUIT").toUpperCase();
+    if (mpLoadingTitle) {
+      mpLoadingTitle.textContent = mpLoadState.localLoaded
+        ? "WAITING FOR PLAYERS TO LOAD MAP"
+        : "LOADING MAP...";
+    }
+    if (mpLoadingSub) {
+      mpLoadingSub.textContent = `${circuitLabel} · ${loaded} / ${total} READY`;
+    }
+    if (mpLoadingBarFill) {
+      mpLoadingBarFill.style.width = `${pct}%`;
+    }
+    if (mpLoadingPlayers) {
+      mpLoadingPlayers.innerHTML = "";
+      const list = mpLoadState.players || [];
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const chip = document.createElement("span");
+        chip.className = `mp-load-chip ${p.loaded ? "ready" : "loading"}`;
+        chip.textContent = `${String(p.callsign || "RACER").toUpperCase()} · ${p.loaded ? "READY" : "LOADING"}`;
+        mpLoadingPlayers.appendChild(chip);
+      }
+    }
+  }
+
+  function clearMpLoadingState() {
+    mpLoadState.active = false;
+    mpLoadState.localLoaded = false;
+    mpLoadState.players = [];
+    if (mpLoadingBanner) mpLoadingBanner.classList.add("hidden");
+  }
+
+  function handleMpMapLoading(info) {
+    if (!info) return;
+    const token = Number(info.loadToken) || 0;
+    const isFreshBarrier = Boolean(info.isStart) || !mpLoadState.active || (token > 0 && token !== mpLoadState.loadToken);
+    const targetCircuit = (info.circuit && worldModel.circuits && worldModel.circuits[info.circuit])
+      ? info.circuit
+      : selectedCircuit;
+
+    mpLoadState.active = true;
+    mpLoadState.circuit = targetCircuit;
+    mpLoadState.mpMode = info.mpMode || selectedMpMode || "custom_race";
+    mpLoadState.loadedCount = Number(info.loadedCount) || 0;
+    mpLoadState.totalPlayers = Math.max(1, Number(info.totalPlayers) || latestRoster.length || 1);
+    mpLoadState.deadlineMs = Number(info.localDeadlineMs) || (Date.now() + 20000);
+    mpLoadState.players = Array.isArray(info.players) ? info.players : [];
+
+    if (!isFreshBarrier) {
+      updateMpLoadingOverlay();
+      return;
+    }
+
+    mpLoadState.loadToken = token;
+    mpLoadState.localLoaded = false;
+    closeTitleSubModals();
+    setA9Drawer(null);
+    countdownTargetMs = 0;
+    if (countdownBanner) countdownBanner.classList.add("hidden");
+    setMode("playing", { skipRender: true });
+    updateMpLoadingOverlay();
+
+    const activeToken = token;
+    const runMapLoadStep = () => {
+      if (!mpLoadState.active || mpLoadState.loadToken !== activeToken) return;
+      try {
+        if (targetCircuit !== selectedCircuit) {
+          switchCircuit(targetCircuit, false);
+        }
+        const gridKind =
+          mpLoadState.mpMode === "arena" ? "arena"
+          : mpLoadState.mpMode === "free_roam" ? "freeroam"
+          : mpLoadState.mpMode === "drift" ? "drift"
+          : mpLoadState.mpMode === "sprint" ? "sprint"
+          : "circuit";
+        applyMyGridSlotOffset(gridKind);
+        if (engine && typeof engine.warmTrackShaders === "function") {
+          engine.warmTrackShaders(todPreset, weather);
+        }
+        engine.snapCamera(player, camMode);
+        if (typeof syncRenderNow === "function") syncRenderNow();
+      } catch (loadErr) {
+        console.error("MP map load error:", loadErr);
+      }
+
+      const signalLoaded = () => {
+        if (!mpLoadState.active || mpLoadState.loadToken !== activeToken) return;
+        mpLoadState.localLoaded = true;
+        updateMpLoadingOverlay();
+        if (net && typeof net.sendMapLoaded === "function") {
+          net.sendMapLoaded(targetCircuit, activeToken);
+        }
+      };
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(signalLoaded);
+      } else {
+        setTimeout(signalLoaded, 16);
+      }
+    };
+
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(runMapLoadStep);
+    } else {
+      setTimeout(runMapLoadStep, 16);
+    }
+  }
+
   function launchMpModeLocally(mpMode, opts) {
+    clearMpLoadingState();
     closeTitleSubModals();
     const o = opts || {};
     activeSessionKind = "mp";
@@ -3242,11 +3980,14 @@ import {
       audio.playDuelStart();
       showProfileToast("DRIFT TRIAL · 90S", "BUILD 1x–5x COMBOS · STRAIGHTEN CLEANLY TO BANK POINTS");
     } else if (activeMpMode === "sprint") {
+      restartGrid();
       beginCountdown(o.localStartTs || Date.now() + 3100);
       player.unlimitedLaps = false;
       player.maxLaps = 1;
       showRacingLine = true;
       if (btnLine) btnLine.classList.toggle("active", true);
+      const humanCount = Math.max(1, latestRoster.length);
+      rivals = humanCount >= 8 ? [] : rivals.slice(0, Math.max(0, 8 - humanCount));
       applyMyGridSlotOffset("sprint");
       raceSession = window.ApexPhysics.createRaceSession("sprint", track, 1, rivals);
       engine.snapCamera(player, camMode);
@@ -3263,6 +4004,7 @@ import {
       engine.snapCamera(player, camMode);
       showProfileToast("FREE ROAM", `OPEN CRUISE · ${(CIRCUIT_SHORT[selectedCircuit] || selectedCircuit).toUpperCase()}`);
     } else if (activeMpMode === "custom_race") {
+      restartGrid();
       const laps = Math.max(1, Math.min(10, Number(o.laps) || selectedCustomLaps || 3));
       selectedCustomLaps = laps;
       beginCountdown(o.localStartTs || Date.now() + 3100);
@@ -3271,16 +4013,17 @@ import {
       showRacingLine = true;
       if (btnLine) btnLine.classList.toggle("active", true);
       const humanCount = Math.max(1, latestRoster.length);
-      if (humanCount >= 4) {
+      if (humanCount >= 8) {
         rivals = [];
-      } else if (humanCount > 1) {
-        rivals = rivals.slice(0, Math.max(0, 4 - humanCount));
+      } else if (humanCount >= 1) {
+        rivals = rivals.slice(0, Math.max(0, 8 - humanCount));
       }
       applyMyGridSlotOffset("circuit");
       raceSession = window.ApexPhysics.createRaceSession("circuit", track, laps, rivals);
       engine.snapCamera(player, camMode);
       showProfileToast("CIRCUIT RACE", `${laps} ${laps === 1 ? "LAP" : "LAPS"} · ${(CIRCUIT_SHORT[selectedCircuit] || selectedCircuit).toUpperCase()}`);
     } else if (activeMpMode === "elimination") {
+      restartGrid();
       const intervalMs = Math.max(15000, Math.min(60000, Number(o.elimIntervalMs) || selectedElimIntervalSec * 1000));
       const startTs = o.localStartTs || Date.now() + 3100;
       beginCountdown(startTs);
@@ -3312,6 +4055,12 @@ import {
       audio.playEliminatorStart();
       showProfileToast("ELIMINATION RACE", `ASPHALT KNOCKOUT · LAST PLACE OUT EVERY ${Math.round(intervalMs / 1000)}S`);
     }
+    if (typeof window.ApexPhysics.applyRaceBoosters === "function") {
+      window.ApexPhysics.applyRaceBoosters(player, selectedMpBoosters);
+    }
+    if (!selectedMpBoosters.includes("nitro_starter") && net && net.isInRoom && net.isInRoom()) {
+      player.nitro = 60;
+    }
     document.body.dataset.gameMode = activeMpMode;
     document.body.dataset.rivalCount = String(rivals.length);
     updateHud(net.getInterpolatedRemotes(), window.ApexPhysics.sampleGhostPose(player));
@@ -3328,6 +4077,42 @@ import {
   function launchSinglePlayerMode(spMode) {
     closeTitleSubModals();
     activeSessionKind = "sp";
+    const careerEv = pendingCareerEvent;
+    pendingCareerEvent = null;
+    activeCareerRun = careerEv
+      ? {
+          event: careerEv,
+          mode: careerEv.mode,
+          peakSpeedKmh: 0,
+          driftMeters: 0,
+          wrecks: 0,
+          knockouts: 0,
+          nitroBursts: 0,
+          wasNitroActive: false,
+          infectedTimer: careerEv.mode === "infected" ? 26.0 : 0,
+          infectedTags: 0,
+          passedRivals: new Set(),
+          koCooldowns: new Map(),
+          lastHudUpdateMs: 0,
+        }
+      : null;
+
+    const hudCareerPill = document.getElementById("hud-career-pill");
+    const hudCareerModeEl = document.getElementById("hud-career-mode");
+    const hudCareerObjEl = document.getElementById("hud-career-obj");
+    if (hudCareerPill) {
+      hudCareerPill.classList.toggle("hidden", !activeCareerRun);
+      if (activeCareerRun) {
+        if (hudCareerModeEl) {
+          hudCareerModeEl.textContent = activeCareerRun.event.modeLabel;
+          hudCareerModeEl.style.color = activeCareerRun.event.modeColor || "#7dd3fc";
+        }
+        if (hudCareerObjEl) {
+          hudCareerObjEl.textContent = `${activeCareerRun.event.eventCode} · ${activeCareerRun.event.title}`;
+        }
+      }
+    }
+
     activeSingleMode = spMode || "freeroam";
     arcade = null;
     eliminator = null;
@@ -3366,7 +4151,9 @@ import {
       if (track.isArena && worldModel.circuits && worldModel.circuits.coastal) {
         switchCircuit("coastal", false);
       }
-      const laps = Math.max(1, Math.min(10, Number(selectedPlayLaps) || 3));
+      const laps = activeCareerRun
+        ? Math.max(1, Number(activeCareerRun.event.laps) || 2)
+        : Math.max(1, Math.min(10, Number(selectedPlayLaps) || 3));
       beginCountdown(Date.now() + 3100);
       player.unlimitedLaps = false;
       player.maxLaps = laps;
@@ -3374,9 +4161,29 @@ import {
       if (btnLine) btnLine.classList.toggle("active", true);
       applyMyGridSlotOffset("circuit");
       raceSession = window.ApexPhysics.createRaceSession("circuit", track, laps, rivals);
+      if (activeCareerRun && activeCareerRun.mode === "elimination") {
+        mpElim = {
+          active: true,
+          serverAuthoritative: false,
+          intervalMs: 18000,
+          nextElimMs: Date.now() + 3100 + 18000,
+          round: 1,
+          totalRacers: 1 + rivals.length,
+          aliveCount: 1 + rivals.length,
+          playerEliminated: false,
+          eliminatedPlace: 0,
+          lastBeepSec: 99,
+        };
+      }
       engine.snapCamera(player, camMode);
-      showProfileToast("CIRCUIT RACE", `${laps} ${laps === 1 ? "LAP" : "LAPS"} · ${(CIRCUIT_SHORT[selectedCircuit] || selectedCircuit).toUpperCase()}`);
-      document.body.dataset.gameMode = activeSingleMode;
+      const toastHead = activeCareerRun
+        ? `CAREER · ${activeCareerRun.event.modeLabel}`
+        : "CIRCUIT RACE";
+      const toastSub = activeCareerRun
+        ? `${activeCareerRun.event.title} · ${activeCareerRun.event.location}`
+        : `${laps} ${laps === 1 ? "LAP" : "LAPS"} · ${(CIRCUIT_SHORT[selectedCircuit] || selectedCircuit).toUpperCase()}`;
+      showProfileToast(toastHead, toastSub);
+      document.body.dataset.gameMode = activeCareerRun ? `career-${activeCareerRun.mode}` : activeSingleMode;
       document.body.dataset.rivalCount = String(rivals.length);
       updateHud(net.getInterpolatedRemotes(), window.ApexPhysics.sampleGhostPose(player));
       if (typeof syncRenderNow === "function") syncRenderNow();
@@ -3388,6 +4195,12 @@ import {
         switchCircuit("coastal", false);
       }
       beginCountdown(Date.now() + 3100);
+      if (activeCareerRun && activeCareerRun.mode === "versus" && rivals.length > 1) {
+        rivals = rivals.slice(0, 1);
+        if (rivals[0]) {
+          rivals[0].name = `SEASON ${activeCareerRun.event.seasonNum} BOSS [ACE]`;
+        }
+      }
       player.unlimitedLaps = false;
       player.maxLaps = 1;
       showRacingLine = true;
@@ -3395,8 +4208,13 @@ import {
       applyMyGridSlotOffset("sprint");
       raceSession = window.ApexPhysics.createRaceSession("sprint", track, 1, rivals);
       engine.snapCamera(player, camMode);
-      showProfileToast("SPRINT RACE", `CHECKPOINT RUN · ${(CIRCUIT_SHORT[selectedCircuit] || selectedCircuit).toUpperCase()}`);
-      document.body.dataset.gameMode = activeSingleMode;
+      showProfileToast(
+        activeCareerRun && activeCareerRun.mode === "versus" ? "1v1 VERSUS DUEL" : "SPRINT RACE",
+        activeCareerRun
+          ? `${activeCareerRun.event.title} · BEAT THE SEASON BOSS`
+          : `CHECKPOINT RUN · ${(CIRCUIT_SHORT[selectedCircuit] || selectedCircuit).toUpperCase()}`
+      );
+      document.body.dataset.gameMode = activeCareerRun ? `career-${activeCareerRun.mode}` : activeSingleMode;
       document.body.dataset.rivalCount = String(rivals.length);
       updateHud(net.getInterpolatedRemotes(), window.ApexPhysics.sampleGhostPose(player));
       if (typeof syncRenderNow === "function") syncRenderNow();
@@ -3499,38 +4317,259 @@ import {
     }
   }
 
+  function buildPodiumStandingsRows(standing, finishSec) {
+    const baseFinish = Math.max(8, Number(finishSec || player.raceTime || 42));
+    const lapsCount = Math.max(1, Number((raceSession && raceSession.totalLaps) || player.maxLaps || 3));
+    const sorted = (standing && standing.sorted) || [];
+    return sorted.slice(0, 8).map((e, idx) => {
+      const rank = idx + 1;
+      const gapSec = idx === 0
+        ? 0
+        : (typeof e.gapToLeaderSec === "number" && e.gapToLeaderSec > 0
+          ? e.gapToLeaderSec
+          : Number((idx * 1.24).toFixed(2)));
+      const racerFinishSec = e.isPlayer
+        ? baseFinish
+        : (e.finishTimeSec > 0 ? e.finishTimeSec : Math.max(6, baseFinish + (rank - (standing.pos || 1)) * 1.32));
+      const racerBestLapSec = e.isPlayer
+        ? (player.bestLapSec > 0 ? player.bestLapSec : baseFinish / lapsCount)
+        : (e.bestLapSec > 0 ? e.bestLapSec : Math.max(7, racerFinishSec / lapsCount - 0.35));
+      const pingText = e.isAi
+        ? "AI BOT"
+        : `${Math.max(1, Math.round(Number(e.pingMs) || 12))} ms LAN`;
+      return {
+        rank,
+        id: e.id,
+        name: e.name || `RACER ${rank}`,
+        isPlayer: Boolean(e.isPlayer || e.kind === "player"),
+        isRemote: Boolean(e.isRemote || e.kind === "remote"),
+        isAi: Boolean(e.isAi || e.kind === "ai"),
+        pfpId: e.pfpId || (e.isPlayer ? profile.pfpId : "apex_helmet_cyan"),
+        driverLevel: Math.max(0, Number(e.driverLevel ?? (e.isPlayer ? profile.level : idx + 2))),
+        carClass: e.carClass || "A",
+        vehicle: e.vehicle || (e.isPlayer ? player.spec.name : "Apex GT"),
+        finishTimeSec: racerFinishSec,
+        finishTimeFormatted: formatRaceTime(racerFinishSec),
+        bestLapSec: racerBestLapSec,
+        bestLapFormatted: formatRaceTime(racerBestLapSec),
+        metric: idx === 0 ? formatRaceTime(racerFinishSec) : `+${gapSec.toFixed(2)}s`,
+        pingMs: e.isAi ? 0 : Math.max(1, Math.round(Number(e.pingMs) || 12)),
+        pingText,
+      };
+    });
+  }
+
   function renderPodiumModal(payload) {
+    const p = payload || {};
     const head = document.getElementById("finish-heading");
     const sub = document.getElementById("finish-sub");
+    const kicker = document.getElementById("fin-session-kicker");
     const mHead = document.getElementById("podium-metric-head");
     const tbody = document.getElementById("podium-rows");
+    const top3Grid = document.getElementById("podium-top3-grid");
     const s1L = document.getElementById("fin-stat1-label");
     const s2L = document.getElementById("fin-stat2-label");
     const s3L = document.getElementById("fin-stat3-label");
-    if (head) head.textContent = payload.title || "CHECKERED FLAG";
-    if (sub) sub.textContent = payload.subtitle || `Finished · ${track.name}`;
-    if (s1L) s1L.textContent = payload.stat1Label || "RACE TIME";
-    if (s2L) s2L.textContent = payload.stat2Label || "BEST LAP";
-    if (s3L) s3L.textContent = payload.stat3Label || "SKILL SCORE";
-    document.getElementById("fin-time").textContent = payload.stat1Val || formatRaceTime(player.raceTime);
-    document.getElementById("fin-lap").textContent = payload.stat2Val || (player.bestLapSec > 0 ? formatRaceTime(player.bestLapSec) : "--:--.--");
-    document.getElementById("fin-skill").textContent = payload.stat3Val || String(Math.round(player.skillScore));
-    if (mHead) mHead.textContent = payload.metricHead || "TIME / SCORE";
+
+    if (kicker) {
+      kicker.textContent = p.isMultiplayer
+        ? "APEX HORIZON // LAN MULTIPLAYER POST-RACE PODIUM"
+        : "APEX HORIZON // POST-RACE PODIUM & TELEMETRY";
+    }
+    if (head) head.textContent = p.title || "CHECKERED FLAG";
+    if (sub) sub.textContent = p.subtitle || `Finished · ${track.name}`;
+    if (s1L) s1L.textContent = p.stat1Label || "FINISH TIME";
+    if (s2L) s2L.textContent = p.stat2Label || "BEST LAP";
+    if (s3L) s3L.textContent = p.stat3Label || "DRIFT / SKILL";
+
+    const finTimeEl = document.getElementById("fin-time");
+    const finLapEl = document.getElementById("fin-lap");
+    const finSkillEl = document.getElementById("fin-skill");
+    if (finTimeEl) finTimeEl.textContent = p.stat1Val || formatRaceTime(player.raceTime);
+    if (finLapEl) finLapEl.textContent = p.stat2Val || (player.bestLapSec > 0 ? formatRaceTime(player.bestLapSec) : formatRaceTime(player.raceTime));
+    if (finSkillEl) finSkillEl.textContent = p.stat3Val || Math.round(player.skillScore || 0).toLocaleString();
+    if (mHead) mHead.textContent = p.metricHead || "FINISH / GAP";
+
+    // Sync live wallet pills on podium header
+    const wLvl = document.getElementById("fin-wallet-level");
+    const wCr = document.getElementById("fin-wallet-credits");
+    const wTok = document.getElementById("fin-wallet-tokens");
+    if (wLvl) wLvl.textContent = `LVL ${Math.max(0, Number(profile.level) || 0)}`;
+    if (wCr) wCr.textContent = `${Math.round(profile.credits || 0).toLocaleString()} C`;
+    if (wTok) wTok.textContent = `${Math.round(profile.tokens || 0).toLocaleString()} T`;
+
+    const rows = Array.isArray(p.rows) && p.rows.length > 0
+      ? p.rows
+      : buildPodiumStandingsRows(computeLiveStanding(net.getInterpolatedRemotes()), player.raceTime);
+
+    // Populate Top-3 Podium Showcase Cards over 3D Podium Backdrop
+    if (top3Grid) {
+      top3Grid.innerHTML = "";
+      const top3 = rows.slice(0, 3);
+      // Display order: 1st, 2nd, 3rd with distinct gold/silver/bronze badges
+      const medalLabels = ["1ST · GOLD PODIUM", "2ND · SILVER PODIUM", "3RD · BRONZE PODIUM"];
+      for (let i = 0; i < top3.length; i++) {
+        const r = top3[i];
+        const rankNum = r.rank || (i + 1);
+        const card = document.createElement("article");
+        card.className = `ah-podium-top3-card is-rank-${rankNum}${r.isPlayer ? " is-me" : ""}`;
+        const pfpSvg = renderPfpSvg(r.pfpId || (r.isPlayer ? profile.pfpId : "apex_helmet_cyan"), 36);
+        const safeName = String(r.name || `RACER ${rankNum}`).replace(/[<>&"]/g, "");
+        const safeVehicle = String(r.vehicle || "Apex GT").replace(/[<>&"]/g, "");
+        const carCls = String(r.carClass || "A").toUpperCase();
+        const lvlNum = Math.max(0, Number(r.driverLevel ?? (r.isPlayer ? profile.level : i + 2)));
+        const finishStr = r.finishTimeFormatted || formatRaceTime(r.finishTimeSec || player.raceTime);
+        const bestLapStr = r.bestLapFormatted || (r.bestLapSec > 0 ? formatRaceTime(r.bestLapSec) : finishStr);
+        const pingBadge = r.pingText || (r.isAi ? "AI BOT" : `${r.pingMs || 12} ms LAN`);
+        card.innerHTML = `
+          <div class="ah-pt3-head">
+            <span class="ah-pt3-medal">${medalLabels[i] || `P${rankNum}`}</span>
+            <span class="ah-pt3-ping">${pingBadge}</span>
+          </div>
+          <div class="ah-pt3-driver">
+            <div class="ah-pt3-pfp" aria-hidden="true">${pfpSvg}</div>
+            <div class="ah-pt3-identity">
+              <strong class="ah-pt3-name">${safeName}${r.isPlayer ? " (YOU)" : ""}</strong>
+              <div class="ah-pt3-meta">
+                <span>LVL ${lvlNum}</span>
+                <span>·</span>
+                <span>${r.isAi ? "AI FILL-IN" : "LAN RACER"}</span>
+              </div>
+            </div>
+          </div>
+          <div class="ah-pt3-car-row">
+            <span>${safeVehicle}</span>
+            <span class="ah-pt3-class-pill">CLASS ${carCls}</span>
+          </div>
+          <div class="ah-pt3-times">
+            <div class="ah-pt3-time-col">
+              <span>FINISH TIME</span>
+              <strong>${finishStr}</strong>
+            </div>
+            <div class="ah-pt3-time-col">
+              <span>BEST LAP</span>
+              <strong>${bestLapStr}</strong>
+            </div>
+          </div>
+        `;
+        top3Grid.appendChild(card);
+      }
+    }
+
+    // Populate Skewed Rewards & Live Animated XP Bar (progressing cleanly from LVL 0)
+    const rew = p.rewards || {
+      totalXp: 650,
+      placementCredits: 4500,
+      driftCredits: 0,
+      totalCredits: 4500,
+      rareTokens: 0,
+      startLevel: Math.max(0, Number(profile.level) || 0),
+      endLevel: Math.max(0, Number(profile.level) || 0),
+      levelsGained: 0,
+      startXpPct: 0,
+      endXpPct: Math.min(100, Math.round(((profile.xp || 0) / 1000) * 100)),
+      endXp: Number(profile.xp || 0),
+      xpPerLevel: 1000,
+      isMultiplayer: Boolean(p.isMultiplayer),
+    };
+
+    const xpDeltaEl = document.getElementById("podium-xp-delta");
+    const lvlBadgeEl = document.getElementById("podium-level-badge");
+    const xpFillEl = document.getElementById("podium-xp-bar-fill");
+    const xpReadoutEl = document.getElementById("podium-xp-readout");
+    const lvlBannerEl = document.getElementById("podium-levelup-banner");
+    const crEarnedEl = document.getElementById("podium-credits-earned");
+    const crBreakEl = document.getElementById("podium-credits-breakdown");
+    const tokCardEl = document.getElementById("podium-token-card");
+    const tokEarnedEl = document.getElementById("podium-tokens-earned");
+    const tokNoteEl = document.getElementById("podium-tokens-note");
+
+    if (xpDeltaEl) xpDeltaEl.textContent = `+${Math.round(rew.totalXp || 0).toLocaleString()} XP`;
+    if (lvlBadgeEl) {
+      lvlBadgeEl.textContent = rew.levelsGained > 0
+        ? `LVL ${rew.startLevel} → LVL ${rew.endLevel}`
+        : `LVL ${rew.endLevel}`;
+    }
+    if (xpReadoutEl) {
+      xpReadoutEl.textContent = `${Math.round(rew.endXp || 0).toLocaleString()} / ${(rew.xpPerLevel || 1000).toLocaleString()} XP`;
+    }
+    if (lvlBannerEl) {
+      lvlBannerEl.textContent = rew.levelsGained > 0
+        ? `LEVEL UP! Reached LVL ${rew.endLevel} (+${rew.levelsGained} LVL)`
+        : `Driver Level LVL ${rew.endLevel} · Placement + Drift Skill XP`;
+    }
+    if (xpFillEl) {
+      xpFillEl.style.transition = "none";
+      xpFillEl.style.width = `${Math.max(2, rew.startXpPct || 0)}%`;
+      const targetW = `${Math.max(6, rew.endXpPct || 0)}%`;
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            xpFillEl.style.transition = "width 0.65s cubic-bezier(0.22, 1, 0.36, 1)";
+            xpFillEl.style.width = targetW;
+          });
+        });
+      } else {
+        xpFillEl.style.width = targetW;
+      }
+    }
+
+    if (crEarnedEl) crEarnedEl.textContent = `+${Math.round(rew.totalCredits || 0).toLocaleString()} C`;
+    if (crBreakEl) {
+      crBreakEl.textContent = `Placement: +${Math.round(rew.placementCredits || 0).toLocaleString()} C · Drift Score Bonus: +${Math.round(rew.driftCredits || 0).toLocaleString()} C`;
+    }
+
+    const rareTok = Math.max(0, Number(rew.rareTokens) || 0);
+    if (tokCardEl) tokCardEl.classList.toggle("is-earned", rareTok > 0);
+    if (tokEarnedEl) tokEarnedEl.textContent = `+${rareTok} T`;
+    if (tokNoteEl) {
+      if (rareTok > 0) {
+        tokNoteEl.textContent = `Multiplayer Podium Finish (P${rew.rank || 1}) · Saved to Wallet`;
+      } else if (rew.isMultiplayer) {
+        tokNoteEl.textContent = `Finish Top 3 in Multiplayer to earn Rare Tokens (+25 / +15 / +10 T)`;
+      } else {
+        tokNoteEl.textContent = `Rare Tokens (T) awarded strictly for Multiplayer Podium (1st / 2nd / 3rd)`;
+      }
+    }
+
+    // Populate Full 8-Racer Standings Table
     if (tbody) {
       tbody.innerHTML = "";
-      const rows = payload.rows || [];
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i];
+        const rankNum = r.rank || (i + 1);
         const tr = document.createElement("tr");
         if (r.isPlayer) tr.classList.add("me-row");
         if (i === 0) tr.classList.add("p1-row");
-        tr.innerHTML = `<td>#${i + 1}</td><td>${r.name}</td><td>${r.vehicle || "GT"}</td><td>${r.metric}</td>`;
+        const pfpMini = renderPfpSvg(r.pfpId || (r.isPlayer ? profile.pfpId : "apex_helmet_cyan"), 20);
+        const safeName = String(r.name || `RACER ${rankNum}`).replace(/[<>&"]/g, "");
+        const safeCar = String(r.vehicle || "Apex GT").replace(/[<>&"]/g, "");
+        const cls = String(r.carClass || "A").toUpperCase();
+        const lvl = Math.max(0, Number(r.driverLevel ?? (r.isPlayer ? profile.level : i + 2)));
+        const bestLapStr = r.bestLapFormatted || (r.bestLapSec > 0 ? formatRaceTime(r.bestLapSec) : "--:--.---");
+        const metricStr = r.metric || formatRaceTime(r.finishTimeSec || player.raceTime);
+        const pingStr = r.pingText || (r.isAi ? "AI BOT" : `${r.pingMs || 12} ms LAN`);
+        tr.innerHTML = `
+          <td>#${rankNum}</td>
+          <td>
+            <span class="ah-podium-driver-cell">
+              <span class="ah-podium-mini-pfp" aria-hidden="true">${pfpMini}</span>
+              <strong>${safeName}${r.isPlayer ? " (YOU)" : ""}</strong>
+              <span class="ah-podium-lvl-pill">LVL ${lvl}</span>
+            </span>
+          </td>
+          <td>${safeCar} <span class="ah-podium-lvl-pill">CLASS ${cls}</span></td>
+          <td>${bestLapStr}</td>
+          <td>${metricStr}</td>
+          <td>${pingStr}</td>
+        `;
         tbody.appendChild(tr);
       }
     }
   }
 
-  function setMode(nextMode) {
+  function setMode(nextMode, opts) {
+    const skipRender = Boolean(opts && opts.skipRender);
     setHorizonMenuOpen(false);
     closeTitleSubModals();
     mode = nextMode;
@@ -3541,6 +4580,7 @@ import {
     pauseModal.classList.toggle("hidden", nextMode !== "paused");
     finishModal.classList.toggle("hidden", nextMode !== "gameover");
     if (nextMode !== "playing") {
+      clearMpLoadingState();
       boardModal.classList.add("hidden");
       accoladesModal.classList.add("hidden");
       if (mapModal) mapModal.classList.add("hidden");
@@ -3565,7 +4605,7 @@ import {
       if (document.activeElement && typeof document.activeElement.blur === "function") {
         document.activeElement.blur();
       }
-      if (typeof syncRenderNow === "function") {
+      if (!skipRender && typeof syncRenderNow === "function") {
         syncRenderNow();
       }
     } else if (nextMode === "photo") {
@@ -3600,31 +4640,43 @@ import {
         const standing = computeLiveStanding(net.getInterpolatedRemotes());
         const pos = mpElim && mpElim.eliminatedPlace > 0 ? mpElim.eliminatedPlace : standing.pos;
         const totalRacers = mpElim ? mpElim.totalRacers : standing.total;
-        const isElimWinner = Boolean(customFinishSubtitle && customFinishSubtitle.includes("Champion"));
-        const raceCr = isElimWinner ? 8500 : pos === 1 ? 6500 : pos === 2 ? 4200 : 2500;
-        const raceXp = isElimWinner ? 2000 : pos === 1 ? 1500 : pos === 2 ? 1050 : 750;
-        profile.racesFinished += 1;
-        awardProgress(raceXp, raceCr);
+        const isMpSession = Boolean(activeSessionKind === "mp" || (net && typeof net.isInRoom === "function" && net.isInRoom()));
+        const driftPts = Math.round(Math.max(player.skillScore || 0, player.bestDriftZone || 0));
+        const rewards = window.ApexNet.calculatePodiumRewards({
+          rank: pos,
+          totalRacers,
+          isMultiplayer: isMpSession,
+          driftScore: driftPts,
+          currentLevel: Math.max(0, Number(profile.level) || 0),
+          currentXp: Math.max(0, Number(profile.xp) || 0),
+          laps: player.maxLaps || 3,
+        });
+        profile.racesFinished = (profile.racesFinished || 0) + 1;
+        awardProgress(rewards.totalXp, rewards.totalCredits, null, rewards.rareTokens);
         checkAccolades();
         const baseSub = customFinishSubtitle || `Finished P${pos} / ${totalRacers} · ${track.name}`;
         customFinishSubtitle = "";
-        const podiumRows = standing.sorted.slice(0, 6).map((e, idx) => ({
-          name: e.name,
-          vehicle: e.kind === "player" ? player.spec.name : "GT Rival",
-          metric: idx === 0 ? formatRaceTime(player.raceTime) : `+${(idx * 1.45).toFixed(2)}s`,
-          isPlayer: e.kind === "player",
-        }));
+        const podiumRows = buildPodiumStandingsRows(standing, player.raceTime);
+        const titleBanner = pos === 1
+          ? "1ST PLACE VICTORY"
+          : pos === 2
+            ? "2ND PLACE PODIUM"
+            : pos === 3
+              ? "3RD PLACE PODIUM"
+              : `RACE COMPLETE — P${pos}/${totalRacers}`;
         renderPodiumModal({
-          title: raceSession && raceSession.kind === "sprint" ? "SPRINT FINISH" : "CHECKERED FLAG",
-          subtitle: `${baseSub} · +${raceCr.toLocaleString()} CR`,
-          stat1Label: "RACE TIME",
+          title: titleBanner,
+          isMultiplayer: isMpSession,
+          subtitle: `${baseSub} · +${rewards.totalCredits.toLocaleString()} C${rewards.rareTokens > 0 ? ` · +${rewards.rareTokens} T` : ""}`,
+          stat1Label: "FINISH TIME",
           stat1Val: formatRaceTime(player.raceTime),
           stat2Label: "BEST LAP",
-          stat2Val: player.bestLapSec > 0 ? formatRaceTime(player.bestLapSec) : "--:--.--",
-          stat3Label: "SKILL SCORE",
-          stat3Val: String(Math.round(player.skillScore)),
-          metricHead: "FINISH TIME",
+          stat2Val: player.bestLapSec > 0 ? formatRaceTime(player.bestLapSec) : formatRaceTime(player.raceTime),
+          stat3Label: "DRIFT / SKILL",
+          stat3Val: driftPts.toLocaleString(),
+          metricHead: "FINISH / GAP",
           rows: podiumRows,
+          rewards,
         });
       }
       net.submitResult({
@@ -3678,7 +4730,7 @@ import {
       showRacingLine: false,
       duel,
       paintStudio: profile.paintStudio,
-      underglowColor: profile.underglowUnlocked ? profile.underglowColor : "",
+      underglowColor: (profile.underglowColor && profile.underglowColor !== "off") ? profile.underglowColor : "",
     });
     photoPreviewImg.src = dataUrl;
     photoDownloadLink.href = dataUrl;
@@ -3695,7 +4747,9 @@ import {
     const prevBestJump = player.bestJumpM;
     const prevBoards = player.boardsSmashed;
     player = window.ApexPhysics.createPlayerVehicle(track, carModels, selectedVehicle, tuningModels, selectedTuning);
-    window.ApexPhysics.setUpgrades(player, profile.upgrades);
+    const activeRaceUpgrades = getRosterCarUpgrades(selectedRosterCarId);
+    profile.upgrades = { ...activeRaceUpgrades };
+    window.ApexPhysics.setUpgrades(player, activeRaceUpgrades);
     window.ApexPhysics.setProTune(player, profile.proTune);
     window.ApexPhysics.setMasteryPerks(player, profile.masteryPerks);
     window.ApexPhysics.setTransmissionMode(player, profile.transmission);
@@ -3723,7 +4777,7 @@ import {
     refreshProfileBadges();
     countdownTargetMs = targetMs || Date.now() + 3100;
     lastCountdownStep = 4;
-    setMode("playing");
+    setMode("playing", { skipRender: true });
   }
 
   function getActiveCallsign() {
@@ -3743,13 +4797,13 @@ import {
       return false;
     }
     if (roomInp) roomInp.value = rawRoom;
-    net.joinRoom(rawRoom, callsign, selectedVehicle, selectedLivery, selectedTuning);
+    net.joinRoom(rawRoom, callsign, selectedVehicle, selectedLivery, selectedTuning, getMpLobbyProfileMeta());
     return true;
   }
 
   function hostNewMultiplayerRoom() {
     const callsign = getActiveCallsign();
-    net.hostRoom(callsign, selectedVehicle, selectedLivery, selectedTuning, selectedCircuit, selectedMpMode);
+    net.hostRoom(callsign, selectedVehicle, selectedLivery, selectedTuning, selectedCircuit, selectedMpMode, getMpLobbyProfileMeta());
     const wsStatus = document.getElementById("title-ws-status");
     if (wsStatus) wsStatus.textContent = net.isConnected() ? "CREATING ROOM..." : "CONNECTING...";
   }
@@ -3918,14 +4972,93 @@ import {
   const btnMpLeave = document.getElementById("btn-mp-leave");
   if (btnMpLeave) {
     btnMpLeave.addEventListener("click", () => {
+      clearMpLoadingState();
       if (typeof net.leaveRoom === "function") net.leaveRoom();
       latestRoster = [];
+      mpReadyLocal = false;
+      lobbyCountdownTargetMs = 0;
+      lobbyTrackVotes = {};
       const roomInp = document.getElementById("input-room");
       if (roomInp) roomInp.value = "";
       renderMpRosterTable();
+      renderMpVoteTrackStrip();
       refreshRoomBrowser();
     });
   }
+
+  const mpBoostersGrid = document.getElementById("mp-boosters-grid");
+  if (mpBoostersGrid) {
+    mpBoostersGrid.querySelectorAll("[data-booster]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.booster;
+        if (!id) return;
+        if (selectedMpBoosters.includes(id)) {
+          selectedMpBoosters = selectedMpBoosters.filter((x) => x !== id);
+        } else {
+          selectedMpBoosters = [...selectedMpBoosters, id];
+        }
+        renderMpLobbyLeftColumn();
+        if (net && typeof net.setBoosters === "function" && net.isInRoom && net.isInRoom()) {
+          net.setBoosters(selectedMpBoosters);
+        }
+      });
+    });
+  }
+
+  const btnVotePrev = document.getElementById("btn-vote-prev");
+  const btnVoteNext = document.getElementById("btn-vote-next");
+  if (btnVotePrev) {
+    btnVotePrev.addEventListener("click", () => {
+      mpVoteOffset = (mpVoteOffset - 1 + MP_LOBBY_TRACKS.length) % MP_LOBBY_TRACKS.length;
+      renderMpVoteTrackStrip();
+    });
+  }
+  if (btnVoteNext) {
+    btnVoteNext.addEventListener("click", () => {
+      mpVoteOffset = (mpVoteOffset + 1) % MP_LOBBY_TRACKS.length;
+      renderMpVoteTrackStrip();
+    });
+  }
+
+  const btnMpReady = document.getElementById("btn-mp-ready");
+  if (btnMpReady) {
+    btnMpReady.addEventListener("click", () => {
+      mpReadyLocal = !mpReadyLocal;
+      const myId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
+      if (myId) {
+        const me = latestRoster.find((p) => p.id === myId);
+        if (me) me.ready = mpReadyLocal;
+      }
+      if (net && typeof net.setReady === "function" && net.isInRoom && net.isInRoom()) {
+        net.setReady(mpReadyLocal);
+      }
+      renderMpOpponentCards();
+    });
+  }
+
+  const btnMpChangeVehicle = document.getElementById("btn-mp-change-vehicle");
+  if (btnMpChangeVehicle) {
+    btnMpChangeVehicle.addEventListener("click", () => {
+      returnToMpAfterGarage = true;
+      setA9Drawer(null);
+      setMenuScreen("garage-collection", { tab: null });
+    });
+  }
+
+  const btnMpChatSend = document.getElementById("btn-mp-chat-send");
+  const mpChatInput = document.getElementById("mp-chat-input");
+  if (btnMpChatSend) btnMpChatSend.addEventListener("click", () => sendMpLobbyChatMessage());
+  if (mpChatInput) {
+    mpChatInput.addEventListener("keydown", (ev) => {
+      if (ev.key === "Enter") {
+        ev.preventDefault();
+        sendMpLobbyChatMessage();
+      }
+    });
+  }
+  document.querySelectorAll(".mp-qchat-btn").forEach((btn) => {
+    btn.addEventListener("click", () => sendMpLobbyChatMessage(btn.dataset.qchat || btn.textContent));
+  });
 
   if (mpModeGrid) {
     mpModeGrid.querySelectorAll("[data-mp-mode]").forEach((btn) => {
@@ -3972,7 +5105,7 @@ import {
   const A9_DRAWER_TITLES = {
     play: "PLAY",
     garage: "GARAGE",
-    multiplayer: "MULTIPLAYER",
+    multiplayer: "APEX HORIZON MULTIPLAYER",
     settings: "SETTINGS",
   };
 
@@ -3990,6 +5123,13 @@ import {
       shell.classList.toggle("is-mp-modal", next === "multiplayer");
     }
     if (titleEl && next) titleEl.textContent = A9_DRAWER_TITLES[next] || next.toUpperCase();
+    if (engine && typeof engine.setLobbyPreviewFraming === "function") {
+      engine.setLobbyPreviewFraming(next === "multiplayer");
+    }
+    if (lobbyCountdownTimer) {
+      clearInterval(lobbyCountdownTimer);
+      lobbyCountdownTimer = null;
+    }
 
     const isGarageOpen = next === "garage";
     const bottomDock = document.getElementById("ah-bottom-dock");
@@ -4020,9 +5160,12 @@ import {
     }
 
     if (next === "multiplayer") {
+      renderMpLobbyLeftColumn();
       syncMpLobbyUi();
       renderMpRosterTable();
+      renderMpChatFeed();
       refreshRoomBrowser();
+      lobbyCountdownTimer = setInterval(updateMpCountdownBadge, 250);
     } else if (next === "garage") {
       syncA9PaintAndUnderglowUi();
       syncHubGarageMetrics();
@@ -4061,7 +5204,7 @@ import {
     setA9Drawer(null);
     const flashEl = document.getElementById("a9-launch-flash");
     const startMs = performance.now();
-    const durationMs = 340;
+    const durationMs = 140;
     let completed = false;
     let failsafeTimer = null;
 
@@ -4103,7 +5246,7 @@ import {
       }
     };
 
-    failsafeTimer = setTimeout(finishLaunch, 460);
+    failsafeTimer = setTimeout(finishLaunch, 210);
     requestAnimationFrame(stepDive);
   }
 
@@ -4120,7 +5263,9 @@ import {
   }
   const a9BladeGarage = document.getElementById("a9-blade-garage");
   if (a9BladeGarage) {
-    a9BladeGarage.addEventListener("click", () => toggleA9Drawer("garage"));
+    a9BladeGarage.addEventListener("click", () => {
+      setMenuScreen("garage-collection", { tab: "customize" });
+    });
   }
   const a9BladeArena = document.getElementById("a9-blade-arena");
   if (a9BladeArena) {
@@ -4178,11 +5323,16 @@ import {
       profile.callsign = sanitizeCallsign(nextName || "APEX_RACER");
       saveProfile();
       refreshProfileBadges();
+      if (typeof renderMpLobbyLeftColumn === "function") renderMpLobbyLeftColumn();
       if (net && typeof net.isInRoom === "function" && net.isInRoom()) {
         clearTimeout(callsignSyncTimer);
         callsignSyncTimer = setTimeout(() => {
-          const code = net.getRoomCode();
-          if (code) net.joinRoom(code, profile.callsign, selectedVehicle, selectedLivery, selectedTuning);
+          if (typeof net.updateLobbyProfile === "function") {
+            net.updateLobbyProfile({ callsign: profile.callsign });
+          } else {
+            const code = net.getRoomCode();
+            if (code) net.joinRoom(code, profile.callsign, selectedVehicle, selectedLivery, selectedTuning);
+          }
         }, 250);
       }
     });
@@ -4192,6 +5342,7 @@ import {
       profile.callsign = clean;
       saveProfile();
       refreshProfileBadges();
+      if (typeof renderMpLobbyLeftColumn === "function") renderMpLobbyLeftColumn();
     });
   }
   bindCallsignInput(document.getElementById("input-callsign"));
@@ -4204,11 +5355,11 @@ import {
     btn.addEventListener("click", () => {
       const hex = btn.dataset.a9Paint;
       if (!hex) return;
-      selectedLivery = hex;
-      if (hex.toLowerCase() === "#0d1118" || hex.toLowerCase() === "#f5b932") {
-        profile.paintStudio.finish = "metallic";
-        saveProfile();
+      const patch = { paint: hex };
+      if (hex.toLowerCase() === "#0d1118" || hex.toLowerCase() === "#111827") {
+        patch.finish = "matte";
       }
+      applyCarCustomization(selectedRosterCarId, patch);
       renderGarageControls();
     });
   });
@@ -4217,10 +5368,7 @@ import {
   document.querySelectorAll("#a9-underglow-swatches [data-a9-ug]").forEach((btn) => {
     btn.addEventListener("click", () => {
       const ug = btn.dataset.a9Ug || "#00f0ff";
-      profile.underglowUnlocked = true;
-      profile.underglowColor = ug;
-      if (ug !== "off") lastUnderglowColor = ug;
-      saveProfile();
+      applyCarCustomization(selectedRosterCarId, { underglowColor: ug });
       syncA9PaintAndUnderglowUi();
     });
   });
@@ -4309,25 +5457,17 @@ import {
     btnHubBuyTok.addEventListener("click", () => buyRosterCar(selectedRosterCarId, "tokens"));
   }
   // ==========================================================================
-  // SESSION 4: GARAGE COLLECTION (IMG 7) & SHOWROOM DETAIL (IMG 9) CONTROLLER
+  // SESSION 4 & 7: GARAGE COLLECTION, 5-STAGE TUNING & LIVE 3D CUSTOMIZATION
   // ==========================================================================
-  function getRosterCarUpgrades(carId) {
-    if (!profile.carUpgrades || typeof profile.carUpgrades !== "object") {
-      profile.carUpgrades = {};
-    }
-    if (!profile.carUpgrades[carId]) {
-      profile.carUpgrades[carId] = { engine: 0, tires: 0, brakes: 0, nitro: 0 };
-    }
-    return profile.carUpgrades[carId];
-  }
-
   function purchaseRosterCarUpgrade(carId, statKey, currency, customCost) {
     if (!isRosterCarOwned(carId)) return { ok: false, reason: "car_locked" };
-    const upg = getRosterCarUpgrades(carId);
-    const curLv = Math.max(0, Math.min(3, Number(upg[statKey]) || 0));
-    if (curLv >= 3) return { ok: false, reason: "max_level" };
-    const creditCost = customCost && customCost.credits ? customCost.credits : (UPGRADE_COSTS[curLv] || 3500);
-    const tokenCost = customCost && customCost.tokens ? customCost.tokens : [10, 22, 40][curLv] || 20;
+    const car = getCarById(carId);
+    const upg = getRosterCarUpgrades(car.id);
+    const curLv = Math.max(0, Math.min(MAX_UPGRADE_STAGE, Number(upg[statKey]) || 0));
+    if (curLv >= MAX_UPGRADE_STAGE) return { ok: false, reason: "max_level" };
+    const stageCost = getUpgradeStageCost(car, statKey, curLv);
+    const creditCost = customCost && customCost.credits ? customCost.credits : stageCost.credits;
+    const tokenCost = customCost && customCost.tokens ? customCost.tokens : stageCost.tokens;
     if (currency === "tokens") {
       if ((profile.tokens || 0) < tokenCost) return { ok: false, reason: "insufficient_tokens" };
       profile.tokens -= tokenCost;
@@ -4336,19 +5476,31 @@ import {
       profile.credits -= creditCost;
     }
     upg[statKey] = curLv + 1;
-    if (carId === equippedOwnedCarId) {
+    upg.stageVersion = MAX_UPGRADE_STAGE;
+    if (car.id === equippedOwnedCarId || car.id === selectedRosterCarId) {
       profile.upgrades = { ...upg };
       window.ApexPhysics.setUpgrades(player, profile.upgrades);
     }
     saveProfile();
+    if (audio && typeof audio.playUpgradeInstall === "function") audio.playUpgradeInstall();
     refreshProfileBadges();
     syncHubGarageMetrics();
-    return { ok: true, statKey, level: upg[statKey] };
+    const nextStats = computeCarStats(car, upg);
+    const catMeta = UPGRADE_CATEGORIES.find((c) => c.key === statKey);
+    showProfileToast(
+      `${catMeta ? catMeta.label : statKey.toUpperCase()} STAGE ${upg[statKey]}/${MAX_UPGRADE_STAGE}`,
+      `${car.shortName} · RANK ${nextStats.currentRank} · ${nextStats.topSpeedKmh} KM/H`
+    );
+    return { ok: true, statKey, level: upg[statKey], stats: nextStats };
   }
 
   function setMenuScreen(nextScreen, opts = {}) {
-    const validScreens = ["hub", "garage-collection", "showroom-detail", "settings", "career"];
-    const clean = validScreens.includes(nextScreen) ? nextScreen : "hub";
+    // Unified Garage: route all legacy showroom/garage screen names into ONE unified GARAGE menu
+    const requested = nextScreen === "showroom-detail" || nextScreen === "showroom" || nextScreen === "garage"
+      ? "garage-collection"
+      : nextScreen;
+    const validScreens = ["hub", "garage-collection", "settings", "career"];
+    const clean = validScreens.includes(requested) ? requested : "hub";
     if (clean !== activeMenuScreen) {
       previousMenuScreen = activeMenuScreen;
     }
@@ -4356,28 +5508,33 @@ import {
     setA9Drawer(null);
     if (titleOverlay) titleOverlay.dataset.screen = clean;
     if (gcScreenEl) gcScreenEl.classList.toggle("hidden", clean !== "garage-collection");
-    if (srScreenEl) srScreenEl.classList.toggle("hidden", clean !== "showroom-detail");
+    if (srScreenEl) srScreenEl.classList.add("hidden");
     if (settingsScreenEl) settingsScreenEl.classList.toggle("hidden", clean !== "settings");
     if (careerScreenEl) careerScreenEl.classList.toggle("hidden", clean !== "career");
 
-    if (clean === "showroom-detail") {
+    if (clean === "garage-collection") {
       if (opts.tab !== undefined) {
-        setShowroomTab(opts.tab);
+        activeShowroomTab = opts.tab || null;
       } else {
-        renderShowroomDetailScreen();
+        activeShowroomTab = null;
       }
+      document.querySelectorAll("#sr-tabs-row [data-sr-tab]").forEach((btn) => {
+        const on = btn.dataset.srTab === activeShowroomTab;
+        btn.classList.toggle("active", on);
+        btn.classList.toggle("is-highlighted", activeShowroomTab ? on : btn.dataset.srTab === "upgrade");
+        btn.setAttribute("aria-selected", String(on));
+      });
+      renderGarageCollectionScreen();
     } else {
       activeShowroomTab = null;
       if (srTabTrayEl) srTabTrayEl.classList.add("hidden");
-    }
-    if (clean === "garage-collection") {
-      renderGarageCollectionScreen();
-    } else if (clean === "settings") {
-      setSettingsCategory(opts.category || activeSettingsCat || "all");
-      syncSettingsScreenUi();
-    } else if (clean === "career") {
-      setCareerTab(opts.tab || activeCareerTab || "series");
-      renderCareerScreen();
+      if (clean === "settings") {
+        setSettingsCategory(opts.category || activeSettingsCat || "all");
+        syncSettingsScreenUi();
+      } else if (clean === "career") {
+        setCareerTab(opts.tab || activeCareerTab || "series");
+        renderCareerScreen();
+      }
     }
     refreshProfileBadges();
   }
@@ -4409,11 +5566,40 @@ import {
     if (elOwnedLbl) elOwnedLbl.textContent = `${ownedTotal} / ${CAR_ROSTER.length} OWNED`;
 
     const elCrest = document.getElementById("gc-crest");
-    if (elCrest) elCrest.innerHTML = renderBrandCrestSvg(car, 38);
+    if (elCrest) elCrest.innerHTML = renderBrandCrestSvg(car, 36);
     const elMake = document.getElementById("gc-make");
     const elModel = document.getElementById("gc-model");
     if (elMake) elMake.textContent = car.make;
     if (elModel) elModel.textContent = car.model;
+
+    // Sync Hexagonal CLASS Shield, 5-Star Tier & Stage Progress Strip inside Unified Garage
+    const shield = document.getElementById("sr-class-shield");
+    const letter = document.getElementById("sr-class-letter");
+    if (shield) shield.className = `ah-class-shield is-class-${car.carClass.toLowerCase()} ah-sr-shield ah-ug-shield`;
+    if (letter) letter.textContent = car.carClass;
+
+    const starsRow = document.getElementById("sr-stars-row");
+    if (starsRow) {
+      let starsHtml = "";
+      for (let i = 1; i <= 5; i++) {
+        starsHtml += `<span class="ah-sr-star${i <= car.starTier ? " is-filled" : ""}" aria-hidden="true">★</span>`;
+      }
+      starsRow.innerHTML = starsHtml;
+    }
+
+    const stagePill = document.getElementById("sr-stage-pill");
+    const stageBottomFill = document.getElementById("sr-stage-bottom-fill");
+    const stageHatched = document.getElementById("sr-stage-hatched");
+    const stagePct = owned ? st.stagePct : 0;
+    if (stagePill) stagePill.textContent = owned ? `STAGE ${st.stage}/${st.maxStage}` : "LOCKED";
+    setTelemetryBarScale(stageBottomFill, stagePct);
+    if (stageHatched) {
+      const ticks = stageHatched.querySelectorAll(".ah-sr-stage-tick");
+      const activeCount = owned ? Math.round((st.stagePct / 100) * ticks.length) : 0;
+      for (let i = 0; i < ticks.length; i++) {
+        ticks[i].classList.toggle("is-active", i < activeCount);
+      }
+    }
 
     const elClassPill = document.getElementById("gc-class-pill");
     if (elClassPill) elClassPill.innerHTML = `<span>${car.classLabel}</span>`;
@@ -4422,20 +5608,20 @@ import {
     const elRankFill = document.getElementById("gc-rank-fill");
     if (elRankCur) elRankCur.textContent = String(st.currentRank);
     if (elRankMax) elRankMax.textContent = String(st.maxRank);
-    if (elRankFill) elRankFill.style.width = `${st.rankPct}%`;
+    if (elRankFill) setTelemetryBarScale(elRankFill, st.rankPct);
 
     const setHatchRow = (key, curPct, maxPct, text) => {
       const pot = document.getElementById(`gc-pot-${key}`);
       const fill = document.getElementById(`gc-fill-${key}`);
       const val = document.getElementById(`gc-val-${key}`);
-      if (pot) pot.style.width = `${maxPct}%`;
-      if (fill) fill.style.width = `${curPct}%`;
+      setTelemetryBarScale(pot, maxPct);
+      setTelemetryBarScale(fill, curPct);
       if (val) val.textContent = text;
     };
     setHatchRow("accel", st.accelPct, st.maxAccelPct, `${st.accelSec.toFixed(2)}s`);
-    setHatchRow("speed", st.speedPct, st.maxSpeedPct, `${st.topSpeedKmh} KM/H`);
+    setHatchRow("speed", st.speedPct, st.maxSpeedPct, formatSpeedText(st.topSpeedKmh, false));
     setHatchRow("handling", st.handlingPct, st.maxHandlingPct, `${st.handlingG.toFixed(2)}G`);
-    setHatchRow("nitro", st.nitroPct, st.maxNitroPct, `+${st.nitroBonusKmh} KM/H`);
+    setHatchRow("nitro", st.nitroPct, st.maxNitroPct, `+${formatSpeedText(st.nitroBonusKmh, false)}`);
 
     const statusPill = document.getElementById("gc-status-pill");
     if (statusPill) {
@@ -4467,6 +5653,9 @@ import {
       if (btnTok) btnTok.disabled = (profile.tokens || 0) < car.priceTokens;
     }
 
+    // Render interactive right-side Upgrade / Customize / Body Kits / Decals / Import Parts drawer
+    renderShowroomTabDrawer(car, owned);
+
     // Render filtered horizontal car thumbnail strip
     const strip = document.getElementById("gc-car-strip");
     if (!strip) return;
@@ -4486,7 +5675,7 @@ import {
         (active ? " active" : "") +
         (itemOwned ? " is-owned" : " is-locked");
       const footRight = itemOwned
-        ? `<span class="ah-car-card-price">${itemStats.topSpeedKmh} KM/H</span>`
+        ? `<span class="ah-car-card-price">${formatSpeedText(itemStats.topSpeedKmh, false)}</span>`
         : `<span class="ah-car-card-price">${formatCompactPrice(item.priceCredits)} C<em>${item.priceTokens} T</em></span>`;
       card.innerHTML = `
         ${renderCarThumbnailSvg(item)}
@@ -4499,6 +5688,11 @@ import {
           ${footRight}
         </div>
       `;
+      card.addEventListener("pointerenter", () => {
+        if (engine && typeof engine.loadRosterGlbForHeroCar === "function" && item.glbPath) {
+          engine.loadRosterGlbForHeroCar(item.glbPath, { background: true });
+        }
+      });
       card.addEventListener("click", () => selectRosterCar(item.id, { scrollIntoView: false }));
       strip.appendChild(card);
     }
@@ -4513,6 +5707,7 @@ import {
       btn.classList.toggle("is-highlighted", activeShowroomTab ? on : btn.dataset.srTab === "upgrade");
       btn.setAttribute("aria-selected", String(on));
     });
+    renderGarageCollectionScreen();
     renderShowroomDetailScreen();
   }
 
@@ -4528,8 +5723,8 @@ import {
     if (!bodyEl) return;
 
     const titles = {
-      upgrade: "STAGE UPGRADES",
-      customize: "PAINT & FINISH",
+      upgrade: "TUNING & UPGRADES",
+      customize: "LIVE 3D CUSTOMIZE",
       bodykits: "AERO BODY KITS",
       decals: "RACING DECALS",
       parts: "IMPORT PARTS",
@@ -4539,132 +5734,282 @@ import {
 
     if (activeShowroomTab === "upgrade") {
       if (!owned) {
-        bodyEl.innerHTML = `<div class="ah-sr-tray-item"><div class="ah-sr-tray-item-info"><strong>CAR LOCKED</strong><span>Purchase this car with Credits or rare Tokens first to unlock stage upgrades.</span></div></div>`;
+        bodyEl.innerHTML = `<div class="ah-sr-tray-item"><div class="ah-sr-tray-item-info"><strong>CAR LOCKED</strong><span>Purchase this car with Credits or rare Tokens first to unlock Stage 1–5 tuning upgrades.</span></div></div>`;
         return;
       }
       const upg = getRosterCarUpgrades(car.id);
-      for (const def of UPGRADE_DEFS) {
-        const lv = Math.max(0, Math.min(3, Number(upg[def.key]) || 0));
-        const maxxed = lv >= 3;
-        const crCost = UPGRADE_COSTS[lv] || 7000;
-        const tokCost = [10, 22, 40][lv] || 40;
-        const row = document.createElement("div");
-        row.className = "ah-sr-tray-item";
-        row.innerHTML = `
-          <div class="ah-sr-tray-item-info">
-            <strong>${def.name}</strong>
-            <span>LV ${lv} / 3 · ${def.stat(lv)}</span>
+      const curStats = computeCarStats(car, upg);
+      const formatCategoryStat = (statsObj, key) => {
+        if (key === "engine") return formatSpeedText(statsObj.topSpeedKmh, true);
+        if (key === "brakes") return `${statsObj.accelSec.toFixed(2)}s`;
+        if (key === "tires") return `${statsObj.handlingG.toFixed(2)}G`;
+        return `+${formatSpeedText(statsObj.nitroBonusKmh, true)}`;
+      };
+      for (const cat of UPGRADE_CATEGORIES) {
+        const lv = Math.max(0, Math.min(MAX_UPGRADE_STAGE, Number(upg[cat.key]) || 0));
+        const maxed = lv >= MAX_UPGRADE_STAGE;
+        const costInfo = maxed ? null : getUpgradeStageCost(car, cat.key, lv);
+        const isProNext = Boolean(costInfo && costInfo.isProStage5);
+        const nextUpg = maxed ? upg : { ...upg, [cat.key]: lv + 1, stageVersion: MAX_UPGRADE_STAGE };
+        const nextStats = computeCarStats(car, nextUpg);
+        const curValStr = formatCategoryStat(curStats, cat.key);
+        const nextValStr = formatCategoryStat(nextStats, cat.key);
+        const pipsHtml = [0, 1, 2, 3, 4]
+          .map((i) => `<span class="ah-sr-upg-pip${i < lv ? " is-filled" : ""}${i === 4 ? " is-pro" : ""}"></span>`)
+          .join("");
+        const card = document.createElement("div");
+        card.className = "ah-sr-upg-card" + (isProNext ? " is-pro-next" : "");
+        card.innerHTML = `
+          <div class="ah-sr-upg-head">
+            <div class="ah-sr-upg-title">
+              <strong>${cat.label}</strong>
+              <span>${isProNext ? cat.proStage5Note : cat.subtitle}</span>
+            </div>
+            <span class="ah-sr-upg-stage-tag${maxed ? " is-max" : ""}">STAGE ${lv}/${MAX_UPGRADE_STAGE}</span>
           </div>
-          ${
-            maxxed
-              ? `<span class="ah-sr-tray-badge">MAXED</span>`
-              : `<div class="ah-sr-upg-btns">
-                  <button type="button" class="ah-sr-mini-buy is-cr" data-upg-cur="credits" ${(profile.credits || 0) < crCost ? "disabled" : ""}>${formatCompactPrice(crCost)} C</button>
-                  <button type="button" class="ah-sr-mini-buy is-tok" data-upg-cur="tokens" ${(profile.tokens || 0) < tokCost ? "disabled" : ""}>${tokCost} T</button>
-                </div>`
-          }
+          <div class="ah-sr-upg-pips" aria-label="Stage ${lv} of ${MAX_UPGRADE_STAGE}">${pipsHtml}</div>
+          <div class="ah-sr-upg-foot">
+            <span class="ah-sr-upg-delta">${curValStr}${maxed ? "" : `<em>→ ${nextValStr}</em>`}</span>
+            ${
+              maxed
+                ? `<span class="ah-sr-tray-badge">MAXED</span>`
+                : `<div class="ah-sr-upg-btns">
+                    <button type="button" class="ah-sr-mini-buy is-cr" data-upg-cur="credits" ${(profile.credits || 0) < costInfo.credits ? "disabled" : ""}>${formatCompactPrice(costInfo.credits)} C</button>
+                    <button type="button" class="ah-sr-mini-buy is-tok${isProNext ? " is-pro-tok" : ""}" data-upg-cur="tokens" ${(profile.tokens || 0) < costInfo.tokens ? "disabled" : ""}>${isProNext ? "PRO " : ""}${costInfo.tokens} T</button>
+                  </div>`
+            }
+          </div>
         `;
-        row.querySelectorAll("[data-upg-cur]").forEach((b) => {
-          b.addEventListener("click", () => purchaseRosterCarUpgrade(car.id, def.key, b.dataset.upgCur));
+        card.querySelectorAll("[data-upg-cur]").forEach((b) => {
+          b.addEventListener("click", () => purchaseRosterCarUpgrade(car.id, cat.key, b.dataset.upgCur));
         });
-        bodyEl.appendChild(row);
+        bodyEl.appendChild(card);
       }
       return;
     }
 
     if (activeShowroomTab === "customize") {
-      const paints = [
-        { hex: "#2563eb", name: "COBALT" },
-        { hex: "#0d1118", name: "OBSIDIAN" },
-        { hex: "#e11d48", name: "CRIMSON" },
-        { hex: "#f59e0b", name: "GOLD" },
-        { hex: "#06b6d4", name: "ICE CYAN" },
-        { hex: "#10b981", name: "EMERALD" },
-        { hex: "#f8fafc", name: "PEARL" },
-        { hex: "#a855f7", name: "NEON VIOLET" },
-      ];
-      const h1 = document.createElement("div");
-      h1.className = "ah-sr-tray-subhead";
-      h1.textContent = "BODY PAINT";
-      bodyEl.appendChild(h1);
+      const cust = getCarCustomization(car.id);
 
-      const grid = document.createElement("div");
-      grid.className = "ah-sr-tray-swatches";
-      for (const p of paints) {
+      // 1. Paint Swatches (7 vibrant automotive colors)
+      const activePaintMeta = GARAGE_PAINT_SWATCHES.find((p) => p.hex.toLowerCase() === String(cust.paint).toLowerCase());
+      const paintSec = document.createElement("div");
+      paintSec.className = "ah-sr-cust-section";
+      paintSec.innerHTML = `
+        <div class="ah-sr-cust-head">
+          <span class="ah-sr-tray-subhead">BODY PAINT</span>
+          <span class="ah-sr-cust-val">${activePaintMeta ? activePaintMeta.name : String(cust.paint).toUpperCase()}</span>
+        </div>
+      `;
+      const paintGrid = document.createElement("div");
+      paintGrid.className = "ah-sr-paint-grid";
+      for (const p of GARAGE_PAINT_SWATCHES) {
         const sw = document.createElement("button");
         sw.type = "button";
-        sw.className = "ah-sr-swatch-btn" + (String(selectedLivery).toLowerCase() === p.hex ? " active" : "");
+        sw.className = "ah-sr-swatch-btn" + (String(cust.paint).toLowerCase() === p.hex.toLowerCase() ? " active" : "");
         sw.style.background = p.hex;
         sw.title = p.name;
+        sw.dataset.paintHex = p.hex;
         sw.setAttribute("aria-label", p.name);
         sw.addEventListener("click", () => {
-          selectedLivery = p.hex;
-          renderGarageControls();
+          const patch = { paint: p.hex };
+          if (p.suggestedFinish) patch.finish = p.suggestedFinish;
+          applyCarCustomization(car.id, patch);
+          syncA9PaintAndUnderglowUi();
           renderShowroomDetailScreen();
         });
-        grid.appendChild(sw);
+        paintGrid.appendChild(sw);
       }
-      bodyEl.appendChild(grid);
+      paintSec.appendChild(paintGrid);
+      bodyEl.appendChild(paintSec);
 
-      const h2 = document.createElement("div");
-      h2.className = "ah-sr-tray-subhead";
-      h2.textContent = "PAINT FINISH";
-      bodyEl.appendChild(h2);
-
-      const finishes = ["metallic", "matte", "chrome", "carbon", "chameleon"];
-      const curFinish = (profile.paintStudio && profile.paintStudio.finish) || "metallic";
-      for (const fin of finishes) {
+      // 2. Paint Finish Toggles (Gloss Clearcoat / Metallic / Matte)
+      const finishSec = document.createElement("div");
+      finishSec.className = "ah-sr-cust-section";
+      const activeFinishMeta = GARAGE_PAINT_FINISHES.find((f) => f.id === cust.finish) || GARAGE_PAINT_FINISHES[0];
+      finishSec.innerHTML = `
+        <div class="ah-sr-cust-head">
+          <span class="ah-sr-tray-subhead">PAINT FINISH</span>
+          <span class="ah-sr-cust-val">${activeFinishMeta.name}</span>
+        </div>
+      `;
+      const finishRow = document.createElement("div");
+      finishRow.className = "ah-sr-pill-row";
+      for (const fin of GARAGE_PAINT_FINISHES) {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "ah-sr-tray-item" + (curFinish === fin ? " active" : "");
-        btn.innerHTML = `<div class="ah-sr-tray-item-info"><strong>${fin.toUpperCase()}</strong><span>Live studio clearcoat shader</span></div><span class="ah-sr-tray-badge">${curFinish === fin ? "ACTIVE" : "APPLY"}</span>`;
+        btn.className = "ah-sr-pill-btn" + (cust.finish === fin.id ? " active" : "");
+        btn.dataset.finishId = fin.id;
+        btn.textContent = fin.id === "gloss" ? "GLOSS" : fin.name.toUpperCase();
+        btn.title = `${fin.name} — ${fin.desc}`;
         btn.addEventListener("click", () => {
-          profile.paintStudio = profile.paintStudio || {};
-          profile.paintStudio.finish = fin;
-          saveProfile();
+          applyCarCustomization(car.id, { finish: fin.id });
           syncHubGarageMetrics();
         });
-        bodyEl.appendChild(btn);
+        finishRow.appendChild(btn);
       }
+      finishSec.appendChild(finishRow);
+      bodyEl.appendChild(finishSec);
 
-      const h3 = document.createElement("div");
-      h3.className = "ah-sr-tray-subhead";
-      h3.textContent = "BRAKE CALIPER COLOR";
-      bodyEl.appendChild(h3);
-
-      const caliperColors = [
-        { hex: "#e11d48", name: "BREMBO CRIMSON" },
-        { hex: "#f59e0b", name: "CERAMIC GOLD" },
-        { hex: "#06b6d4", name: "APEX CYAN" },
-        { hex: "#10b981", name: "ACID EMERALD" },
-        { hex: "#f97316", name: "TRACK ORANGE" },
-        { hex: "#a855f7", name: "ULTRAVIOLET" },
-      ];
-      const curCaliper = String((profile.paintStudio && profile.paintStudio.caliperColor) || "#e11d48").toLowerCase();
-      const caliperGrid = document.createElement("div");
-      caliperGrid.className = "ah-sr-tray-swatches";
-      for (const c of caliperColors) {
+      // 3. Brake Calipers (Red / Cyan / Gold / Lime)
+      const calSec = document.createElement("div");
+      calSec.className = "ah-sr-cust-section";
+      const curCalHex = String(cust.caliperColor || "#e11d48").toLowerCase();
+      const activeCalMeta = GARAGE_CALIPER_COLORS.find((c) => c.hex.toLowerCase() === curCalHex) || GARAGE_CALIPER_COLORS[0];
+      calSec.innerHTML = `
+        <div class="ah-sr-cust-head">
+          <span class="ah-sr-tray-subhead">BRAKE CALIPERS</span>
+          <span class="ah-sr-cust-val">${activeCalMeta.name}</span>
+        </div>
+      `;
+      const calGrid = document.createElement("div");
+      calGrid.className = "ah-sr-caliper-grid";
+      for (const c of GARAGE_CALIPER_COLORS) {
         const sw = document.createElement("button");
         sw.type = "button";
-        sw.className = "ah-sr-swatch-btn" + (curCaliper === c.hex ? " active" : "");
+        sw.className = "ah-sr-swatch-btn" + (curCalHex === c.hex.toLowerCase() ? " active" : "");
         sw.style.background = c.hex;
-        sw.title = c.name;
-        sw.setAttribute("aria-label", c.name);
+        sw.title = `${c.name} Calipers`;
+        sw.dataset.caliperHex = c.hex;
+        sw.setAttribute("aria-label", `${c.name} Brake Calipers`);
         sw.addEventListener("click", () => {
-          profile.paintStudio = profile.paintStudio || {};
-          profile.paintStudio.caliperColor = c.hex;
-          saveProfile();
+          applyCarCustomization(car.id, { caliperColor: c.hex });
           renderShowroomDetailScreen();
         });
-        caliperGrid.appendChild(sw);
+        calGrid.appendChild(sw);
       }
-      bodyEl.appendChild(caliperGrid);
+      calSec.appendChild(calGrid);
+      bodyEl.appendChild(calSec);
+
+      // 4. Neon Underglow (Toggle + Swatches — Showroom & Races)
+      const ugSec = document.createElement("div");
+      ugSec.className = "ah-sr-cust-section";
+      const ugOn = Boolean(cust.underglowColor && cust.underglowColor !== "off");
+      const activeUgHex = ugOn ? String(cust.underglowColor).toLowerCase() : "off";
+      const ugToggleRow = document.createElement("div");
+      ugToggleRow.className = "ah-sr-toggle-row";
+      ugToggleRow.innerHTML = `
+        <div class="ah-sr-tray-item-info">
+          <strong>NEON UNDERGLOW</strong>
+          <span>${ugOn ? "Active in Showroom & Races" : "Ground glow & chassis PointLight"}</span>
+        </div>
+        <button type="button" class="ah-sr-toggle-switch${ugOn ? " is-on" : ""}" data-ug-toggle>${ugOn ? "ON" : "OFF"}</button>
+      `;
+      const ugToggleBtn = ugToggleRow.querySelector("[data-ug-toggle]");
+      if (ugToggleBtn) {
+        ugToggleBtn.addEventListener("click", () => {
+          const nextUg = ugOn ? "off" : (lastUnderglowColor || "#00f0ff");
+          applyCarCustomization(car.id, { underglowColor: nextUg });
+          syncA9PaintAndUnderglowUi();
+          renderShowroomDetailScreen();
+        });
+      }
+      ugSec.appendChild(ugToggleRow);
+
+      const ugGrid = document.createElement("div");
+      ugGrid.className = "ah-sr-ug-grid";
+      for (const u of GARAGE_UNDERGLOW_COLORS) {
+        const sw = document.createElement("button");
+        sw.type = "button";
+        const isOff = u.hex === "off";
+        sw.className =
+          "ah-sr-swatch-btn" +
+          (isOff ? " is-off-swatch" : "") +
+          (activeUgHex === u.hex.toLowerCase() ? " active" : "");
+        if (isOff) {
+          sw.textContent = "OFF";
+        } else {
+          sw.style.background = u.hex;
+          sw.style.boxShadow = `0 0 10px ${u.hex}88`;
+        }
+        sw.title = u.name;
+        sw.dataset.ugHex = u.hex;
+        sw.setAttribute("aria-label", `Underglow ${u.name}`);
+        sw.addEventListener("click", () => {
+          applyCarCustomization(car.id, { underglowColor: u.hex });
+          syncA9PaintAndUnderglowUi();
+          renderShowroomDetailScreen();
+        });
+        ugGrid.appendChild(sw);
+      }
+      ugSec.appendChild(ugGrid);
+      bodyEl.appendChild(ugSec);
+
+      // 5. Rim Finish (Chrome / Satin Black / Bronze)
+      const rimSec = document.createElement("div");
+      rimSec.className = "ah-sr-cust-section";
+      const curRim = cust.rimFinish || "chrome";
+      const activeRimMeta = GARAGE_RIM_FINISHES.find((r) => r.id === curRim) || GARAGE_RIM_FINISHES[0];
+      rimSec.innerHTML = `
+        <div class="ah-sr-cust-head">
+          <span class="ah-sr-tray-subhead">WHEEL RIM FINISH</span>
+          <span class="ah-sr-cust-val">${activeRimMeta.name}</span>
+        </div>
+      `;
+      const rimRow = document.createElement("div");
+      rimRow.className = "ah-sr-pill-row";
+      for (const r of GARAGE_RIM_FINISHES) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "ah-sr-pill-btn" + (curRim === r.id ? " active" : "");
+        btn.dataset.rimFinish = r.id;
+        btn.innerHTML = `<span class="ah-sr-rim-dot" style="background:${r.swatch}"></span><span>${r.name.toUpperCase()}</span>`;
+        btn.addEventListener("click", () => {
+          applyCarCustomization(car.id, { rimFinish: r.id });
+          renderShowroomDetailScreen();
+        });
+        rimRow.appendChild(btn);
+      }
+      rimSec.appendChild(rimRow);
+      bodyEl.appendChild(rimSec);
+
+      // 6. Visual Aero / Rear Wing & Trim Toggle
+      const wingSec = document.createElement("div");
+      wingSec.className = "ah-sr-cust-section";
+      const wingOn = Boolean(cust.rearWing);
+      const wingRow = document.createElement("div");
+      wingRow.className = "ah-sr-toggle-row";
+      wingRow.innerHTML = `
+        <div class="ah-sr-tray-item-info">
+          <strong>REAR WING &amp; AERO TRIM</strong>
+          <span>${wingOn ? "Carbon GT Wing & Front Splitter Active" : "Clean Street Rear Deck"}</span>
+        </div>
+        <button type="button" class="ah-sr-toggle-switch${wingOn ? " is-on" : ""}" data-wing-toggle>${wingOn ? "ON" : "OFF"}</button>
+      `;
+      const wingBtn = wingRow.querySelector("[data-wing-toggle]");
+      if (wingBtn) {
+        wingBtn.addEventListener("click", () => {
+          applyCarCustomization(car.id, { rearWing: !wingOn });
+          renderShowroomDetailScreen();
+        });
+      }
+      wingSec.appendChild(wingRow);
+      bodyEl.appendChild(wingSec);
       return;
     }
 
     if (activeShowroomTab === "bodykits") {
-      if (!profile.carBodyKits || typeof profile.carBodyKits !== "object") profile.carBodyKits = {};
-      const activeKit = profile.carBodyKits[car.id] || "stock";
+      const cust = getCarCustomization(car.id);
+      const activeKit = cust.aeroKit || "stock";
+
+      const wingToggle = document.createElement("div");
+      wingToggle.className = "ah-sr-toggle-row";
+      wingToggle.innerHTML = `
+        <div class="ah-sr-tray-item-info">
+          <strong>REAR WING &amp; SPLITTER TRIM</strong>
+          <span>${cust.rearWing ? "Active Carbon Aero Hardware" : "Wing Removed · Clean Deck"}</span>
+        </div>
+        <button type="button" class="ah-sr-toggle-switch${cust.rearWing ? " is-on" : ""}" data-kit-wing-toggle>${cust.rearWing ? "ON" : "OFF"}</button>
+      `;
+      const wingToggleBtn = wingToggle.querySelector("[data-kit-wing-toggle]");
+      if (wingToggleBtn) {
+        wingToggleBtn.addEventListener("click", () => {
+          applyCarCustomization(car.id, { rearWing: !cust.rearWing });
+          renderShowroomDetailScreen();
+        });
+      }
+      bodyEl.appendChild(wingToggle);
+
       for (const kit of SHOWROOM_BODY_KITS) {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -4677,10 +6022,10 @@ import {
           <span class="ah-sr-tray-badge">${activeKit === kit.id ? "EQUIPPED" : kit.tag}</span>
         `;
         btn.addEventListener("click", () => {
-          profile.carBodyKits[car.id] = kit.id;
-          selectedTuning = kit.tuning || selectedTuning;
-          window.ApexPhysics.setVehicleSpec(player, carModels, selectedVehicle, tuningModels, selectedTuning);
-          saveProfile();
+          applyCarCustomization(car.id, {
+            aeroKit: kit.id,
+            rearWing: kit.id === "stock" ? cust.rearWing : true,
+          });
           syncHubGarageMetrics();
         });
         bodyEl.appendChild(btn);
@@ -4689,8 +6034,8 @@ import {
     }
 
     if (activeShowroomTab === "decals") {
-      if (!profile.carDecals || typeof profile.carDecals !== "object") profile.carDecals = {};
-      const activeDecal = profile.carDecals[car.id] || "none";
+      const cust = getCarCustomization(car.id);
+      const activeDecal = cust.decalId || "none";
       for (const dec of SHOWROOM_DECALS) {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -4698,17 +6043,14 @@ import {
         btn.innerHTML = `
           <div class="ah-sr-tray-item-info">
             <strong>${dec.name}</strong>
-            <span>Accent stripe &amp; racing graphics</span>
+            <span>Accent trim &amp; racing graphics</span>
           </div>
           <span class="ah-sr-tray-badge">${activeDecal === dec.id ? "EQUIPPED" : dec.tag}</span>
         `;
         btn.addEventListener("click", () => {
-          profile.carDecals[car.id] = dec.id;
-          profile.paintStudio = profile.paintStudio || {};
-          profile.paintStudio.accent = dec.accent;
-          profile.paintStudio.pattern = dec.pattern;
-          if (dec.pattern === "carbon") profile.paintStudio.finish = "carbon";
-          saveProfile();
+          const patch = { decalId: dec.id, aeroTrimColor: dec.accent };
+          if (dec.pattern === "carbon") patch.finish = "matte";
+          applyCarCustomization(car.id, patch);
           syncHubGarageMetrics();
         });
         bodyEl.appendChild(btn);
@@ -4754,14 +6096,14 @@ import {
 
       const upg = getRosterCarUpgrades(car.id);
       for (const part of SHOWROOM_IMPORT_PARTS) {
-        const lv = Math.max(0, Math.min(3, Number(upg[part.id]) || 0));
-        const maxxed = lv >= 3;
+        const lv = Math.max(0, Math.min(MAX_UPGRADE_STAGE, Number(upg[part.id]) || 0));
+        const maxxed = lv >= MAX_UPGRADE_STAGE;
         const row = document.createElement("div");
         row.className = "ah-sr-tray-item";
         row.innerHTML = `
           <div class="ah-sr-tray-item-info">
             <strong>${part.name}</strong>
-            <span>${part.slot} · ${part.boostText} (LV ${lv}/3)</span>
+            <span>${part.slot} · ${part.boostText} (STAGE ${lv}/${MAX_UPGRADE_STAGE})</span>
           </div>
           ${
             !owned
@@ -4830,12 +6172,12 @@ import {
     const stagePct = owned ? st.stagePct : 0;
     if (stageLabel) stageLabel.textContent = owned ? "CAR COLLECTION" : "UNLOCK STATUS";
     if (stageReadout) stageReadout.textContent = owned ? `${ownedCount} / ${CAR_ROSTER.length}` : `${formatCompactPrice(car.priceCredits)} C · ${car.priceTokens} T`;
-    if (stageFill) stageFill.style.width = `${owned ? colPct : 0}%`;
+    setTelemetryBarScale(stageFill, owned ? colPct : 0);
     if (stagePill) stagePill.textContent = owned ? `STAGE ${st.stage}/${st.maxStage}` : "LOCKED";
-    if (stageBottomFill) stageBottomFill.style.width = `${stagePct}%`;
+    setTelemetryBarScale(stageBottomFill, stagePct);
     if (stageHatched) {
       const ticks = stageHatched.querySelectorAll(".ah-sr-stage-tick");
-      const activeCount = owned ? Math.round((st.stage / Math.max(1, st.maxStage)) * ticks.length) : 0;
+      const activeCount = owned ? Math.round((st.stagePct / 100) * ticks.length) : 0;
       for (let i = 0; i < ticks.length; i++) {
         ticks[i].classList.toggle("is-active", i < activeCount);
       }
@@ -4845,19 +6187,19 @@ import {
     const elAcV = document.getElementById("sr-val-accel");
     const elHaV = document.getElementById("sr-val-handling");
     const elNiV = document.getElementById("sr-val-nitro");
-    if (elSpV) elSpV.textContent = `${st.topSpeedKmh} km/h`;
+    if (elSpV) elSpV.textContent = formatSpeedText(st.topSpeedKmh, true);
     if (elAcV) elAcV.textContent = `${st.accelSec.toFixed(2)} s`;
     if (elHaV) elHaV.textContent = `${st.handlingG.toFixed(2)} g`;
-    if (elNiV) elNiV.textContent = `+${st.nitroBonusKmh} km/h`;
+    if (elNiV) elNiV.textContent = `+${formatSpeedText(st.nitroBonusKmh, true)}`;
 
     const bSp = document.getElementById("sr-bar-speed");
     const bAc = document.getElementById("sr-bar-accel");
     const bHa = document.getElementById("sr-bar-handling");
     const bNi = document.getElementById("sr-bar-nitro");
-    if (bSp) bSp.style.width = `${st.speedPct}%`;
-    if (bAc) bAc.style.width = `${st.accelPct}%`;
-    if (bHa) bHa.style.width = `${st.handlingPct}%`;
-    if (bNi) bNi.style.width = `${st.nitroPct}%`;
+    setTelemetryBarScale(bSp, st.speedPct);
+    setTelemetryBarScale(bAc, st.accelPct);
+    setTelemetryBarScale(bHa, st.handlingPct);
+    setTelemetryBarScale(bNi, st.nitroPct);
 
     const idxEl = document.getElementById("sr-car-index");
     if (idxEl) idxEl.textContent = `${idx + 1} / ${CAR_ROSTER.length}`;
@@ -4885,36 +6227,45 @@ import {
     renderShowroomTabDrawer(car, owned);
   }
 
-  // Wire Hub Buttons -> Garage Collection & Showroom Detail Screens
+  // Wire Hub Buttons -> Unified GARAGE Screen
   const btnHubTune = document.getElementById("btn-hub-tune");
   if (btnHubTune) {
-    btnHubTune.addEventListener("click", () => setMenuScreen("showroom-detail", { tab: "upgrade" }));
+    btnHubTune.addEventListener("click", () => setMenuScreen("garage-collection", { tab: "upgrade" }));
   }
   const btnHubShowroom = document.getElementById("btn-hub-showroom");
   if (btnHubShowroom) {
-    btnHubShowroom.addEventListener("click", () => setMenuScreen("garage-collection"));
+    btnHubShowroom.addEventListener("click", () => setMenuScreen("garage-collection", { tab: null }));
   }
 
-  // Wire Garage Collection (Image 7) Navigation, Filters, Dual Buy & Actions
+  // Wire Unified GARAGE Navigation, Filters, Dual Buy & Actions
   const btnGcBack = document.getElementById("btn-gc-back");
-  if (btnGcBack) btnGcBack.addEventListener("click", () => setMenuScreen("hub"));
+  if (btnGcBack) {
+    btnGcBack.addEventListener("click", () => {
+      const backToMp = returnToMpAfterGarage;
+      returnToMpAfterGarage = false;
+      setMenuScreen("hub");
+      if (backToMp) setA9Drawer("multiplayer");
+    });
+  }
   const btnGcMainMenu = document.getElementById("btn-gc-main-menu");
-  if (btnGcMainMenu) btnGcMainMenu.addEventListener("click", () => setMenuScreen("hub"));
-  const btnGcToShowroom = document.getElementById("btn-gc-to-showroom");
-  if (btnGcToShowroom) btnGcToShowroom.addEventListener("click", () => setMenuScreen("showroom-detail", { tab: null }));
+  if (btnGcMainMenu) {
+    btnGcMainMenu.addEventListener("click", () => {
+      returnToMpAfterGarage = false;
+      setMenuScreen("hub");
+    });
+  }
   const btnGcSettings = document.getElementById("btn-gc-settings");
   if (btnGcSettings) btnGcSettings.addEventListener("click", () => setMenuScreen("settings"));
 
-  const btnGcUpgrade = document.getElementById("btn-gc-upgrade");
-  if (btnGcUpgrade) btnGcUpgrade.addEventListener("click", () => setMenuScreen("showroom-detail", { tab: "upgrade" }));
-  const btnGcCustomize = document.getElementById("btn-gc-customize");
-  if (btnGcCustomize) btnGcCustomize.addEventListener("click", () => setMenuScreen("showroom-detail", { tab: "customize" }));
   const btnGcSelect = document.getElementById("btn-gc-select");
   if (btnGcSelect) {
     btnGcSelect.addEventListener("click", () => {
       if (isRosterCarOwned(selectedRosterCarId)) {
         selectRosterCar(selectedRosterCarId, { scrollIntoView: false });
+        const backToMp = returnToMpAfterGarage;
+        returnToMpAfterGarage = false;
         setMenuScreen("hub");
+        if (backToMp) setA9Drawer("multiplayer");
       }
     });
   }
@@ -5039,25 +6390,94 @@ import {
   }
 
   // =========================================================================
-  // SESSION 5: SETTINGS SCREEN (IMAGE 10 PARITY + 5-TIER DODO)
+  // SESSION 8: EXACT SETTINGS HUB (DODO–ULTRA, CONTROLS, AUDIO & IPAD ERGONOMICS)
   // =========================================================================
-  const DEFAULT_UI_SETTINGS = {
-    controlScheme: "tilt",
-    steerSensitivity: 75,
-    autoAccel: true,
-    horizonTilt: true,
-    units: "kmh",
-    motionBlur: true,
-    musicVolume: 85,
-    sfxVolume: 90,
-    voiceChat: false,
-  };
+  let tiltSteerAxis = 0;
+  let tiltSensorActive = false;
+  let tiltListenerBound = false;
+  let tiltStatusNote = "";
 
-  function getUiSettings() {
-    if (!profile.uiSettings || typeof profile.uiSettings !== "object") {
-      profile.uiSettings = { ...DEFAULT_UI_SETTINGS };
+  function onDeviceOrientation(ev) {
+    if (!ev || typeof ev.gamma !== "number" || typeof ev.beta !== "number") return;
+    tiltSensorActive = true;
+    const screenAngle = (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number")
+      ? window.screen.orientation.angle
+      : (typeof window.orientation === "number" ? window.orientation : 0);
+    // Landscape iPad uses beta for left/right tilt; portrait uses gamma
+    let rawDeg = ev.gamma;
+    if (screenAngle === 90) rawDeg = ev.beta;
+    else if (screenAngle === -90 || screenAngle === 270) rawDeg = -ev.beta;
+    else if (screenAngle === 180) rawDeg = -ev.gamma;
+
+    const deadzone = 2.5;
+    const maxTiltDeg = 24.0;
+    const absDeg = Math.abs(rawDeg);
+    let norm = 0;
+    if (absDeg > deadzone) {
+      norm = Math.sign(rawDeg) * Math.min(1, (absDeg - deadzone) / (maxTiltDeg - deadzone));
     }
-    return profile.uiSettings;
+    tiltSteerAxis += (norm - tiltSteerAxis) * 0.34;
+    if (touchSteerNeedle && getUiSettings().controlScheme === "tilt") {
+      touchSteerNeedle.style.left = `${(50 + tiltSteerAxis * 44).toFixed(1)}%`;
+    }
+  }
+
+  function attachTiltListener() {
+    if (tiltListenerBound || typeof window === "undefined") return;
+    if (typeof window.DeviceOrientationEvent === "undefined") {
+      tiltStatusNote = "TILT MODE · TAP PADDLES ACTIVE (NO GYRO DETECTED)";
+      return;
+    }
+    window.addEventListener("deviceorientation", onDeviceOrientation, { passive: true });
+    tiltListenerBound = true;
+    tiltStatusNote = "TILT DEVICE TO STEER · TAP PADDLES READY AS FALLBACK";
+  }
+
+  function enableTiltSteeringFromGesture() {
+    if (typeof window === "undefined" || typeof window.DeviceOrientationEvent === "undefined") {
+      tiltStatusNote = "TILT MODE · TAP PADDLES ACTIVE (NO GYRO DETECTED)";
+      syncSettingsScreenUi();
+      return;
+    }
+    if (typeof window.DeviceOrientationEvent.requestPermission === "function") {
+      window.DeviceOrientationEvent.requestPermission()
+        .then((res) => {
+          if (res === "granted") {
+            attachTiltListener();
+          } else {
+            tiltStatusNote = "GYRO PERMISSION DECLINED · TAP PADDLES ACTIVE";
+          }
+          syncSettingsScreenUi();
+        })
+        .catch(() => {
+          tiltStatusNote = "TILT MODE · TAP PADDLES READY AS FALLBACK";
+          syncSettingsScreenUi();
+        });
+    } else {
+      attachTiltListener();
+      syncSettingsScreenUi();
+    }
+  }
+
+  if (getUiSettings().controlScheme === "tilt") {
+    attachTiltListener();
+  }
+
+  function applyUiSettings(patch = {}, { persist = true } = {}) {
+    const cur = getUiSettings();
+    const merged = sanitizeUiSettings({ ...cur, ...patch });
+    profile.uiSettings = merged;
+    profile.touchAutoGas = Boolean(merged.autoAccel);
+    profile.touchSteerStyle = merged.controlScheme === "wheel" ? "wheel" : "arrows";
+    camMode = merged.cameraView;
+    if (btnCam && CAM_MODES[camMode]) btnCam.textContent = CAM_MODES[camMode].btn;
+    if (audio && typeof audio.setMusicVolume === "function") audio.setMusicVolume(merged.musicVolume);
+    if (audio && typeof audio.setSfxVolume === "function") audio.setSfxVolume(merged.sfxVolume);
+    syncSpeedUnitHud();
+    if (typeof syncTouchUi === "function") syncTouchUi();
+    if (persist) saveProfile();
+    syncSettingsScreenUi();
+    return merged;
   }
 
   function setTogglePillState(btn, on) {
@@ -5078,7 +6498,7 @@ import {
     document.querySelectorAll("#settings-screen [data-set-section]").forEach((sec) => {
       const secKey = sec.dataset.setSection;
       if (activeSettingsCat === "all") {
-        // Default view shows Controls + Graphics + Audio together just like Image 10
+        // Default Controls view shows Controls + Graphics + Audio together for quick tuning
         sec.classList.toggle("hidden", !["controls", "graphics", "audio"].includes(secKey));
       } else {
         sec.classList.toggle("hidden", secKey !== activeSettingsCat);
@@ -5089,8 +6509,20 @@ import {
   function syncSettingsScreenUi() {
     const s = getUiSettings();
     document.querySelectorAll("#set-scheme-grid [data-scheme]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.scheme === s.controlScheme);
+      const on = btn.dataset.scheme === s.controlScheme;
+      btn.classList.toggle("active", on);
+      btn.setAttribute("aria-checked", String(on));
     });
+    const schemeHint = document.getElementById("set-scheme-hint");
+    if (schemeHint) {
+      if (s.controlScheme === "tilt") {
+        schemeHint.textContent = tiltStatusNote || "TILT DEVICE TO STEER · TAP PADDLES READY AS FALLBACK";
+      } else if (s.controlScheme === "wheel") {
+        schemeHint.textContent = "INTERACTIVE VIRTUAL STEERING WHEEL · ANALOG 125° LOCK";
+      } else {
+        schemeHint.textContent = "TAP LEFT / RIGHT PADDLES · ZERO-STICK POINTER CAPTURE";
+      }
+    }
     const slSteer = document.getElementById("set-steer-sens");
     const valSteer = document.getElementById("set-steer-sens-val");
     if (slSteer) slSteer.value = String(s.steerSensitivity);
@@ -5145,36 +6577,32 @@ import {
   });
   document.querySelectorAll("#set-scheme-grid [data-scheme]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      getUiSettings().controlScheme = btn.dataset.scheme || "tilt";
-      saveProfile();
-      syncSettingsScreenUi();
+      const nextScheme = btn.dataset.scheme || "tap";
+      applyUiSettings({ controlScheme: nextScheme }, { persist: true });
+      if (nextScheme === "tilt") enableTiltSteeringFromGesture();
     });
   });
   const slSteerSens = document.getElementById("set-steer-sens");
   if (slSteerSens) {
     slSteerSens.addEventListener("input", () => {
-      getUiSettings().steerSensitivity = Number(slSteerSens.value);
-      syncSettingsScreenUi();
+      applyUiSettings({ steerSensitivity: Number(slSteerSens.value) }, { persist: false });
+    });
+    slSteerSens.addEventListener("change", () => {
+      applyUiSettings({ steerSensitivity: Number(slSteerSens.value) }, { persist: true });
     });
   }
   const btnSetAutoAccel = document.getElementById("btn-set-autoaccel");
   if (btnSetAutoAccel) {
     btnSetAutoAccel.addEventListener("click", () => {
       const s = getUiSettings();
-      s.autoAccel = !s.autoAccel;
-      profile.touchAutoGas = s.autoAccel;
-      syncTouchUi();
-      saveProfile();
-      syncSettingsScreenUi();
+      applyUiSettings({ autoAccel: !s.autoAccel }, { persist: true });
     });
   }
   const btnSetHorizonTilt = document.getElementById("btn-set-horizontilt");
   if (btnSetHorizonTilt) {
     btnSetHorizonTilt.addEventListener("click", () => {
       const s = getUiSettings();
-      s.horizonTilt = !s.horizonTilt;
-      saveProfile();
-      syncSettingsScreenUi();
+      applyUiSettings({ horizonTilt: !s.horizonTilt }, { persist: true });
     });
   }
   document.querySelectorAll("#set-gfx-seg [data-set-qual]").forEach((btn) => {
@@ -5184,49 +6612,48 @@ import {
   });
   document.querySelectorAll("#set-units-seg [data-set-unit]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      getUiSettings().units = btn.dataset.setUnit === "mph" ? "mph" : "kmh";
-      saveProfile();
-      syncSettingsScreenUi();
+      const nextUnit = btn.dataset.setUnit === "mph" ? "mph" : "kmh";
+      applyUiSettings({ units: nextUnit }, { persist: true });
+      syncHubGarageMetrics();
+      renderGarageSelectorScreen();
+      renderShowroomDetailScreen();
     });
   });
   const btnSetMotionBlur = document.getElementById("btn-set-motionblur");
   if (btnSetMotionBlur) {
     btnSetMotionBlur.addEventListener("click", () => {
       const s = getUiSettings();
-      s.motionBlur = !s.motionBlur;
-      saveProfile();
-      syncSettingsScreenUi();
+      applyUiSettings({ motionBlur: !s.motionBlur }, { persist: true });
     });
   }
   document.querySelectorAll("#set-cam-seg [data-set-cam]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      camMode = Number(btn.dataset.setCam) || 0;
-      syncSettingsScreenUi();
+      applyCameraView(Number(btn.dataset.setCam) || 0, { silent: true, persist: true });
     });
   });
   const slMusicVol = document.getElementById("set-music-vol");
   if (slMusicVol) {
     slMusicVol.addEventListener("input", () => {
-      getUiSettings().musicVolume = Number(slMusicVol.value);
-      syncSettingsScreenUi();
+      applyUiSettings({ musicVolume: Number(slMusicVol.value) }, { persist: false });
+    });
+    slMusicVol.addEventListener("change", () => {
+      applyUiSettings({ musicVolume: Number(slMusicVol.value) }, { persist: true });
     });
   }
   const slSfxVol = document.getElementById("set-sfx-vol");
   if (slSfxVol) {
     slSfxVol.addEventListener("input", () => {
-      const val = Number(slSfxVol.value);
-      getUiSettings().sfxVolume = val;
-      if (audio && typeof audio.setMuted === "function") audio.setMuted(val <= 0);
-      syncSettingsScreenUi();
+      applyUiSettings({ sfxVolume: Number(slSfxVol.value) }, { persist: false });
+    });
+    slSfxVol.addEventListener("change", () => {
+      applyUiSettings({ sfxVolume: Number(slSfxVol.value) }, { persist: true });
     });
   }
   const btnSetVoice = document.getElementById("btn-set-voice");
   if (btnSetVoice) {
     btnSetVoice.addEventListener("click", () => {
       const s = getUiSettings();
-      s.voiceChat = !s.voiceChat;
-      saveProfile();
-      syncSettingsScreenUi();
+      applyUiSettings({ voiceChat: !s.voiceChat }, { persist: true });
     });
   }
   document.querySelectorAll("#set-trans-seg [data-set-trans]").forEach((btn) => {
@@ -5255,37 +6682,140 @@ import {
   const btnSetDefaults = document.getElementById("btn-set-defaults");
   if (btnSetDefaults) {
     btnSetDefaults.addEventListener("click", () => {
-      profile.uiSettings = { ...DEFAULT_UI_SETTINGS };
       profile.manualTransmission = false;
       profile.touchMode = "auto";
-      profile.touchAutoGas = true;
       showRacingLine = false;
-      camMode = 0;
+      tiltSteerAxis = 0;
+      applyUiSettings({ ...DEFAULT_UI_SETTINGS }, { persist: true });
       setGraphicsPreset("medium");
       refreshTransmissionUi();
-      syncTouchUi();
-      saveProfile();
-      syncSettingsScreenUi();
+      syncHubGarageMetrics();
+      renderGarageSelectorScreen();
+      renderShowroomDetailScreen();
       showProfileToast("SETTINGS", "DEFAULTS RESTORED");
     });
   }
   const btnSetSave = document.getElementById("btn-set-save");
   if (btnSetSave) {
     btnSetSave.addEventListener("click", () => {
-      saveProfile();
-      showProfileToast("SETTINGS APPLIED", `${(engine.getQuality() || "medium").toUpperCase()} GRAPHICS · SAVED`);
+      applyUiSettings(getUiSettings(), { persist: true });
+      showProfileToast("SETTINGS APPLIED", `${(engine.getQuality() || "medium").toUpperCase()} GRAPHICS · ${getSpeedUnitLabel(false)} · SAVED`);
       setMenuScreen(previousMenuScreen && previousMenuScreen !== "settings" ? previousMenuScreen : "hub");
     });
   }
 
   // =========================================================================
-  // SESSION 5: CAREER 4-MAP CHAMPIONSHIP & SEASON EVENTS / DAILY CHALLENGES
+  // SESSION 9: EXACT CAREER MODE (SEASONS 1–6 · 180 STARS · 6 EVENT MODES)
   // =========================================================================
+  function getCareerProgress() {
+    if (!profile.careerProgress || typeof profile.careerProgress !== "object") {
+      profile.careerProgress = { eventStars: {}, claimedSweeps: {}, claimedSeasonRewards: {} };
+    }
+    if (!profile.careerProgress.eventStars || typeof profile.careerProgress.eventStars !== "object") {
+      profile.careerProgress.eventStars = {};
+    }
+    if (!profile.careerProgress.claimedSweeps || typeof profile.careerProgress.claimedSweeps !== "object") {
+      profile.careerProgress.claimedSweeps = {};
+    }
+    if (!profile.careerProgress.claimedSeasonRewards || typeof profile.careerProgress.claimedSeasonRewards !== "object") {
+      profile.careerProgress.claimedSeasonRewards = {};
+    }
+    return profile.careerProgress;
+  }
+
   function getClaimedChallenges() {
     if (!profile.claimedChallenges || typeof profile.claimedChallenges !== "object") {
       profile.claimedChallenges = {};
     }
     return profile.claimedChallenges;
+  }
+
+  function getSelectedSeasonObj() {
+    return CAREER_SEASONS.find((s) => s.seasonNum === selectedCareerSeasonNum) || CAREER_SEASONS[0];
+  }
+
+  function getSelectedCareerEventObj() {
+    const season = getSelectedSeasonObj();
+    return season.events.find((e) => e.id === selectedCareerEventId) || season.events[0];
+  }
+
+  function completeCareerEvent(eventObj, metrics = {}) {
+    const ev = typeof eventObj === "string" ? getCareerEventById(eventObj) : (eventObj || getSelectedCareerEventObj());
+    const cp = getCareerProgress();
+    const evalRes = evaluateCareerEventStars(ev, metrics);
+    const earnedStars = evalRes.stars;
+    const prevStars = Math.max(0, Math.min(5, Math.floor(Number(cp.eventStars[ev.id]) || 0)));
+    if (earnedStars > prevStars) {
+      cp.eventStars[ev.id] = earnedStars;
+    }
+    const totalStars = getCareerTotalStars(cp);
+    profile.careerStars = totalStars;
+
+    // Steady Credits per race; rare Tokens strictly for first-time 5-star event sweeps
+    const creditsAwarded = Math.round((ev.rewardCredits * (0.45 + earnedStars * 0.15)) / 50) * 50;
+    const xpAwarded = 320 + earnedStars * 180;
+    let tokensAwarded = 0;
+    let isNewSweep = false;
+    if (earnedStars >= 5 && !cp.claimedSweeps[ev.id]) {
+      cp.claimedSweeps[ev.id] = true;
+      tokensAwarded = ev.sweepTokens;
+      isNewSweep = true;
+    }
+
+    const toastSubtitle = tokensAwarded > 0
+      ? `★★★★★ 5-STAR SWEEP! +${creditsAwarded.toLocaleString()} C · +${tokensAwarded} RARE T`
+      : `${"★".repeat(earnedStars)}${"☆".repeat(5 - earnedStars)} · +${creditsAwarded.toLocaleString()} C`;
+    awardProgress(xpAwarded, creditsAwarded, [ev.title, toastSubtitle], tokensAwarded);
+    saveProfile();
+    renderCareerScreen();
+    return {
+      eventId: ev.id,
+      stars: earnedStars,
+      prevStars,
+      creditsAwarded,
+      xpAwarded,
+      tokensAwarded,
+      isNewSweep,
+      totalStars,
+      objectivesPassed: evalRes.objectivesPassed,
+    };
+  }
+
+  function claimSeasonMilestone(seasonNum) {
+    const season = CAREER_SEASONS.find((s) => s.seasonNum === Number(seasonNum)) || getSelectedSeasonObj();
+    const cp = getCareerProgress();
+    const seasonStars = getCareerSeasonStars(season, cp);
+    if (cp.claimedSeasonRewards[season.id]) {
+      return { ok: false, reason: "already_claimed" };
+    }
+    if (seasonStars < season.milestoneStarsRequired) {
+      return { ok: false, reason: "not_enough_stars" };
+    }
+    cp.claimedSeasonRewards[season.id] = true;
+    awardProgress(
+      1200,
+      season.milestoneCredits,
+      [`SEASON ${season.seasonNum} MILESTONE!`, `+${season.milestoneCredits.toLocaleString()} C · +${season.milestoneTokens} RARE T`],
+      season.milestoneTokens
+    );
+    saveProfile();
+    renderCareerScreen();
+    return { ok: true, credits: season.milestoneCredits, tokens: season.milestoneTokens };
+  }
+
+  function selectCareerSeason(seasonNum) {
+    const target = CAREER_SEASONS.find((s) => s.seasonNum === Number(seasonNum)) || CAREER_SEASONS[0];
+    selectedCareerSeasonNum = target.seasonNum;
+    selectedCareerEventId = target.events[0].id;
+    renderCareerScreen();
+  }
+
+  function selectCareerEvent(eventId) {
+    const ev = getCareerEventById(eventId);
+    if (!ev) return;
+    selectedCareerSeasonNum = ev.seasonNum;
+    selectedCareerEventId = ev.id;
+    renderCareerScreen();
   }
 
   function setCareerTab(tab) {
@@ -5295,60 +6825,142 @@ import {
       btn.classList.toggle("active", on);
       btn.setAttribute("aria-selected", String(on));
     });
+    const seasonBar = document.getElementById("career-season-bar");
     const seriesGrid = document.getElementById("career-series-grid");
     const eventsGrid = document.getElementById("career-events-grid");
+    if (seasonBar) seasonBar.classList.toggle("hidden", activeCareerTab !== "series");
     if (seriesGrid) seriesGrid.classList.toggle("hidden", activeCareerTab !== "series");
     if (eventsGrid) eventsGrid.classList.toggle("hidden", activeCareerTab !== "events");
   }
 
   function syncCareerFooterUi() {
-    const sel = CAREER_SERIES.find((s) => s.id === selectedCareerSeriesId) || CAREER_SERIES[0];
+    const cp = getCareerProgress();
+    const season = getSelectedSeasonObj();
+    const ev = getSelectedCareerEventObj();
+    const unlocked = isCareerEventUnlocked(season, ev.index, cp);
+    const earned = Math.max(0, Math.min(5, Math.floor(Number(cp.eventStars[ev.id]) || 0)));
+
     const elKicker = document.getElementById("career-sel-kicker");
     const elTitle = document.getElementById("career-sel-title");
-    if (elKicker) elKicker.textContent = `${sel.chapter} · ${selectedCareerMode.toUpperCase()} · ${selectedCareerTod.toUpperCase()}`;
-    if (elTitle) elTitle.textContent = `${sel.name} — ${sel.subtitle}`;
-    document.querySelectorAll("#career-mode-seg [data-career-mode]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.careerMode === selectedCareerMode);
-    });
-    document.querySelectorAll("#career-tod-seg [data-career-tod]").forEach((btn) => {
-      btn.classList.toggle("active", btn.dataset.careerTod === selectedCareerTod);
-    });
+    const elObjs = document.getElementById("career-sel-objectives");
+    const elLaunch = document.getElementById("btn-career-launch");
+
+    if (elKicker) {
+      elKicker.textContent = `${ev.eventCode} · ${ev.modeLabel} · ${ev.location} · CLASS ${ev.recommendedClass}+`;
+    }
+    if (elTitle) {
+      elTitle.textContent = ev.title;
+    }
+    if (elObjs) {
+      elObjs.innerHTML = ev.objectives.map((txt, idx) => {
+        const done = idx < earned;
+        return `<span class="ah-career-obj-chip ${done ? "is-done" : ""}">${done ? "★" : "☆"} ${txt}</span>`;
+      }).join("");
+    }
+    if (elLaunch) {
+      elLaunch.disabled = !unlocked;
+      const span = elLaunch.querySelector("span");
+      if (span) {
+        span.textContent = unlocked ? "START EVENT ›" : "LOCKED";
+      }
+    }
   }
 
   function renderCareerScreen() {
+    const cp = getCareerProgress();
+    const totalStars = getCareerTotalStars(cp);
+    profile.careerStars = totalStars;
+
+    const starsTotalEl = document.getElementById("career-stars-total");
+    if (starsTotalEl) starsTotalEl.textContent = `STARS: ${totalStars} / ${CAREER_TOTAL_STARS}`;
+
+    const season = getSelectedSeasonObj();
+    const seasonUnlocked = isCareerSeasonUnlocked(season, cp);
+    const seasonStars = getCareerSeasonStars(season, cp);
+    const seasonClaimed = Boolean(cp.claimedSeasonRewards[season.id]);
+    const milestoneReady = seasonUnlocked && !seasonClaimed && seasonStars >= season.milestoneStarsRequired;
+
+    const seasonTabsEl = document.getElementById("career-season-tabs");
+    if (seasonTabsEl) {
+      seasonTabsEl.innerHTML = CAREER_SEASONS.map((s) => {
+        const sUnlocked = isCareerSeasonUnlocked(s, cp);
+        const sStars = getCareerSeasonStars(s, cp);
+        const sComplete = sStars >= s.milestoneStarsRequired;
+        const active = s.seasonNum === season.seasonNum;
+        const statusGlyph = !sUnlocked ? "🔒" : sComplete ? "✓" : `★ ${sStars}/30`;
+        return `<button class="ah-season-tab ${active ? "active" : ""} ${sComplete ? "is-completed" : ""} ${!sUnlocked ? "is-locked" : ""}" type="button" role="tab" aria-selected="${active}" data-season-num="${s.seasonNum}" title="${sUnlocked ? s.subtitle : s.unlockHint}">
+          <span class="ah-season-tab-top">
+            <span>SEASON ${s.seasonNum}</span>
+            <span>${statusGlyph}</span>
+          </span>
+          <span class="ah-season-tab-name">${s.name}</span>
+        </button>`;
+      }).join("");
+      seasonTabsEl.querySelectorAll("[data-season-num]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          selectCareerSeason(Number(btn.dataset.seasonNum) || 1);
+        });
+      });
+    }
+
+    const sTitleEl = document.getElementById("career-season-title");
+    const sSubEl = document.getElementById("career-season-sub");
+    const sFillEl = document.getElementById("career-season-fill");
+    const sClaimBtn = document.getElementById("btn-claim-season-milestone");
+    if (sTitleEl) sTitleEl.textContent = `SEASON ${season.seasonNum} · ${season.name}`;
+    if (sSubEl) {
+      sSubEl.textContent = seasonUnlocked
+        ? `${season.subtitle} · ${seasonStars} / 30 ★`
+        : `${season.unlockHint} (YOU HAVE ${totalStars} ★)`;
+    }
+    if (sFillEl) {
+      const ratio = Math.max(0, Math.min(1, seasonStars / 30));
+      sFillEl.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    }
+    if (sClaimBtn) {
+      sClaimBtn.classList.toggle("is-ready", milestoneReady);
+      sClaimBtn.disabled = !milestoneReady;
+      sClaimBtn.textContent = seasonClaimed
+        ? `SEASON ${season.seasonNum} CLAIMED ✓`
+        : milestoneReady
+          ? `CLAIM +${season.milestoneTokens} T & +${(season.milestoneCredits / 1000).toFixed(0)}K C`
+          : `MILESTONE ${season.milestoneStarsRequired}★ · +${season.milestoneTokens} T`;
+    }
+
     const seriesGrid = document.getElementById("career-series-grid");
     if (seriesGrid) {
-      seriesGrid.innerHTML = CAREER_SERIES.map((item) => {
-        const active = item.id === selectedCareerSeriesId;
-        const stars = "★".repeat(item.starsEarned) + "☆".repeat(Math.max(0, item.starsTotal - item.starsEarned));
-        return `<button class="ah-career-card ${active ? "active" : ""}" type="button" role="option" aria-selected="${active}" data-series-id="${item.id}">
+      seriesGrid.innerHTML = season.events.map((ev) => {
+        const active = ev.id === selectedCareerEventId;
+        const unlocked = isCareerEventUnlocked(season, ev.index, cp);
+        const earned = Math.max(0, Math.min(5, Math.floor(Number(cp.eventStars[ev.id]) || 0)));
+        const swept = Boolean(cp.claimedSweeps[ev.id]);
+        const stars = "★".repeat(earned) + "☆".repeat(Math.max(0, 5 - earned));
+        const statusClass = !unlocked ? "is-locked" : earned > 0 ? "is-done" : "is-new";
+        const statusText = !unlocked ? "LOCKED" : earned >= 5 ? "5★ SWEPT" : earned > 0 ? "COMPLETED" : "NEW EVENT!";
+        return `<button class="ah-career-card ${active ? "active" : ""} ${!unlocked ? "is-locked" : ""}" type="button" role="option" aria-selected="${active}" data-career-event-id="${ev.id}">
           <div class="ah-career-card-banner">
-            ${renderCareerBannerSvg(item)}
-            <span class="ah-career-chapter-pill">${item.chapter}</span>
-            <span class="ah-career-class-pill">${item.recommendedClass}</span>
+            ${renderCareerEventArtSvg(ev)}
+            <span class="ah-career-chapter-pill" style="border-color:${ev.modeColor};color:${ev.modeColor}">${ev.modeLabel}</span>
+            <span class="ah-career-class-pill">CLASS ${ev.recommendedClass}</span>
+            <span class="ah-career-status-pill ${statusClass}">${statusText}</span>
           </div>
           <div class="ah-career-card-body">
-            <strong class="ah-career-map-name">${item.name}</strong>
-            <span class="ah-career-map-sub">${item.subtitle}</span>
-            <span class="ah-career-map-dist">${item.distanceLabel}</span>
+            <strong class="ah-career-map-name">${ev.title}</strong>
+            <span class="ah-career-map-sub">${ev.eventCode} · ${ev.location} · REC ${ev.recommendedRank}</span>
+            <span class="ah-career-map-dist">${CAREER_MODES[ev.mode]?.summary || ""}</span>
             <div class="ah-career-card-foot">
-              <span class="ah-career-stars" aria-label="${item.starsEarned} of ${item.starsTotal} stars">${stars}</span>
+              <span class="ah-career-stars" aria-label="${earned} of 5 stars">${stars}</span>
               <span class="ah-career-payout">
-                <span class="is-cr">+${item.rewardCredits.toLocaleString()} C</span>
-                <span class="is-tok">+${item.rewardTokens} T</span>
+                <span class="is-cr">+${ev.rewardCredits.toLocaleString()} C</span>
+                <span class="is-tok">${swept ? "5★ ✓" : `5★ +${ev.sweepTokens} T`}</span>
               </span>
             </div>
           </div>
         </button>`;
       }).join("");
-      seriesGrid.querySelectorAll("[data-series-id]").forEach((btn) => {
+      seriesGrid.querySelectorAll("[data-career-event-id]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const picked = CAREER_SERIES.find((s) => s.id === btn.dataset.seriesId);
-          if (!picked) return;
-          selectedCareerSeriesId = picked.id;
-          selectedCareerMode = picked.defaultMode;
-          selectedCareerTod = picked.defaultTod;
-          renderCareerScreen();
+          selectCareerEvent(btn.dataset.careerEventId);
         });
       });
     }
@@ -5399,6 +7011,7 @@ import {
         btn.addEventListener("click", () => {
           const ev = DAILY_CHALLENGES.find((d) => d.id === btn.dataset.playEv);
           if (!ev) return;
+          pendingCareerEvent = null;
           if (worldModel.circuits && worldModel.circuits[ev.circuitKey]) {
             switchCircuit(ev.circuitKey, false);
           }
@@ -5423,29 +7036,54 @@ import {
   document.querySelectorAll("#career-tabs [data-career-tab]").forEach((btn) => {
     btn.addEventListener("click", () => setCareerTab(btn.dataset.careerTab));
   });
-  document.querySelectorAll("#career-mode-seg [data-career-mode]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      selectedCareerMode = btn.dataset.careerMode || "circuit";
-      syncCareerFooterUi();
+  const btnClaimSeasonMilestone = document.getElementById("btn-claim-season-milestone");
+  if (btnClaimSeasonMilestone) {
+    btnClaimSeasonMilestone.addEventListener("click", () => {
+      claimSeasonMilestone(selectedCareerSeasonNum);
     });
-  });
-  document.querySelectorAll("#career-tod-seg [data-career-tod]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      selectedCareerTod = btn.dataset.careerTod || "dusk";
-      syncCareerFooterUi();
+  }
+  const btnCareerPrev = document.getElementById("btn-career-prev");
+  if (btnCareerPrev) {
+    btnCareerPrev.addEventListener("click", () => {
+      const season = getSelectedSeasonObj();
+      const idx = Math.max(0, season.events.findIndex((e) => e.id === selectedCareerEventId));
+      const prevIdx = (idx - 1 + season.events.length) % season.events.length;
+      selectCareerEvent(season.events[prevIdx].id);
     });
-  });
+  }
+  const btnCareerNext = document.getElementById("btn-career-next");
+  if (btnCareerNext) {
+    btnCareerNext.addEventListener("click", () => {
+      const season = getSelectedSeasonObj();
+      const idx = Math.max(0, season.events.findIndex((e) => e.id === selectedCareerEventId));
+      const nextIdx = (idx + 1) % season.events.length;
+      selectCareerEvent(season.events[nextIdx].id);
+    });
+  }
+  const btnCareerSelectVehicle = document.getElementById("btn-career-select-vehicle");
+  if (btnCareerSelectVehicle) {
+    btnCareerSelectVehicle.addEventListener("click", () => {
+      setMenuScreen("garage");
+    });
+  }
   const btnCareerLaunch = document.getElementById("btn-career-launch");
   if (btnCareerLaunch) {
     btnCareerLaunch.addEventListener("click", () => {
-      const sel = CAREER_SERIES.find((s) => s.id === selectedCareerSeriesId) || CAREER_SERIES[0];
-      if (worldModel.circuits && worldModel.circuits[sel.circuitKey]) {
-        switchCircuit(sel.circuitKey, false);
+      const cp = getCareerProgress();
+      const season = getSelectedSeasonObj();
+      const ev = getSelectedCareerEventObj();
+      if (!isCareerEventUnlocked(season, ev.index, cp)) {
+        showProfileToast("EVENT LOCKED", season.unlockHint || "EARN STARS IN PREVIOUS EVENTS");
+        return;
       }
-      if (worldModel.timePresets && worldModel.timePresets[selectedCareerTod]) {
-        todPreset = selectedCareerTod;
+      if (worldModel.circuits && worldModel.circuits[ev.circuitKey]) {
+        switchCircuit(ev.circuitKey, false);
       }
-      selectedPlayMode = selectedCareerMode || "circuit";
+      if (worldModel.timePresets && worldModel.timePresets[ev.tod]) {
+        todPreset = ev.tod;
+      }
+      pendingCareerEvent = ev;
+      selectedPlayMode = ev.playMode || "circuit";
       if (!isRosterCarOwned(selectedRosterCarId)) selectRosterCar(equippedOwnedCarId);
       setMenuScreen("hub");
       triggerRaceLaunchTransition(selectedPlayMode);
@@ -5480,8 +7118,32 @@ import {
     setGcFilter: (cls) => setGcFilter(cls),
     setShowroomTab: (tab) => setShowroomTab(tab),
     setSettingsCategory: (cat) => setSettingsCategory(cat),
+    getUiSettings: () => ({ ...getUiSettings() }),
+    applyUiSettings: (patch) => applyUiSettings(patch, { persist: true }),
+    setCameraView: (idx) => applyCameraView(idx, { silent: true, persist: true }),
+    formatSpeedText: (kmh, lower) => formatSpeedText(kmh, lower),
     setCareerTab: (tab) => setCareerTab(tab),
+    selectCareerSeason: (num) => selectCareerSeason(num),
+    selectCareerEvent: (id) => selectCareerEvent(id),
+    claimSeasonMilestone: (num) => claimSeasonMilestone(num),
+    completeCareerEventForTest: (id, metrics) => completeCareerEvent(id, metrics),
+    getCareerState: () => ({
+      selectedSeasonNum: selectedCareerSeasonNum,
+      selectedEventId: selectedCareerEventId,
+      totalStars: getCareerTotalStars(getCareerProgress()),
+      maxStars: CAREER_TOTAL_STARS,
+      seasonsCount: CAREER_SEASONS.length,
+      eventsCount: getAllCareerEvents().length,
+      progress: getCareerProgress(),
+    }),
     upgradeCar: (id, key, cur) => purchaseRosterCarUpgrade(id, key, cur),
+    getCarCustomization: (id) => getCarCustomization(id || selectedRosterCarId),
+    customizeCar: (id, patch) => {
+      const res = applyCarCustomization(id || selectedRosterCarId, patch);
+      syncA9PaintAndUnderglowUi();
+      syncHubGarageMetrics();
+      return res;
+    },
   };
   const btnOpenAccHub = document.getElementById("btn-open-accolades-hub");
   if (btnOpenAccHub) {
@@ -5493,8 +7155,7 @@ import {
   }
   document.querySelectorAll("#garage-finish-row [data-gfinish]").forEach((btn) => {
     btn.addEventListener("click", () => {
-      profile.paintStudio.finish = btn.dataset.gfinish || "metallic";
-      saveProfile();
+      applyCarCustomization(selectedRosterCarId, { finish: btn.dataset.gfinish || "metallic" });
       syncHubGarageMetrics();
     });
   });
@@ -5629,8 +7290,9 @@ import {
   if (btnHudRace) {
     btnHudRace.addEventListener("click", (e) => {
       e.currentTarget.blur();
-      if (net.isConnected()) {
+      if (net.isConnected() && typeof net.isInRoom === "function" && net.isInRoom()) {
         net.startRace({ mpMode: "custom_race", customLaps: selectedCustomLaps, elimIntervalSec: selectedElimIntervalSec });
+        return;
       }
       launchMpModeLocally("custom_race", { localStartTs: Date.now() + 3100, laps: selectedCustomLaps });
     });
@@ -5919,7 +7581,23 @@ import {
     });
   }
   const btnFinTitle = document.getElementById("btn-fin-title");
-  if (btnFinTitle) btnFinTitle.addEventListener("click", () => setMode("title"));
+  if (btnFinTitle) {
+    btnFinTitle.addEventListener("click", () => {
+      setMode("title");
+      setA9Drawer(null);
+    });
+  }
+  const btnFinLobby = document.getElementById("btn-fin-lobby");
+  if (btnFinLobby) {
+    btnFinLobby.addEventListener("click", () => {
+      setMode("title");
+      if (typeof openMultiplayerModal === "function") {
+        openMultiplayerModal();
+      } else if (multiplayerModal) {
+        multiplayerModal.classList.remove("hidden");
+      }
+    });
+  }
 
   if (btnMenu) {
     btnMenu.addEventListener("click", (e) => {
@@ -6164,7 +7842,12 @@ import {
 
   function syncTouchUi() {
     const active = isTouchHudActive();
+    const uiSet = getUiSettings();
     document.body.classList.toggle("touch-hud-active", active);
+    if (touchPadEl) {
+      touchPadEl.dataset.controlScheme = uiSet.controlScheme || "tap";
+      touchPadEl.dataset.autoAccel = String(Boolean(uiSet.autoAccel));
+    }
     if (btnTouch) {
       btnTouch.classList.toggle("active", active);
       btnTouch.textContent = "TOUCH";
@@ -6185,7 +7868,7 @@ import {
     }
     if (touchAutoGasBtn) {
       touchAutoGasBtn.textContent = "AUTO-GAS";
-      touchAutoGasBtn.classList.toggle("active", Boolean(profile.touchAutoGas));
+      touchAutoGasBtn.classList.toggle("active", Boolean(uiSet.autoAccel));
     }
   }
 
@@ -6318,9 +8001,8 @@ import {
   if (touchSteerStyleBtn) {
     touchSteerStyleBtn.addEventListener("click", (e) => {
       e.currentTarget.blur();
-      profile.touchSteerStyle = profile.touchSteerStyle === "wheel" ? "arrows" : "wheel";
-      saveProfile();
-      syncTouchUi();
+      const nextScheme = getUiSettings().controlScheme === "wheel" ? "tap" : "wheel";
+      applyUiSettings({ controlScheme: nextScheme }, { persist: true });
     });
   }
 
@@ -6334,9 +8016,7 @@ import {
   if (touchAutoGasBtn) {
     touchAutoGasBtn.addEventListener("click", (e) => {
       e.currentTarget.blur();
-      profile.touchAutoGas = !profile.touchAutoGas;
-      saveProfile();
-      syncTouchUi();
+      applyUiSettings({ autoAccel: !getUiSettings().autoAccel }, { persist: true });
     });
   }
 
@@ -6476,13 +8156,21 @@ import {
       }
     }
 
-    // Sync Top-Right Ping Readout
+    // Sync Top-Right LAN Latency Readout & 4-Bar Dynamic Signal Meter
     if (a9PingVal && hudPing) {
       const rawPing = (hudPing.textContent || "0 ms").trim().toUpperCase();
-      a9PingVal.textContent = rawPing === "0 MS" ? "LOCAL" : rawPing.replace(/\s+/g, "");
+      const msMatch = rawPing.match(/(\d+)/);
+      const liveConnected = Boolean(net && typeof net.isConnected === "function" && net.isConnected());
+      const pingMs = msMatch ? Number(msMatch[1]) : (liveConnected && net.getPingMs ? net.getPingMs() : 0);
+      a9PingVal.textContent = (pingMs > 0 || liveConnected) ? `${Math.max(1, pingMs)}MS` : "LOCAL";
+      if (a9HudConn) {
+        const bars = pingMs <= 45 ? 4 : pingMs <= 95 ? 3 : pingMs <= 160 ? 2 : 1;
+        a9HudConn.dataset.bars = String(bars);
+      }
     }
 
-    hudSpeed.textContent = String(Math.round(player.speedKmh));
+    hudSpeed.textContent = String(convertSpeedUnit(player.speedKmh));
+    if (hudSpeedUnit) hudSpeedUnit.textContent = getSpeedUnitLabel(false);
     hudGear.textContent = player.gear === -1 ? "R" : String(player.gear);
 
     if (player.sectorDeltaFlash > 0) {
@@ -6497,7 +8185,7 @@ import {
     const isRedline = rpmFrac > 0.85;
     if (tachArc) {
       tachArc.setAttribute("stroke-dashoffset", String((240 * (1 - rpmFrac)).toFixed(1)));
-      tachArc.setAttribute("stroke", isRedline ? "#FFE600" : "#FFFFFF");
+      tachArc.setAttribute("stroke", isRedline ? "#F43F5E" : rpmFrac > 0.68 ? "#F59E0B" : "#00E5FF");
     }
     if (hudRpmVal) {
       hudRpmVal.textContent = `${Math.round(player.rpm || 950).toLocaleString()} RPM`;
@@ -6544,7 +8232,7 @@ import {
     if (hudNitroPct) hudNitroPct.textContent = `${Math.round(nitroPct)}%`;
     const nitroLive = Boolean(player.nitroActive || (player.nitroShockwave || 0) > 0.12);
     if (hudNitroState) {
-      hudNitroState.textContent = nitroLive ? "PERFECT NITRO" : nitroPct >= 95 ? "FULL CHARGE" : nitroPct >= 15 ? "READY" : "RECHARGING";
+      hudNitroState.textContent = nitroLive ? "ACTIVE" : nitroPct >= 95 ? "FULL" : nitroPct >= 15 ? "READY" : "CHARGE";
     }
     if (hudNitroPlasma) {
       hudNitroPlasma.classList.toggle("boosting", nitroLive);
@@ -6553,36 +8241,118 @@ import {
     if (hudLayer) {
       hudLayer.classList.toggle("nitro-live", nitroLive);
     }
+    const nitroTouchBtn = document.getElementById("t-nitro");
+    if (nitroTouchBtn) {
+      nitroTouchBtn.classList.toggle("is-charged", nitroPct >= 25);
+      nitroTouchBtn.classList.toggle("is-full", nitroPct >= 95);
+      nitroTouchBtn.classList.toggle("is-boosting", nitroLive);
+    }
 
-    // Update Top-Center Curved 24-Tick Segmented Nitro Arc
-    if (a9NitroTicks.length > 0) {
-      const litTicks = Math.ceil((nitroPct / 100) * a9NitroTicks.length);
-      const pulsePhase = Math.floor(performance.now() / 85) % 4;
-      for (let i = 0; i < a9NitroTicks.length; i++) {
-        const tick = a9NitroTicks[i];
-        const on = nitroPct > 1 && i < litTicks;
-        if (!on) {
-          tick.setAttribute("class", "a9-nitro-tick");
-        } else if (nitroLive && (i + pulsePhase) % 4 === 0) {
-          tick.setAttribute("class", "a9-nitro-tick lit-shock");
-        } else if (i >= 18) {
-          tick.setAttribute("class", "a9-nitro-tick lit-gold");
-        } else if (i >= 11) {
-          tick.setAttribute("class", "a9-nitro-tick lit-blue");
-        } else {
-          tick.setAttribute("class", "a9-nitro-tick lit-cyan");
+    // Update Top-Center Single Curved Glass Translucent Blue Nitro Fill
+    const dashOffset = Math.max(0, Math.min(100, 100 - nitroPct)).toFixed(2);
+    const fillOpacity = nitroPct <= 0.5 ? "0" : nitroLive ? "0.96" : "0.84";
+    if (a9NitroGlassFill) {
+      a9NitroGlassFill.setAttribute("stroke-dashoffset", dashOffset);
+      a9NitroGlassFill.style.opacity = fillOpacity;
+    }
+    if (a9NitroGlassCore) {
+      a9NitroGlassCore.setAttribute("stroke-dashoffset", dashOffset);
+      a9NitroGlassCore.style.opacity = nitroPct <= 0.5 ? "0" : nitroLive ? "0.92" : "0.52";
+    }
+
+    // Session 18 — 3D World-Projected Floating Rival Tags (Player Name, LVL X, Car Class, Live Distance & Time Gap, Long-Range Fade)
+    if (rivalTagPool.length > 0 && engine && typeof engine.projectWorldToScreen === "function") {
+      const entryById = new Map();
+      const sortedList = standing.sorted || [];
+      for (let i = 0; i < sortedList.length; i++) {
+        entryById.set(sortedList[i].id, sortedList[i]);
+      }
+      let slot = 0;
+      const pushTag = (id, name, wx, wy, wz, metaObj) => {
+        if (slot >= rivalTagPool.length) return;
+        const proj = engine.projectWorldToScreen(wx, wy + 1.88, wz, _rivalProjScratch);
+        if (!proj.visible || proj.dist < 5 || proj.dist > 220) return;
+        const tag = rivalTagPool[slot++];
+        const info = entryById.get(id) || metaObj || {};
+        const rankNum = info.rank || slot + 1;
+        const posStr = `P${rankNum}`;
+        const nameStr = String(name || info.name || "RIVAL").toUpperCase().slice(0, 12);
+        const lvlNum = Math.max(0, Math.floor(Number(info.driverLevel ?? (metaObj && metaObj.driverLevel) ?? 0)));
+        const lvlStr = `LVL ${lvlNum}`;
+        const clsLetter = String(info.carClass || (metaObj && metaObj.carClass) || "A").toUpperCase();
+        const clsStr = `CLASS ${clsLetter}`;
+        const distM = Math.max(1, Math.round(proj.dist));
+        const refSpd = Math.max(22, (player.speedKmh || 120) / 3.6);
+        const signedGapSec = typeof info.gapToPlayerSec === "number"
+          ? info.gapToPlayerSec
+          : Number((distM / refSpd).toFixed(1));
+        const gapPrefix = signedGapSec > 0 ? "+" : (signedGapSec < 0 ? "" : "+");
+        const distStr = `${gapPrefix}${signedGapSec.toFixed(1)}s · ${distM}m`;
+
+        if (tag.lastPos !== posStr) {
+          tag.posEl.textContent = posStr;
+          tag.lastPos = posStr;
+        }
+        if (tag.lastName !== nameStr) {
+          tag.nameEl.textContent = nameStr;
+          tag.lastName = nameStr;
+        }
+        if (tag.lvlEl && tag.lastLvl !== lvlStr) {
+          tag.lvlEl.textContent = lvlStr;
+          tag.lastLvl = lvlStr;
+        }
+        if (tag.classEl && tag.lastClass !== clsStr) {
+          tag.classEl.textContent = clsStr;
+          tag.lastClass = clsStr;
+        }
+        if (tag.lastDist !== distStr) {
+          tag.distEl.textContent = distStr;
+          tag.lastDist = distStr;
+        }
+        tag.el.classList.toggle("is-leader", rankNum === 1);
+        tag.el.classList.toggle("is-close", proj.dist < 35);
+        tag.el.classList.toggle("is-remote", Boolean(info.isRemote || (metaObj && metaObj.isRemote)));
+        if (!tag.visible) {
+          tag.el.classList.remove("hidden");
+          tag.visible = true;
+        }
+        // Smooth long-range opacity fade (1.0 up to 90m, smooth fade 90m -> 220m) & distance scale
+        const fadeAlpha = proj.dist <= 90
+          ? 1.0
+          : Math.max(0.12, 1.0 - (proj.dist - 90) / 130);
+        const distScale = Math.max(0.76, Math.min(1.0, 1.06 - proj.dist / 420));
+        tag.el.style.opacity = fadeAlpha.toFixed(2);
+        tag.el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${proj.y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${distScale.toFixed(2)})`;
+      };
+      const remList = Array.isArray(remotes) ? remotes : [];
+      for (let i = 0; i < remList.length && slot < rivalTagPool.length; i++) {
+        const r = remList[i];
+        if (!r || r.eliminated) continue;
+        pushTag(r.id, r.callsign || "RACER", r.x, r.y || 0, r.z, {
+          isRemote: true,
+          driverLevel: r.driverLevel,
+          carClass: r.carClass,
+        });
+      }
+      const maxAiTags = remList.length > 0 ? Math.max(0, 8 - (1 + remList.length)) : rivals.length;
+      for (let i = 0; i < Math.min(rivals.length, maxAiTags) && slot < rivalTagPool.length; i++) {
+        const bot = rivals[i];
+        if (!bot || bot.eliminated) continue;
+        pushTag(`ai_${i}`, bot.name || `RIVAL ${i + 1}`, bot.x, bot.y || 0, bot.z, {
+          isRemote: false,
+          driverLevel: bot.driverLevel ?? (i + 2),
+          carClass: bot.carClass || "A",
+        });
+      }
+      for (let i = slot; i < rivalTagPool.length; i++) {
+        const tag = rivalTagPool[i];
+        if (tag.visible) {
+          tag.el.classList.add("hidden");
+          tag.visible = false;
         }
       }
     }
 
-    // Toggle Flashing PERFECT NITRO & NITRO x3 Multiplier Badges
-    if (a9NitroCallout) {
-      a9NitroCallout.classList.toggle("hidden", !nitroLive);
-      if (nitroLive && a9NitroMult) {
-        const multLabel = (player.speedKmh || 0) > 195 || nitroPct > 55 ? "NITRO x3" : "NITRO x2";
-        a9NitroMult.innerHTML = `<em class="a9-unskew">${multLabel}</em>`;
-      }
-    }
     _wasNitroLive = nitroLive;
 
     if (hudBoostFx) {
@@ -6656,7 +8426,7 @@ import {
 
     if (player.speedTrapFlash > 0) {
       trapBanner.classList.remove("hidden");
-      trapSpeedEl.textContent = `${player.speedTrapBannerKmh} KM/H`;
+      trapSpeedEl.textContent = formatSpeedText(player.speedTrapBannerKmh, false);
       trapStarsEl.textContent = `TIER ${player.speedTrapStars}/3`;
     } else {
       trapBanner.classList.add("hidden");
@@ -6705,12 +8475,12 @@ import {
       const t = track.speedZone.targets || [130, 175, 220];
       const stars = avg >= t[2] ? 3 : avg >= t[1] ? 2 : avg >= t[0] ? 1 : 0;
       szKickerEl.textContent = `${(track.speedZone.name || "SPEED ZONE").toUpperCase()} · AVG`;
-      szAvgEl.textContent = `${avg} KM/H`;
+      szAvgEl.textContent = formatSpeedText(avg, false);
       szStarsEl.textContent = `TIER ${stars}/3`;
       szBanner.classList.remove("hidden");
     } else if (player.speedZoneFlash > 0) {
       szKickerEl.textContent = "SPEED ZONE COMPLETE";
-      szAvgEl.textContent = `${player.speedZoneResultKmh} KM/H AVG`;
+      szAvgEl.textContent = `${formatSpeedText(player.speedZoneResultKmh, false)} AVG`;
       szStarsEl.textContent = `TIER ${player.speedZoneResultStars}/3`;
       szBanner.classList.remove("hidden");
     } else {
@@ -6947,6 +8717,15 @@ import {
     }
   }
 
+  // Immediately warm-preload the active .glb car first, then background-cache all remaining 9 .glb supercars
+  if (engine && typeof engine.preloadRosterGlbs === "function") {
+    const activeStartCar = getCarById(selectedRosterCarId);
+    engine.preloadRosterGlbs(
+      CAR_ROSTER.map((c) => c.glbPath).filter(Boolean),
+      activeStartCar ? activeStartCar.glbPath : ""
+    );
+  }
+
   {
     const qs = new URLSearchParams(location.search);
     const reqCircuit = qs.get("circuit");
@@ -7037,11 +8816,14 @@ import {
     paintStudio: null,
     underglowColor: "",
     activeCheckpoint: null,
+    motionBlur: true,
+    horizonTilt: true,
     interpAlpha: 1.0,
   };
 
   function populateRenderState(remotes, ghostPose, alpha) {
     const activeRosterCar = getCarById(selectedRosterCarId);
+    const uiSet = getUiSettings();
     _renderState.player = player;
     _renderState.rivals = rivals;
     _renderState.traffic = traffic;
@@ -7064,10 +8846,12 @@ import {
     _renderState.eliminator = eliminator;
     _renderState.lookBack = mode === "playing" && keys.has("Backquote");
     _renderState.paintStudio = profile.paintStudio;
-    _renderState.underglowColor = profile.underglowUnlocked ? profile.underglowColor : "";
+    _renderState.underglowColor = (profile.underglowColor && profile.underglowColor !== "off") ? profile.underglowColor : "";
     _renderState.activeCheckpoint = (raceSession && raceSession.active && raceSession.checkpoints.length > 0)
       ? raceSession.checkpoints[raceSession.nextCpIndex]
       : null;
+    _renderState.motionBlur = Boolean(uiSet.motionBlur);
+    _renderState.horizonTilt = Boolean(uiSet.horizonTilt);
     _renderState.interpAlpha = alpha;
   }
 
@@ -7115,24 +8899,46 @@ import {
     }
 
     const inSnap = inputCtrl.inputs;
+    const uiSet = getUiSettings();
     const touchBrakeNum = inSnap.touchBrake ? inSnap.brakeLevel : 0;
     const hardTouchBrake = touchBrakeNum >= 0.45 && !inSnap.touchDrift;
     const kbThrottle = (keys.has("KeyW") || keys.has("ArrowUp")) ? 1 : 0;
-    const touchArcadeGas = (inSnap.touchNitro || inSnap.touchDrift || Math.abs(inSnap.steerAxis) > 0.08) && !hardTouchBrake ? 1 : 0;
-    const autoThrottle = (isTouchHudActive() && (profile.touchAutoGas || touchAutoDetected) && !hardTouchBrake && !keys.has("KeyS") && !keys.has("ArrowDown")) ? 1 : 0;
+    const autoAccelOn = Boolean(uiSet.autoAccel);
+    const touchArcadeGas = (autoAccelOn && (inSnap.touchNitro || inSnap.touchDrift || Math.abs(inSnap.steerAxis) > 0.08) && !hardTouchBrake) ? 1 : 0;
+    const autoThrottle = (isTouchHudActive() && autoAccelOn && !hardTouchBrake && !keys.has("KeyS") && !keys.has("ArrowDown")) ? 1 : 0;
     const kbBrake = (keys.has("KeyS") || keys.has("ArrowDown")) ? 1 : 0;
     _inputState.throttle = Math.max(kbThrottle, inSnap.touchThrottle, touchArcadeGas, autoThrottle);
     _inputState.brake = Math.max(kbBrake, touchBrakeNum);
-    _inputState.left = keys.has("KeyA") || keys.has("ArrowLeft") || inSnap.touchLeft;
-    _inputState.right = keys.has("KeyD") || keys.has("ArrowRight") || inSnap.touchRight;
-    _inputState.steerAxis = (inSnap.touchLeft || inSnap.touchRight) ? 0 : inSnap.steerAxis;
+
+    const sensPct = Number(uiSet.steerSensitivity) || 75;
+    const digitalSensScale = 0.45 + (sensPct / 100) * 0.55; // 25% -> 0.59, 75% -> 0.86, 100% -> 1.00
+    const analogSensScale = 0.55 + ((sensPct - 25) / 75) * 0.75; // 25% -> 0.55, 75% -> 1.05, 100% -> 1.30
+    const rawLeft = keys.has("KeyA") || keys.has("ArrowLeft") || inSnap.touchLeft;
+    const rawRight = keys.has("KeyD") || keys.has("ArrowRight") || inSnap.touchRight;
+    if (rawLeft || rawRight) {
+      const dir = (rawRight ? 1 : 0) - (rawLeft ? 1 : 0);
+      _inputState.left = false;
+      _inputState.right = false;
+      _inputState.steerAxis = Math.max(-1, Math.min(1, dir * digitalSensScale));
+    } else if (uiSet.controlScheme === "tilt" && tiltSensorActive && Math.abs(inSnap.steerAxis) < 0.04) {
+      _inputState.left = false;
+      _inputState.right = false;
+      _inputState.steerAxis = Math.max(-1, Math.min(1, tiltSteerAxis * analogSensScale));
+    } else {
+      _inputState.left = false;
+      _inputState.right = false;
+      _inputState.steerAxis = Math.max(-1, Math.min(1, inSnap.steerAxis * analogSensScale));
+    }
     _inputState.handbrake = keys.has("Space") || inSnap.touchDrift;
     _inputState.nitro = keys.has("ShiftLeft") || keys.has("ShiftRight") || inSnap.touchNitro;
     _inputState.nitroShockwave = Boolean(_inputState.nitro && nitroDoubleTapShockwave);
     const input = _inputState;
 
     let gridLocked = false;
-    if (mode === "playing" && countdownTargetMs > 0) {
+    if (mode === "playing" && mpLoadState.active) {
+      gridLocked = true;
+      countdownBanner.classList.add("hidden");
+    } else if (mode === "playing" && countdownTargetMs > 0) {
       const remMs = countdownTargetMs - Date.now();
       if (remMs > 0) {
         gridLocked = true;
@@ -7288,16 +9094,6 @@ import {
 
       if (trRes.nearMissEarned > 0) {
         window.ApexPhysics.addSkillPoints(player, trRes.nearMissEarned, "NEAR MISS");
-        triggerStuntAlert("NEAR MISS", "+120 NITRO", 12);
-      }
-      if (Math.abs(player.driftAngleDeg || 0) >= 16 && (player.speedKmh || 0) > 65) {
-        _driftAlertAccum += dt;
-        if (_driftAlertAccum >= 1.35) {
-          _driftAlertAccum = 0;
-          triggerStuntAlert("DRIFT MASTER", "+150 NITRO", 14);
-        }
-      } else {
-        _driftAlertAccum = Math.max(0, _driftAlertAccum - dt * 2.0);
       }
       if (trRes.collided) {
         player.cameraTrauma = Math.min(1, (player.cameraTrauma || 0) + 0.52);
@@ -7318,12 +9114,10 @@ import {
       if (ev.npcWrecked && engine.spawnWreckExplosion) {
         engine.spawnWreckExplosion(ev.npcWrecked.x, ev.npcWrecked.y, ev.npcWrecked.z, ev.npcWrecked.vx, ev.npcWrecked.vz, ev.npcWrecked.color);
         audio.playImpactThud();
-        triggerStuntAlert("KNOCKDOWN", "+250 NITRO", 25);
       }
       if (trRes.npcWrecked && engine.spawnWreckExplosion) {
         engine.spawnWreckExplosion(trRes.npcWrecked.x, trRes.npcWrecked.y, trRes.npcWrecked.z, trRes.npcWrecked.vx, trRes.npcWrecked.vz, trRes.npcWrecked.color);
         audio.playImpactThud();
-        triggerStuntAlert("KNOCKDOWN", "+250 NITRO", 25);
       }
       if (ev.playerWrecked || trRes.playerWrecked) {
         wreckSlowMoTimer = 0.65;
@@ -7349,7 +9143,6 @@ import {
         profile.prStuntsCompleted = (profile.prStuntsCompleted || 0) + 1;
         const jStars = player.jumpResultStars || 0;
         awardProgress(250 + jStars * 150, 500 + jStars * 400);
-        triggerStuntAlert(ev.jumpLandedM >= 20 ? "CLEAN LAUNCH" : "AIRTIME", "+150 NITRO", 18);
         checkAccolades();
         net.submitResult({ best_jump_m: player.bestJumpM, skill_score: Math.round(player.skillScore), driver_level: profile.level, credits: profile.credits });
       }
@@ -7480,6 +9273,110 @@ import {
         showProfileToast("TARGET SMASHED", `+${ev.arenaTargetHit.points} ARENA PTS`);
       }
 
+      // Session 9 — Live Career Mode Rulesets (Classic, Elimination, Knockout, Gate Drift, Infected, Versus)
+      if (activeCareerRun && !gridLocked) {
+        const cr = activeCareerRun;
+        cr.peakSpeedKmh = Math.max(cr.peakSpeedKmh, player.speedKmh || 0);
+        if (player.drifting && (player.speedKmh || 0) > 45) {
+          cr.driftMeters += ((player.speedKmh || 0) / 3.6) * dt;
+        }
+        if (ev.playerWrecked) cr.wrecks += 1;
+        if (player.nitroActive && !cr.wasNitroActive) {
+          cr.nitroBursts += 1;
+        }
+        cr.wasNitroActive = Boolean(player.nitroActive);
+
+        // Knockout mode: shunt / boost-pass rivals at close range to score Knockouts
+        if (cr.mode === "knockout" && rivals.length > 0) {
+          const nowMs = performance.now();
+          for (let ri = 0; ri < rivals.length; ri++) {
+            const rv = rivals[ri];
+            const dx = rv.x - player.x;
+            const dz = rv.z - player.z;
+            const distSq = dx * dx + dz * dz;
+            const prevCd = cr.koCooldowns.get(ri) || 0;
+            if (distSq < 22 && nowMs - prevCd > 5000 && ((player.speedKmh || 0) > 130 || player.nitroActive)) {
+              cr.koCooldowns.set(ri, nowMs);
+              cr.knockouts += 1;
+              audio.playEliminatorKnockout();
+              engine.spawnCollisionSparks(rv.x, rv.y + 0.6, rv.z, 18);
+              showProfileToast("RIVAL KNOCKOUT!", `KNOCKOUTS: ${cr.knockouts} / ${cr.event.koTarget}`);
+            }
+          }
+        }
+
+        // Infected mode: bio-overdrive surge + countdown extended by rival passes & checkpoints
+        if (cr.mode === "infected") {
+          cr.infectedTimer = Math.max(0, cr.infectedTimer - dt);
+          player.nitro = Math.min(100, (player.nitro || 0) + dt * 14);
+          for (let ri = 0; ri < rivals.length; ri++) {
+            const rv = rivals[ri];
+            const dx = rv.x - player.x;
+            const dz = rv.z - player.z;
+            if (dx * dx + dz * dz < 36 && !cr.passedRivals.has(ri)) {
+              cr.passedRivals.add(ri);
+              cr.infectedTags += 1;
+              cr.infectedTimer = Math.min(35, cr.infectedTimer + 5.0);
+              audio.playSpeedTrapChime();
+              showProfileToast("INFECTED TAG!", `+5.0s OVERDRIVE · ${cr.infectedTags} TAGS`);
+            }
+          }
+          if (cr.infectedTimer <= 0) {
+            const standing = computeLiveStanding(remotes);
+            const res = completeCareerEvent(cr.event, {
+              finished: true,
+              timedOut: true,
+              position: standing.pos,
+              wrecks: cr.wrecks,
+              peakSpeedKmh: cr.peakSpeedKmh,
+              infectedTags: cr.infectedTags,
+            });
+            activeCareerRun = null;
+            lastPodiumPayload = {
+              title: `${cr.event.title} · TIME EXPIRED`,
+              subtitle: `${"★".repeat(res.stars)}${"☆".repeat(5 - res.stars)} · +${res.creditsAwarded.toLocaleString()} C`,
+              stat1Label: "STARS EARNED",
+              stat1Val: `${res.stars} / 5 ★`,
+              stat2Label: "TAGS",
+              stat2Val: String(cr.infectedTags),
+              stat3Label: "POSITION",
+              stat3Val: `P${standing.pos} / ${standing.total}`,
+              metricHead: "STATUS",
+              rows: standing.sorted.slice(0, 6).map((e, idx) => ({
+                name: e.name,
+                vehicle: e.kind === "player" ? player.spec.name : "Rival",
+                metric: idx === 0 ? "LEADER" : `P${idx + 1}`,
+                isPlayer: e.kind === "player",
+              })),
+            };
+            setMode("gameover");
+          }
+        }
+
+        // Update lightweight Career HUD objective pill
+        const nowHud = performance.now();
+        if (activeCareerRun && nowHud - cr.lastHudUpdateMs > 180) {
+          cr.lastHudUpdateMs = nowHud;
+          const hudCareerObjEl = document.getElementById("hud-career-obj");
+          if (hudCareerObjEl) {
+            if (cr.mode === "knockout") {
+              hudCareerObjEl.textContent = `KO: ${cr.knockouts} / ${cr.event.koTarget} · NITRO: ${cr.nitroBursts}`;
+            } else if (cr.mode === "infected") {
+              hudCareerObjEl.textContent = `SURGE: ${cr.infectedTimer.toFixed(1)}s · TAGS: ${cr.infectedTags}`;
+            } else if (cr.mode === "elimination" && mpElim && mpElim.active) {
+              const remS = Math.max(0, (mpElim.nextElimMs - Date.now()) / 1000);
+              hudCareerObjEl.textContent = `DROP IN ${remS.toFixed(1)}s · ${mpElim.aliveCount} LEFT`;
+            } else if (cr.mode === "versus") {
+              hudCareerObjEl.textContent = `1v1 BOSS DUEL · PEAK ${Math.round(cr.peakSpeedKmh)} KM/H`;
+            } else if (cr.mode === "gate-drift" && driftTrial) {
+              hudCareerObjEl.textContent = `DRIFT: ${Math.round(driftTrial.bankedScore || 0).toLocaleString()} / ${cr.event.driftTarget3.toLocaleString()}`;
+            } else {
+              hudCareerObjEl.textContent = `DRIFT: ${Math.round(cr.driftMeters)}m / ${cr.event.driftMetersTarget}m`;
+            }
+          }
+        }
+      }
+
       // Step Circuit / Sprint Checkpoint Race Session
       if (raceSession && raceSession.active && !gridLocked) {
         const rEv = window.ApexPhysics.stepRaceSession(raceSession, player, rivals, track, dt, remotes);
@@ -7488,31 +9385,79 @@ import {
           showProfileToast("MISSED CHECKPOINT", "AUTO-RECOVERED TO LAST CHECKPOINT · 3.0s GHOST");
         } else if (rEv.checkpointHit) {
           audio.playSpeedTrapChime();
+          if (activeCareerRun && activeCareerRun.mode === "infected") {
+            activeCareerRun.infectedTimer = Math.min(35, activeCareerRun.infectedTimer + 6.0);
+          }
         }
         if (rEv.finished) {
           const standing = computeLiveStanding(remotes);
           const pos = standing.pos;
-          const cr = pos === 1 ? 7000 : pos === 2 ? 4500 : 2800;
-          const xp = pos === 1 ? 1600 : pos === 2 ? 1100 : 750;
-          awardProgress(xp, cr);
-          const rows = standing.sorted.slice(0, 6).map((e, idx) => ({
-            name: e.name,
-            vehicle: e.kind === "player" ? player.spec.name : "GT Rival",
-            metric: idx === 0 ? formatRaceTime(raceSession.finishTimeSec) : `+${(idx * 1.38).toFixed(2)}s`,
-            isPlayer: e.kind === "player",
-          }));
-          lastPodiumPayload = {
-            title: raceSession.kind === "sprint" ? "SPRINT PODIUM" : "CIRCUIT PODIUM",
-            subtitle: `Finished P${pos} / ${standing.total} · ${track.name} · +${cr.toLocaleString()} CR`,
-            stat1Label: "FINISH TIME",
-            stat1Val: formatRaceTime(raceSession.finishTimeSec),
-            stat2Label: "BEST LAP",
-            stat2Val: player.bestLapSec > 0 ? formatRaceTime(player.bestLapSec) : formatRaceTime(raceSession.finishTimeSec),
-            stat3Label: "POSITION",
-            stat3Val: `P${pos} / ${standing.total}`,
-            metricHead: "FINISH TIME",
-            rows,
-          };
+          const isMpSession = Boolean(activeSessionKind === "mp" || (net && typeof net.isInRoom === "function" && net.isInRoom()));
+          const driftPts = Math.round(Math.max(player.skillScore || 0, player.bestDriftZone || 0));
+          const rows = buildPodiumStandingsRows(standing, raceSession.finishTimeSec);
+
+          if (activeCareerRun) {
+            const crRun = activeCareerRun;
+            activeCareerRun = null;
+            const res = completeCareerEvent(crRun.event, {
+              finished: true,
+              timedOut: false,
+              position: pos,
+              wrecks: crRun.wrecks,
+              peakSpeedKmh: crRun.peakSpeedKmh,
+              driftMeters: crRun.driftMeters,
+              knockouts: crRun.knockouts,
+              nitroBursts: crRun.nitroBursts,
+              infectedTags: crRun.infectedTags,
+              bossGapSec: pos === 1 ? 0 : 1.5,
+            });
+            lastPodiumPayload = {
+              title: `${crRun.event.title} · ${crRun.event.modeLabel}`,
+              isMultiplayer: false,
+              subtitle: `${"★".repeat(res.stars)}${"☆".repeat(5 - res.stars)} (${res.stars}/5) · +${res.creditsAwarded.toLocaleString()} C${res.tokensAwarded > 0 ? ` · +${res.tokensAwarded} T` : ""}`,
+              stat1Label: "CAREER STARS",
+              stat1Val: `${res.stars} / 5 ★`,
+              stat2Label: "FINISH TIME",
+              stat2Val: formatRaceTime(raceSession.finishTimeSec),
+              stat3Label: "POSITION",
+              stat3Val: `P${pos} / ${standing.total}`,
+              metricHead: "FINISH / GAP",
+              rows,
+            };
+          } else {
+            const rewards = window.ApexNet.calculatePodiumRewards({
+              rank: pos,
+              totalRacers: standing.total,
+              isMultiplayer: isMpSession,
+              driftScore: driftPts,
+              currentLevel: Math.max(0, Number(profile.level) || 0),
+              currentXp: Math.max(0, Number(profile.xp) || 0),
+              laps: raceSession.totalLaps || player.maxLaps || 3,
+            });
+            profile.racesFinished = (profile.racesFinished || 0) + 1;
+            awardProgress(rewards.totalXp, rewards.totalCredits, null, rewards.rareTokens);
+            const titleBanner = pos === 1
+              ? "1ST PLACE VICTORY"
+              : pos === 2
+                ? "2ND PLACE PODIUM"
+                : pos === 3
+                  ? "3RD PLACE PODIUM"
+                  : (raceSession.kind === "sprint" ? "SPRINT FINISH" : "CIRCUIT FINISH");
+            lastPodiumPayload = {
+              title: titleBanner,
+              isMultiplayer: isMpSession,
+              subtitle: `Finished P${pos} / ${standing.total} · ${track.name} · +${rewards.totalCredits.toLocaleString()} C${rewards.rareTokens > 0 ? ` · +${rewards.rareTokens} T` : ""}`,
+              stat1Label: "FINISH TIME",
+              stat1Val: formatRaceTime(raceSession.finishTimeSec),
+              stat2Label: "BEST LAP",
+              stat2Val: player.bestLapSec > 0 ? formatRaceTime(player.bestLapSec) : formatRaceTime(raceSession.finishTimeSec),
+              stat3Label: "DRIFT / SKILL",
+              stat3Val: driftPts.toLocaleString(),
+              metricHead: "FINISH / GAP",
+              rows,
+              rewards,
+            };
+          }
           setMode("gameover");
         }
       }
@@ -7528,12 +9473,8 @@ import {
         }
         if (dEv.finished) {
           const finalPts = Math.round(driftTrial.bankedScore);
-          const stars = finalPts >= 12000 ? 3 : finalPts >= 6500 ? 2 : finalPts >= 3000 ? 1 : 0;
-          const rewardCr = 2000 + stars * 1600;
-          const rewardXp = 500 + stars * 400;
           profile.bestDriftZone = Math.max(profile.bestDriftZone || 0, finalPts);
           audio.playDriftZoneFanfare();
-          awardProgress(rewardXp, rewardCr);
           const myCallsign = (document.getElementById("input-callsign")?.value || "YOU").trim() || "YOU";
           const rows = [
             { name: myCallsign, vehicle: player.spec.name, score: finalPts, isPlayer: true },
@@ -7546,18 +9487,46 @@ import {
             metric: `${r.score.toLocaleString()} PTS`,
             isPlayer: r.isPlayer,
           }));
-          lastPodiumPayload = {
-            title: "DRIFT TRIAL PODIUM",
-            subtitle: `TIER ${stars}/3 · ${finalPts.toLocaleString()} PTS · +${rewardCr.toLocaleString()} CR`,
-            stat1Label: "DRIFT SCORE",
-            stat1Val: `${finalPts.toLocaleString()} PTS`,
-            stat2Label: "PEAK COMBO",
-            stat2Val: `${(driftTrial.bestCombo || 1).toFixed(1)}x`,
-            stat3Label: "RATING",
-            stat3Val: `TIER ${stars}/3`,
-            metricHead: "DRIFT PTS",
-            rows,
-          };
+
+          if (activeCareerRun) {
+            const crRun = activeCareerRun;
+            activeCareerRun = null;
+            const res = completeCareerEvent(crRun.event, {
+              finished: true,
+              driftScore: finalPts,
+              peakSpeedKmh: crRun.peakSpeedKmh,
+              wrecks: crRun.wrecks,
+            });
+            lastPodiumPayload = {
+              title: `${crRun.event.title} · GATE DRIFT`,
+              subtitle: `${"★".repeat(res.stars)}${"☆".repeat(5 - res.stars)} (${res.stars}/5) · +${res.creditsAwarded.toLocaleString()} C${res.tokensAwarded > 0 ? ` · +${res.tokensAwarded} T` : ""}`,
+              stat1Label: "DRIFT SCORE",
+              stat1Val: `${finalPts.toLocaleString()} PTS`,
+              stat2Label: "PEAK COMBO",
+              stat2Val: `${(driftTrial.bestCombo || 1).toFixed(1)}x`,
+              stat3Label: "CAREER STARS",
+              stat3Val: `${res.stars} / 5 ★`,
+              metricHead: "DRIFT PTS",
+              rows,
+            };
+          } else {
+            const stars = finalPts >= 12000 ? 3 : finalPts >= 6500 ? 2 : finalPts >= 3000 ? 1 : 0;
+            const rewardCr = 2000 + stars * 1600;
+            const rewardXp = 500 + stars * 400;
+            awardProgress(rewardXp, rewardCr);
+            lastPodiumPayload = {
+              title: "DRIFT TRIAL PODIUM",
+              subtitle: `TIER ${stars}/3 · ${finalPts.toLocaleString()} PTS · +${rewardCr.toLocaleString()} CR`,
+              stat1Label: "DRIFT SCORE",
+              stat1Val: `${finalPts.toLocaleString()} PTS`,
+              stat2Label: "PEAK COMBO",
+              stat2Val: `${(driftTrial.bestCombo || 1).toFixed(1)}x`,
+              stat3Label: "RATING",
+              stat3Val: `TIER ${stars}/3`,
+              metricHead: "DRIFT PTS",
+              rows,
+            };
+          }
           setMode("gameover");
         }
       }
@@ -7660,7 +9629,20 @@ import {
             mpElim.eliminatedPlace = standing.total;
             mpElim.active = false;
             audio.playEliminatorKnockout();
-            customFinishSubtitle = `Eliminated in P${standing.total} / ${mpElim.totalRacers} · ${track.name}`;
+            if (activeCareerRun && activeCareerRun.mode === "elimination") {
+              const crRun = activeCareerRun;
+              activeCareerRun = null;
+              const res = completeCareerEvent(crRun.event, {
+                finished: true,
+                timedOut: mpElim.round <= 1,
+                position: standing.total,
+                wrecks: crRun.wrecks,
+                peakSpeedKmh: crRun.peakSpeedKmh,
+              });
+              customFinishSubtitle = `Eliminated P${standing.total} · ${"★".repeat(res.stars)}${"☆".repeat(5 - res.stars)} · +${res.creditsAwarded.toLocaleString()} C`;
+            } else {
+              customFinishSubtitle = `Eliminated in P${standing.total} / ${mpElim.totalRacers} · ${track.name}`;
+            }
             setMode("gameover");
           } else if (victim && victim.kind === "ai" && typeof victim.index === "number") {
             const removedBot = rivals.splice(victim.index, 1)[0];
@@ -7671,7 +9653,20 @@ import {
               mpElim.active = false;
               audio.playEliminatorVictory();
               engine.spawnBurst(player.x, player.y + 1.0, player.z, [0.66, 0.78, 0.98], 40);
-              customFinishSubtitle = `Elimination Champion · Last Racer Standing · ${track.name}`;
+              if (activeCareerRun && activeCareerRun.mode === "elimination") {
+                const crRun = activeCareerRun;
+                activeCareerRun = null;
+                const res = completeCareerEvent(crRun.event, {
+                  finished: true,
+                  timedOut: false,
+                  position: 1,
+                  wrecks: crRun.wrecks,
+                  peakSpeedKmh: crRun.peakSpeedKmh,
+                });
+                customFinishSubtitle = `${crRun.event.title} · ${"★".repeat(res.stars)}${"☆".repeat(5 - res.stars)} · +${res.creditsAwarded.toLocaleString()} C${res.tokensAwarded > 0 ? ` · +${res.tokensAwarded} T` : ""}`;
+              } else {
+                customFinishSubtitle = `Elimination Champion · Last Racer Standing · ${track.name}`;
+              }
               setMode("gameover");
             } else {
               mpElim.nextElimMs = nowMs + mpElim.intervalMs;
@@ -7690,7 +9685,7 @@ import {
       audio.update(player, input.throttle, weather);
 
       netAccum += dt;
-      if (netAccum >= 0.04) {
+      if (netAccum >= (1 / 30)) {
         netAccum = 0;
         net.emitVehicleState(player, input);
       }
@@ -7720,6 +9715,72 @@ import {
       scheduleNext();
     }
   }
+
+  window.__APEX_TEST__ = {
+    getMode: () => mode,
+    getProfile: () => profile,
+    getStanding: () => computeLiveStanding(net.getInterpolatedRemotes()),
+    getRivalTags: () => rivalTagPool.map((t) => ({
+      visible: t.visible,
+      pos: t.lastPos,
+      name: t.lastName,
+      lvl: t.lastLvl,
+      carClass: t.lastClass,
+      dist: t.lastDist,
+      opacity: t.el.style.opacity,
+    })),
+    triggerMpPodium: (rank = 1, driftScore = 4200) => {
+      if (!rivals || rivals.length === 0) {
+        restartGrid();
+      }
+      activeSessionKind = "mp";
+      player.raceTime = 84.365;
+      player.bestLapSec = 27.412;
+      player.skillScore = driftScore;
+      const standing = computeLiveStanding(net.getInterpolatedRemotes());
+      if (standing && Array.isArray(standing.sorted)) {
+        const pIdx = standing.sorted.findIndex((e) => e.isPlayer || e.kind === "player");
+        if (pIdx >= 0) {
+          const [pEntry] = standing.sorted.splice(pIdx, 1);
+          const targetIdx = Math.max(0, Math.min(standing.sorted.length, (Number(rank) || 1) - 1));
+          standing.sorted.splice(targetIdx, 0, pEntry);
+          standing.sorted.forEach((e, i) => {
+            e.rank = i + 1;
+            e.gapToLeaderSec = i * 1.18;
+          });
+          standing.pos = targetIdx + 1;
+        }
+      }
+      const totalRacers = Math.max(8, standing.total);
+      const rewards = window.ApexNet.calculatePodiumRewards({
+        rank,
+        totalRacers,
+        isMultiplayer: true,
+        driftScore,
+        currentLevel: Math.max(0, Number(profile.level) || 0),
+        currentXp: Math.max(0, Number(profile.xp) || 0),
+        laps: 3,
+      });
+      awardProgress(rewards.totalXp, rewards.totalCredits, null, rewards.rareTokens);
+      const rows = buildPodiumStandingsRows(standing, player.raceTime);
+      lastPodiumPayload = {
+        title: rank === 1 ? "1ST PLACE VICTORY" : rank === 2 ? "2ND PLACE PODIUM" : "3RD PLACE PODIUM",
+        isMultiplayer: true,
+        subtitle: `Finished P${rank} / ${totalRacers} · ${track.name} · +${rewards.totalCredits.toLocaleString()} C · +${rewards.rareTokens} T`,
+        stat1Label: "FINISH TIME",
+        stat1Val: formatRaceTime(player.raceTime),
+        stat2Label: "BEST LAP",
+        stat2Val: formatRaceTime(player.bestLapSec),
+        stat3Label: "DRIFT / SKILL",
+        stat3Val: driftScore.toLocaleString(),
+        metricHead: "FINISH / GAP",
+        rows,
+        rewards,
+      };
+      setMode("gameover");
+      return rewards;
+    },
+  };
 
   requestAnimationFrame(loop);
 

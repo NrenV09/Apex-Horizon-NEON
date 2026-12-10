@@ -317,8 +317,12 @@
     }
   },
   "aiRivals": [
-    { "id": "ai-1", "name": "VALKYRIE", "vehicle": "valkyrie-gt", "livery": "#06b6d4", "u": 0.018, "lane": -3.2, "baseSpeed": 47 },
-    { "id": "ai-2", "name": "KUROGANE", "vehicle": "touge-rx", "livery": "#f59e0b", "u": 0.033, "lane": 3.1, "baseSpeed": 49 },
-    { "id": "ai-3", "name": "SOLARIS", "vehicle": "solaris-ev", "livery": "#10b981", "u": 0.049, "lane": -2.4, "baseSpeed": 52 }
+    { "id": "ai-1", "name": "VALKYRIE", "vehicle": "valkyrie-gt", "livery": "#06b6d4", "u": 0.018, "lane": -3.2, "baseSpeed": 47, "driverLevel": 6, "pfpId": "apex_helmet_cyan", "carClass": "S" },
+    { "id": "ai-2", "name": "KUROGANE", "vehicle": "touge-rx", "livery": "#f59e0b", "u": 0.033, "lane": 3.1, "baseSpeed": 49, "driverLevel": 4, "pfpId": "horizon_gold", "carClass": "A" },
+    { "id": "ai-3", "name": "SOLARIS", "vehicle": "solaris-ev", "livery": "#10b981", "u": 0.049, "lane": -2.4, "baseSpeed": 52, "driverLevel": 8, "pfpId": "nitro_emerald", "carClass": "S" },
+    { "id": "ai-4", "name": "RAIDEN", "vehicle": "raiden-rally", "livery": "#38bdf8", "u": 0.012, "lane": 2.6, "baseSpeed": 46, "driverLevel": 3, "pfpId": "apex_driver", "carClass": "B" },
+    { "id": "ai-5", "name": "TITAN", "vehicle": "titan-v12", "livery": "#e11d48", "u": 0.025, "lane": -1.8, "baseSpeed": 51, "driverLevel": 7, "pfpId": "redline_skull", "carClass": "S" },
+    { "id": "ai-6", "name": "STRADALE", "vehicle": "apex-v10", "livery": "#a855f7", "u": 0.041, "lane": 1.9, "baseSpeed": 48, "driverLevel": 5, "pfpId": "carbon_visor", "carClass": "A" },
+    { "id": "ai-7", "name": "NISMO", "vehicle": "porsche-911", "livery": "#fb7185", "u": 0.007, "lane": -2.9, "baseSpeed": 45, "driverLevel": 2, "pfpId": "touge_oni", "carClass": "B" }
   ]
 }

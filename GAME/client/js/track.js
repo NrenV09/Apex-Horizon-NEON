@@ -464,13 +464,304 @@
       };
     }
 
-    function projectPoint(x, z) {
+    const RAIL_OFFSET = isArena ? arenaRadius - 4 : ROAD_HALF_WIDTH + 2.15;
+    const RAIL_CAR_HALF_WIDTH = 0.98;
+    const RAIL_LIMIT = isArena ? arenaRadius - 6.0 : RAIL_OFFSET - RAIL_CAR_HALF_WIDTH;
+
+    function isUInSpan(u, startU, endU) {
+      const wu = ((u % 1) + 1) % 1;
+      const s = ((startU % 1) + 1) % 1;
+      const e = ((endU % 1) + 1) % 1;
+      if (s <= e) return wu >= s && wu <= e;
+      return wu >= s || wu <= e;
+    }
+
+    function sliceMainSamples(startU, endU) {
+      const spanU = endU >= startU ? (endU - startU) : (1 - startU + endU);
+      const steps = Math.max(12, Math.round(spanU * count));
+      const out = [];
+      for (let i = 0; i <= steps; i++) {
+        const frac = i / steps;
+        const u = (startU + frac * spanU) % 1;
+        const s = sampleAtProgress(u);
+        s.frac = frac;
+        out.push(s);
+      }
+      return out;
+    }
+
+    // Session 11 — Branching Split-Route Shortcuts (C1-tangent diverge/merge, zero ramps)
+    const shortcuts = [];
+    const shortcutMap = {};
+    const railOpenings = [];
+    const rawShortcuts = !isArena && Array.isArray(def.shortcuts) ? def.shortcuts : [];
+
+    for (let si = 0; si < rawShortcuts.length; si++) {
+      const scDef = rawShortcuts[si];
+      const startU = ((Number(scDef.startU) || 0.2) % 1 + 1) % 1;
+      const endU = ((Number(scDef.endU) || 0.35) % 1 + 1) % 1;
+      const spanU = endU > startU ? (endU - startU) : (1 - startU + endU);
+      const lateralPeak = Number(scDef.lateralPeak) || -30.0;
+      const yDelta = Number(scDef.yDelta) || 0;
+      const scRoadW = Number(scDef.roadHalfWidth) || Math.max(6.8, ROAD_HALF_WIDTH - 2.0);
+      const scRailOffset = scRoadW + 1.65;
+      const scRailLimit = scRailOffset - RAIL_CAR_HALF_WIDTH;
+      const side = lateralPeak >= 0 ? 1 : -1;
+      const segs = 56;
+      const pts = [];
+
+      for (let i = 0; i <= segs; i++) {
+        const frac = i / segs;
+        const uMain = (startU + frac * spanU) % 1;
+        const base = sampleAtProgress(uMain);
+        // C1-smooth bell profile: bell(0)=0, bell'(0)=0, bell(1)=0, bell'(1)=0
+        const sinP = Math.sin(Math.PI * frac);
+        const bell = sinP * sinP;
+        const lat = lateralPeak * bell;
+        const px = base.x + base.rx * lat;
+        const py = base.y + yDelta * bell;
+        const pz = base.z + base.rz * lat;
+        pts.push({ x: px, y: py, z: pz, uMain, frac });
+        if (px < minX) minX = px;
+        if (px > maxX) maxX = px;
+        if (pz < minZ) minZ = pz;
+        if (pz > maxZ) maxZ = pz;
+      }
+
+      const scSamples = [];
+      let scLen = 0;
+      for (let i = 0; i <= segs; i++) {
+        const pPrev = pts[Math.max(0, i - 1)];
+        const pCur = pts[i];
+        const pNext = pts[Math.min(segs, i + 1)];
+        if (i > 0) {
+          scLen += Math.hypot(pCur.x - pPrev.x, pCur.y - pPrev.y, pCur.z - pPrev.z);
+        }
+        const dx = pNext.x - pPrev.x;
+        const dy = pNext.y - pPrev.y;
+        const dz = pNext.z - pPrev.z;
+        const horizLen = Math.hypot(dx, dz) || 1;
+        const len3 = Math.hypot(dx, dy, dz) || 1;
+        const tx = dx / horizLen;
+        const tz = dz / horizLen;
+        const ty = dy / len3;
+        const rx = -tz;
+        const rz = tx;
+        scSamples.push({
+          x: pCur.x,
+          y: pCur.y,
+          z: pCur.z,
+          tx,
+          ty,
+          tz,
+          rx,
+          rz,
+          curv: 0,
+          bankAngle: 0,
+          u: pCur.uMain,
+          uMain: pCur.uMain,
+          frac: pCur.frac,
+          s: scLen,
+        });
+      }
+
+      const entrySample = scSamples[0];
+      const exitSample = scSamples[scSamples.length - 1];
+      const branch = {
+        id: scDef.id || `shortcut-${si + 1}`,
+        label: scDef.label || "SPLIT SHORTCUT",
+        style: scDef.style || "asphalt",
+        startU,
+        endU,
+        spanU,
+        side,
+        lateralPeak,
+        yDelta,
+        ROAD_HALF_WIDTH: scRoadW,
+        RAIL_OFFSET: scRailOffset,
+        RAIL_LIMIT: scRailLimit,
+        totalLength: scLen,
+        samples: scSamples,
+        entrySample,
+        exitSample,
+        innerOpenEntryFrac: 0.16,
+        innerOpenExitFrac: 0.84,
+      };
+      shortcuts.push(branch);
+      shortcutMap[branch.id] = branch;
+
+      // Open main-track guardrail throats at diverge & merge junctions so cars transition cleanly
+      railOpenings.push({
+        branchId: branch.id,
+        kind: "entry",
+        side,
+        startU: ((startU - 0.012) % 1 + 1) % 1,
+        endU: ((startU + 0.038) % 1 + 1) % 1,
+      });
+      railOpenings.push({
+        branchId: branch.id,
+        kind: "exit",
+        side,
+        startU: ((endU - 0.038) % 1 + 1) % 1,
+        endU: ((endU + 0.012) % 1 + 1) % 1,
+      });
+    }
+
+    function isRailOpenAt(u, side) {
+      for (let i = 0; i < railOpenings.length; i++) {
+        const op = railOpenings[i];
+        if (op.side === side && isUInSpan(u, op.startU, op.endU)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function sampleBranchAtFrac(branch, frac) {
+      if (!branch || !branch.samples || !branch.samples.length) return sampleAtProgress(0);
+      const list = branch.samples;
+      const n = list.length - 1;
+      const cf = Math.max(0, Math.min(1, Number(frac) || 0));
+      const pos = cf * n;
+      const idx = Math.min(n - 1, Math.floor(pos));
+      const f = pos - idx;
+      const a = list[idx];
+      const b = list[idx + 1] || a;
+      const tx = a.tx + (b.tx - a.tx) * f;
+      const tz = a.tz + (b.tz - a.tz) * f;
+      const tl = Math.hypot(tx, tz) || 1;
+      return {
+        x: a.x + (b.x - a.x) * f,
+        y: a.y + (b.y - a.y) * f,
+        z: a.z + (b.z - a.z) * f,
+        tx: tx / tl,
+        ty: a.ty + (b.ty - a.ty) * f,
+        tz: tz / tl,
+        rx: -tz / tl,
+        rz: tx / tl,
+        curv: 0,
+        bankAngle: 0,
+        u: a.uMain + (b.uMain - a.uMain) * f,
+        uMain: a.uMain + (b.uMain - a.uMain) * f,
+        frac: cf,
+      };
+    }
+
+    function sampleBranchAtProgress(branchId, u) {
+      const branch = shortcutMap[branchId];
+      if (!branch) return sampleAtProgress(u);
+      const wu = ((u % 1) + 1) % 1;
+      const distFromStart = wu >= branch.startU ? (wu - branch.startU) : (1 - branch.startU + wu);
+      const frac = Math.max(0, Math.min(1, distFromStart / Math.max(1e-4, branch.spanU)));
+      return sampleBranchAtFrac(branch, frac);
+    }
+
+    function sliceBranchSamples(branch, startFrac, endFrac) {
+      const sf = Math.max(0, Math.min(1, Number(startFrac) || 0));
+      const ef = Math.max(sf + 0.05, Math.min(1, Number(endFrac) || 1));
+      const steps = Math.max(10, Math.round((ef - sf) * 44));
+      const out = [];
+      for (let i = 0; i <= steps; i++) {
+        out.push(sampleBranchAtFrac(branch, sf + (i / steps) * (ef - sf)));
+      }
+      return out;
+    }
+
+    // Session 11 — Enclosed 3D Tunnels (rock / ice / concrete)
+    const tunnels = [];
+    const rawTunnels = !isArena && Array.isArray(def.tunnels) ? def.tunnels : [];
+    for (let ti = 0; ti < rawTunnels.length; ti++) {
+      const td = rawTunnels[ti];
+      const branch = td.branchId ? shortcutMap[td.branchId] : null;
+      const tSamples = branch
+        ? sliceBranchSamples(branch, td.startFrac ?? 0.16, td.endFrac ?? 0.84)
+        : sliceMainSamples(td.startU ?? 0.45, td.endU ?? 0.55);
+      tunnels.push({
+        id: td.id || `tunnel-${ti + 1}`,
+        name: td.name || "TUNNEL",
+        branchId: branch ? branch.id : null,
+        startU: branch ? null : (td.startU ?? 0.45),
+        endU: branch ? null : (td.endU ?? 0.55),
+        startFrac: branch ? (td.startFrac ?? 0.16) : null,
+        endFrac: branch ? (td.endFrac ?? 0.84) : null,
+        material: td.material || "concrete", // "rock" | "ice" | "concrete"
+        archHeight: Number(td.archHeight) || 7.6,
+        roadHalfWidth: branch ? branch.ROAD_HALF_WIDTH : ROAD_HALF_WIDTH,
+        railOffset: branch ? branch.RAIL_OFFSET : RAIL_OFFSET,
+        lightColor: td.lightColor || "#00f0ff",
+        samples: tSamples,
+      });
+    }
+
+    // Session 11 — Multi-Elevation Suspension Bridges & Spiral Overpasses
+    const bridges = [];
+    const overpasses = [];
+    const rawBridges = !isArena && Array.isArray(def.bridges) ? def.bridges : [];
+    for (let bi = 0; bi < rawBridges.length; bi++) {
+      const bd = rawBridges[bi];
+      const branch = bd.branchId ? shortcutMap[bd.branchId] : null;
+      const bSamples = branch
+        ? sliceBranchSamples(branch, bd.startFrac ?? 0.10, bd.endFrac ?? 0.90)
+        : sliceMainSamples(bd.startU ?? 0.08, bd.endU ?? 0.18);
+      const bridgeObj = {
+        id: bd.id || `bridge-${bi + 1}`,
+        name: bd.name || "SUSPENSION BRIDGE",
+        style: bd.style || "suspension", // "suspension" | "overpass"
+        branchId: branch ? branch.id : null,
+        startU: branch ? null : (bd.startU ?? 0.08),
+        endU: branch ? null : (bd.endU ?? 0.18),
+        startFrac: branch ? (bd.startFrac ?? 0.10) : null,
+        endFrac: branch ? (bd.endFrac ?? 0.90) : null,
+        towerHeight: Number(bd.towerHeight) || 26,
+        towerColor: bd.towerColor || "#e11d48",
+        roadHalfWidth: branch ? branch.ROAD_HALF_WIDTH : ROAD_HALF_WIDTH,
+        railOffset: branch ? branch.RAIL_OFFSET : RAIL_OFFSET,
+        samples: bSamples,
+      };
+      bridges.push(bridgeObj);
+      if (bridgeObj.style === "overpass" || (branch && (branch.yDelta || 0) >= 3.0)) {
+        overpasses.push(bridgeObj);
+      }
+    }
+
+    function isInsideTunnel(branchId, u, branchFrac) {
+      for (let i = 0; i < tunnels.length; i++) {
+        const tn = tunnels[i];
+        if (tn.branchId !== (branchId || null)) continue;
+        if (branchId) {
+          if (branchFrac >= tn.startFrac && branchFrac <= tn.endFrac) return true;
+        } else if (isUInSpan(u, tn.startU, tn.endU)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function isOnBridge(branchId, u, branchFrac) {
+      for (let i = 0; i < bridges.length; i++) {
+        const br = bridges[i];
+        if (br.branchId !== (branchId || null)) continue;
+        if (branchId) {
+          if (branchFrac >= br.startFrac && branchFrac <= br.endFrac) return true;
+        } else if (isUInSpan(u, br.startU, br.endU)) {
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function projectPoint(x, z, yHint) {
+      const hasYHint = typeof yHint === "number" && Number.isFinite(yHint);
       let bestIdx = 0;
+      let bestScore = Infinity;
       let bestDistSq = Infinity;
       for (let i = 0; i < count; i++) {
         const s = samples[i];
         const dSq = (x - s.x) * (x - s.x) + (z - s.z) * (z - s.z);
-        if (dSq < bestDistSq) {
+        const dy = hasYHint ? (yHint - s.y) : 0;
+        const score = dSq + dy * dy * 3.5;
+        if (score < bestScore) {
+          bestScore = score;
           bestDistSq = dSq;
           bestIdx = i;
         }
@@ -479,6 +770,7 @@
       const nextIdx = (bestIdx + 1) % count;
       let bestSegU = bestIdx / count;
       let bestSegDistSq = bestDistSq;
+      let bestSegScore = bestScore;
       for (let c = 0; c < 2; c++) {
         const i0 = c === 0 ? prevIdx : bestIdx;
         const i1 = c === 0 ? bestIdx : nextIdx;
@@ -490,26 +782,112 @@
         if (lenSq < 1e-6) continue;
         const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq));
         const px = a.x + dx * t;
+        const py = a.y + (b.y - a.y) * t;
         const pz = a.z + dz * t;
         const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
-        if (dSq <= bestSegDistSq) {
+        const dy = hasYHint ? (yHint - py) : 0;
+        const score = dSq + dy * dy * 3.5;
+        if (score <= bestSegScore) {
+          bestSegScore = score;
           bestSegDistSq = dSq;
           bestSegU = ((i0 + t) / count) % 1;
         }
       }
       if (bestSegU < 0) bestSegU += 1;
-      const s = sampleAtProgress(bestSegU);
-      const lateral = (x - s.x) * s.rx + (z - s.z) * s.rz;
+      let s = sampleAtProgress(bestSegU);
+      let lateral = (x - s.x) * s.rx + (z - s.z) * s.rz;
+      let activeBranchId = null;
+      let activeBranchFrac = 0;
+      let activeRailLimit = RAIL_LIMIT;
+      let activeRoadHalfWidth = ROAD_HALF_WIDTH;
+      let railOpenLeft = isRailOpenAt(bestSegU, -1);
+      let railOpenRight = isRailOpenAt(bestSegU, 1);
+
+      // Evaluate branching split-shortcut splines with elevation-aware disambiguation
+      for (let bi = 0; bi < shortcuts.length; bi++) {
+        const br = shortcuts[bi];
+        const list = br.samples;
+        const nB = list.length;
+        let bBest = 0;
+        let bBestScore = Infinity;
+        for (let i = 0; i < nB; i++) {
+          const bs = list[i];
+          const dSq = (x - bs.x) * (x - bs.x) + (z - bs.z) * (z - bs.z);
+          const dy = hasYHint ? (yHint - bs.y) : 0;
+          const score = dSq + dy * dy * 3.5;
+          if (score < bBestScore) {
+            bBestScore = score;
+            bBest = i;
+          }
+        }
+        // Quick reject if far from this shortcut
+        if (bBestScore > bestSegScore + 1600) continue;
+
+        let segFrac = bBest / (nB - 1);
+        let segDistSq = Infinity;
+        let segScore = bBestScore;
+        const cStart = Math.max(0, bBest - 1);
+        const cEnd = Math.min(nB - 2, bBest);
+        for (let i0 = cStart; i0 <= cEnd; i0++) {
+          const a = list[i0];
+          const b = list[i0 + 1];
+          const dx = b.x - a.x;
+          const dz = b.z - a.z;
+          const lenSq = dx * dx + dz * dz;
+          if (lenSq < 1e-6) continue;
+          const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / lenSq));
+          const px = a.x + dx * t;
+          const py = a.y + (b.y - a.y) * t;
+          const pz = a.z + dz * t;
+          const dSq = (x - px) * (x - px) + (z - pz) * (z - pz);
+          const dy = hasYHint ? (yHint - py) : 0;
+          const score = dSq + dy * dy * 3.5;
+          if (score <= segScore) {
+            segScore = score;
+            segDistSq = dSq;
+            segFrac = (i0 + t) / (nB - 1);
+          }
+        }
+        const bs = sampleBranchAtFrac(br, segFrac);
+        const bLat = (x - bs.x) * bs.rx + (z - bs.z) * bs.rz;
+        const withinCorridor = Math.abs(bLat) <= br.RAIL_LIMIT + 3.2;
+        const insideBranchSpan = segFrac > 0.03 && segFrac < 0.97;
+        if (withinCorridor && insideBranchSpan && segScore < bestSegScore) {
+          bestSegScore = segScore;
+          bestSegDistSq = segDistSq;
+          bestSegU = bs.uMain;
+          s = bs;
+          lateral = bLat;
+          activeBranchId = br.id;
+          activeBranchFrac = segFrac;
+          activeRailLimit = br.RAIL_LIMIT;
+          activeRoadHalfWidth = br.ROAD_HALF_WIDTH;
+          // Inner side facing main track is open near diverge & merge throats
+          const nearThroat = segFrac <= br.innerOpenEntryFrac || segFrac >= br.innerOpenExitFrac;
+          const innerSide = -br.side;
+          railOpenLeft = nearThroat && innerSide === -1;
+          railOpenRight = nearThroat && innerSide === 1;
+        }
+      }
+
       return {
         sample: s,
         index: bestIdx,
         u: bestSegU,
         lateral,
         distSq: bestSegDistSq,
+        branchId: activeBranchId,
+        branchFrac: activeBranchFrac,
+        railLimit: activeRailLimit,
+        roadHalfWidth: activeRoadHalfWidth,
+        railOpenLeft,
+        railOpenRight,
+        inTunnel: isInsideTunnel(activeBranchId, bestSegU, activeBranchFrac),
+        onBridge: isOnBridge(activeBranchId, bestSegU, activeBranchFrac),
       };
     }
 
-    // Zero ramps on all maps (pure ground racing & drifting surface)
+    // Zero ramps on all maps (pure ground racing, split shortcuts, tunnels & multi-elevation bridges)
     const flatRamps = [];
 
     const _flatRampHit = {
@@ -530,30 +908,6 @@
         return arenaFeatures.getArenaRampAt(wx, wz, out);
       }
       const res = out || _flatRampHit;
-      for (let i = 0; i < flatRamps.length; i++) {
-        const rp = flatRamps[i];
-        const dx = wx - rp.startX;
-        const dz = wz - rp.startZ;
-        const along = dx * rp.dirX + dz * rp.dirZ;
-        if (along >= 0 && along <= rp.length) {
-          const perp = Math.abs(-dx * rp.dirZ + dz * rp.dirX);
-          if (perp <= rp.halfWidth) {
-            const frac = along / rp.length;
-            const sy = rp.startY + rp.height * frac;
-            res.onRamp = true;
-            res.rampId = rp.id;
-            res.slope = rp.slope;
-            res.roll = 0;
-            res.isFlatRamp = true;
-            res.dirX = rp.dirX;
-            res.dirZ = rp.dirZ;
-            res.progress = frac;
-            res.surfaceY = sy;
-            res.heightOffset = rp.height * frac;
-            return res;
-          }
-        }
-      }
       res.onRamp = false;
       res.rampId = null;
       res.slope = 0;
@@ -567,34 +921,29 @@
       return res;
     }
 
-    function surfaceHeightAt(wx, wz, projHint) {
+    function surfaceHeightAt(wx, wz, projHint, yHint) {
       if (isArena && arenaFeatures) {
         return arenaFeatures.evalArenaHeight(wx, wz);
       }
-      const rampHit = evalFlatRampAt(wx, wz, _flatRampHit);
-      const p = projHint || projectPoint(wx, wz);
+      const p = projHint || projectPoint(wx, wz, yHint);
       const s = p.sample;
+      const halfW = typeof p.roadHalfWidth === "number" ? p.roadHalfWidth : ROAD_HALF_WIDTH;
       const lat = (wx - s.x) * s.rx + (wz - s.z) * s.rz;
       const along = (wx - s.x) * s.tx + (wz - s.z) * s.tz;
       const bankLift = Math.sin(s.bankAngle || 0) * lat;
       const slopeLift = (s.ty || 0) * along;
       const absLat = Math.abs(lat);
       let surfaceMicro = 0;
-      if (absLat >= ROAD_HALF_WIDTH - 0.14 && absLat <= ROAD_HALF_WIDTH + 1.05) {
+      if (absLat >= halfW - 0.14 && absLat <= halfW + 1.05) {
         const rib = Math.sin((wx * 0.72 + wz * 0.72) * 3.8) * 0.014;
         surfaceMicro = 0.048 + rib;
-      } else if (absLat > ROAD_HALF_WIDTH + 1.05) {
-        const shoulderDrop = Math.min(0.18, (absLat - (ROAD_HALF_WIDTH + 1.05)) * 0.065);
+      } else if (absLat > halfW + 1.05) {
+        const shoulderDrop = Math.min(0.18, (absLat - (halfW + 1.05)) * 0.065);
         surfaceMicro = -shoulderDrop + Math.sin(wx * 0.85) * Math.cos(wz * 0.85) * 0.022;
       } else {
         surfaceMicro = Math.sin(wx * 0.19 + wz * 0.13) * 0.008 + Math.cos(wx * 0.53 - wz * 0.41) * 0.004;
       }
-      const roadY = s.y + slopeLift + bankLift + surfaceMicro;
-      // On a flat launch ramp, enforce level symmetrical ramp height (zero lateral cant!)
-      if (rampHit.onRamp && rampHit.surfaceY > roadY) {
-        return rampHit.surfaceY;
-      }
-      return roadY;
+      return s.y + slopeLift + bankLift + surfaceMicro;
     }
 
     function worldToMinimap(x, z, size) {
@@ -655,9 +1004,10 @@
       });
     }
 
-    // Zero slanted barrel-roll Danger Sign ramps on any track
+    // Zero ramps of any kind on any track
     const dangerSign = null;
     const hasSlantedBarrelRollRamps = false;
+    const hasAnyRamps = false;
 
     const rawBoards = def.bonusBoards || [];
     const bonusBoards = rawBoards.map((b, idx) => {
@@ -700,10 +1050,6 @@
       };
     }
 
-    const RAIL_OFFSET = isArena ? arenaRadius - 4 : ROAD_HALF_WIDTH + 2.15;
-    const RAIL_CAR_HALF_WIDTH = 0.98;
-    const RAIL_LIMIT = isArena ? arenaRadius - 6.0 : RAIL_OFFSET - RAIL_CAR_HALF_WIDTH;
-
     const trackObj = {
       key: circuitKey || worldModel.defaultCircuit || "coastal",
       def,
@@ -717,6 +1063,15 @@
       RAIL_LIMIT,
       samples,
       totalLength,
+      shortcuts,
+      shortcutMap,
+      railOpenings,
+      tunnels,
+      bridges,
+      overpasses,
+      isRailOpenAt,
+      sampleBranchAtFrac,
+      sampleBranchAtProgress,
       checkpoints,
       speedTrapU,
       speedTrapSample,
@@ -724,6 +1079,7 @@
       driftZone,
       dangerSign,
       hasSlantedBarrelRollRamps,
+      hasAnyRamps,
       flatRamps,
       evalFlatRampAt,
       bonusBoards,
