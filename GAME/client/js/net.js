@@ -112,6 +112,7 @@
     let connected = false;
     let roomsCache = [];
     let reconnectTimer = null;
+    let reconnectDelayMs = 1800;
 
     function sendPacket(type, data) {
       if (!ws || ws.readyState !== WebSocket.OPEN) return;
@@ -157,6 +158,7 @@
 
       ws.addEventListener("open", () => {
         connected = true;
+        reconnectDelayMs = 1800;
         if (cb.onStatus) cb.onStatus("CONNECTED");
         sendPacket("ping", { client_ts: Date.now() });
         sendPacket("list_rooms", {});
@@ -166,6 +168,10 @@
         } else if (desiredJoin) {
           sendPacket("join_room", desiredJoin);
         }
+      });
+
+      ws.addEventListener("error", () => {
+        // Handled cleanly on subsequent close event with exponential backoff
       });
 
       ws.addEventListener("message", (ev) => {
@@ -312,10 +318,12 @@
         ws = null;
         if (cb.onStatus) cb.onStatus("OFFLINE · RETRYING");
         if (!reconnectTimer) {
+          const delay = reconnectDelayMs;
+          reconnectDelayMs = Math.min(30000, Math.round(reconnectDelayMs * 1.8));
           reconnectTimer = setTimeout(() => {
             reconnectTimer = null;
             connect();
-          }, 1800);
+          }, delay);
         }
       });
     }

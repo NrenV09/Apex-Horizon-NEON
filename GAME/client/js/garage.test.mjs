@@ -78,3 +78,22 @@ test("Interactive 360° drag spins camera with smooth inertia damping and resume
   }
   assert.ok(Math.abs(cam.height - 1.35) < 0.03, `camera height should settle back to 1.35, got ${cam.height}`);
 });
+
+import fs from "node:fs";
+import path from "node:path";
+
+test("Garage showroom lighting & turntable rings enforce cool Cobalt-Blue / Ice-Cyan studio palette", () => {
+  const jsDir = path.dirname(new URL(import.meta.url).pathname);
+  const garageSrc = fs.readFileSync(path.join(jsDir, "garage.js"), "utf8");
+  const engineSrc = fs.readFileSync(path.join(jsDir, "engine.js"), "utf8");
+
+  assert.match(garageSrc, /fogColor\s*=\s*new THREE\.Color\(0x081830\)/i, "Garage fog/background uses deep midnight cobalt 0x081830");
+  assert.match(garageSrc, /0x38bdf8/i, "Garage uses cool ice-blue rim/fill lighting");
+  assert.match(garageSrc, /0x7dd3fc/i, "Garage uses crisp ice-cyan ceiling & ring highlight");
+  assert.match(garageSrc, /0x00e5ff/i, "Garage uses bright cyan outer turntable ring & accents");
+  assert.match(garageSrc, /TurntableOuterRing/, "Turntable includes outer glowing floor ring");
+  assert.match(garageSrc, /TurntableInnerRing/, "Turntable includes inner glowing floor ring");
+  assert.match(engineSrc, /hemiLight\.color\.setHex\(0x4a90e2\)/i, "Menu garage sets cool steel-blue hemisphere sky");
+  assert.match(engineSrc, /hemiLight\.groundColor\.setHex\(0x0a192f\)/i, "Menu garage sets deep cobalt hemisphere ground");
+});
+

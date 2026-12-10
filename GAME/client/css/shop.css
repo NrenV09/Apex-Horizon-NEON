@@ -8,22 +8,22 @@
  * ============================================================================ */
 
 #shop-modal.modal-backdrop {
-  background: radial-gradient(circle at 50% 30%, rgba(45, 27, 105, 0.72), rgba(7, 10, 22, 0.9));
+  background: radial-gradient(circle at 50% 30%, rgba(12, 46, 98, 0.72), rgba(5, 14, 32, 0.92));
   padding: 18px;
 }
 
 #shop-modal .modal-card.shop-card {
   max-width: 980px;
   max-height: calc(100vh - 36px);
-  background: linear-gradient(165deg, #1a2148 0%, #111633 48%, #1c133b 100%);
-  border: 2px solid #4f5ea8;
-  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(12, 34, 68, 0.96) 0%, rgba(7, 20, 44, 0.98) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.38);
+  border-radius: 14px;
   padding: 0;
   gap: 0;
   overflow: hidden;
   box-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.78),
-    0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+    0 24px 64px rgba(3, 12, 28, 0.82),
+    0 0 0 1px rgba(125, 211, 252, 0.14) inset;
 }
 
 #shop-modal .script-header {
@@ -33,8 +33,8 @@
   flex-wrap: wrap;
   gap: 14px;
   padding: 18px 22px 16px;
-  background: linear-gradient(100deg, #273475 0%, #43237d 52%, #1e427c 100%);
-  border-bottom: 3px solid #f59e0b;
+  background: linear-gradient(100deg, #0b2652 0%, #0d3a78 52%, #092044 100%);
+  border-bottom: 2px solid #00e5ff;
 }
 
 #shop-modal .modal-title {
@@ -82,9 +82,9 @@
 }
 
 #shop-modal .pi-badge {
-  background: linear-gradient(180deg, #c084fc 0%, #9333ea 100%);
-  border: 1px solid #e9d5ff;
-  border-bottom: 3px solid #581c87;
+  background: linear-gradient(180deg, #1ea8ff 0%, #0066cc 100%);
+  border: 1px solid #7dd3fc;
+  border-bottom: 3px solid #004799;
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
 }
@@ -102,9 +102,9 @@
 }
 
 #shop-modal .pi-badge.pi-x {
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 55%, #db2777 100%);
-  border-color: #fef08a;
-  border-bottom-color: #9d174d;
+  background: linear-gradient(180deg, #29d0ff 0%, #0080e6 100%);
+  border-color: #e0f7ff;
+  border-bottom-color: #004c99;
 }
 
 #shop-modal .shop-sp-pill {
@@ -123,9 +123,9 @@
 }
 
 #shop-modal .shop-voucher-pill {
-  background: linear-gradient(180deg, #f472b6 0%, #db2777 100%);
-  border: 1px solid #fbcfe8;
-  border-bottom: 3px solid #9d174d;
+  background: linear-gradient(180deg, #29d0ff 0%, #0080e6 100%);
+  border: 1px solid #7dd3fc;
+  border-bottom: 3px solid #004c99;
   color: #ffffff;
 }
 
@@ -162,8 +162,8 @@
   flex-wrap: wrap;
   gap: 8px;
   padding: 12px 22px;
-  background: rgba(10, 13, 30, 0.65);
-  border-bottom: 1px solid rgba(129, 140, 248, 0.28);
+  background: rgba(7, 20, 44, 0.85);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.28);
 }
 
 #shop-modal .shop-tab-btn {
@@ -171,11 +171,11 @@
   min-width: 128px;
   height: 40px;
   padding: 0 16px;
-  background: linear-gradient(180deg, #252e5c 0%, #192042 100%);
-  border: 1px solid #43508e;
-  border-bottom: 4px solid #121733;
-  border-radius: 11px;
-  color: #cbd5e1;
+  background: linear-gradient(180deg, rgba(12, 34, 68, 0.88) 0%, rgba(7, 20, 44, 0.92) 100%);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-bottom: 4px solid #041024;
+  border-radius: 10px;
+  color: #e0f2fe;
   font-family: var(--font-display);
   font-size: 14px;
   font-weight: 700;
@@ -203,12 +203,12 @@
 }
 
 #shop-modal #tab-shop-autoshow.active {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%);
-  border-color: #bae6fd;
-  border-bottom-color: #075985;
+  background: linear-gradient(180deg, #29d0ff 0%, #0080e6 100%);
+  border-color: #7dd3fc;
+  border-bottom-color: #004c99;
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  box-shadow: 0 6px 18px rgba(14, 165, 233, 0.42);
+  box-shadow: 0 6px 18px rgba(0, 229, 255, 0.42);
 }
 
 #shop-modal #tab-shop-tuning.active {
@@ -221,21 +221,21 @@
 }
 
 #shop-modal #tab-shop-paint.active {
-  background: linear-gradient(180deg, #f472b6 0%, #c026d3 100%);
-  border-color: #f5d0fe;
-  border-bottom-color: #86198f;
+  background: linear-gradient(180deg, #1ea8ff 0%, #0066cc 100%);
+  border-color: #7dd3fc;
+  border-bottom-color: #004799;
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  box-shadow: 0 6px 18px rgba(192, 38, 211, 0.42);
+  box-shadow: 0 6px 18px rgba(30, 168, 255, 0.42);
 }
 
 #shop-modal #tab-shop-mastery.active {
-  background: linear-gradient(180deg, #a78bfa 0%, #7c3aed 100%);
-  border-color: #ddd6fe;
-  border-bottom-color: #4c1d95;
+  background: linear-gradient(180deg, #29d0ff 0%, #0066cc 100%);
+  border-color: #bae6fd;
+  border-bottom-color: #004799;
   color: #ffffff;
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.45);
-  box-shadow: 0 6px 18px rgba(124, 58, 237, 0.42);
+  box-shadow: 0 6px 18px rgba(0, 229, 255, 0.42);
 }
 
 /* Scrollable Store Body */
@@ -299,17 +299,17 @@
 }
 
 #shop-modal .upgrade-buy-btn.voucher {
-  background: linear-gradient(180deg, #f472b6 0%, #db2777 100%);
-  border-color: #fbcfe8;
-  border-bottom-color: #9d174d;
-  box-shadow: 0 4px 12px rgba(219, 39, 119, 0.4);
+  background: linear-gradient(180deg, #1ea8ff 0%, #0066cc 100%);
+  border-color: #7dd3fc;
+  border-bottom-color: #004799;
+  box-shadow: 0 4px 12px rgba(0, 229, 255, 0.36);
 }
 
 #shop-modal .upgrade-buy-btn:disabled:not(.is-equipped) {
-  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
-  border-color: #475569;
-  border-bottom-color: #0f172a;
-  color: #94a3b8;
+  background: linear-gradient(180deg, #16294b 0%, #0c1830 100%);
+  border-color: #2c4a7a;
+  border-bottom-color: #07142c;
+  color: #93c5fd;
   text-shadow: none;
   box-shadow: none;
   cursor: not-allowed;
@@ -329,11 +329,11 @@
   position: relative;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #1b244e 0%, #121735 100%);
-  border: 2px solid #3c4d94;
-  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(12, 34, 68, 0.90) 0%, rgba(7, 20, 44, 0.95) 100%);
+  border: 2px solid rgba(56, 189, 248, 0.35);
+  border-radius: 14px;
   overflow: hidden;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42);
+  box-shadow: 0 10px 26px rgba(3, 12, 28, 0.48);
   transition: transform 0.14s ease, border-color 0.14s ease;
 }
 
@@ -345,14 +345,14 @@
 #shop-modal .auto-card.rarity-sapphire { border-color: #38bdf8; }
 #shop-modal .auto-card.rarity-emerald { border-color: #10b981; }
 #shop-modal .auto-card.rarity-amber { border-color: #f97316; }
-#shop-modal .auto-card.rarity-epic { border-color: #c084fc; }
+#shop-modal .auto-card.rarity-epic { border-color: #00e5ff; }
 #shop-modal .auto-card.rarity-legendary {
   border-color: #facc15;
   box-shadow: 0 12px 30px rgba(250, 204, 21, 0.24);
 }
 
 #shop-modal .auto-card.equipped {
-  box-shadow: 0 0 0 2px #fde047, 0 12px 30px rgba(250, 204, 21, 0.28);
+  box-shadow: 0 0 0 2px #00e5ff, 0 12px 30px rgba(0, 229, 255, 0.28);
 }
 
 /* Colorful Top Showroom Stage Banner with Custom SVG Car Silhouette */
@@ -380,7 +380,7 @@
   background: linear-gradient(125deg, #fbbf24 0%, #ea580c 55%, #7c2d12 100%);
 }
 #shop-modal .rarity-epic .auto-card-banner {
-  background: linear-gradient(125deg, #e879f9 0%, #9333ea 55%, #4c1d95 100%);
+  background: linear-gradient(125deg, #29d0ff 0%, #0066cc 55%, #07224d 100%);
 }
 #shop-modal .rarity-legendary .auto-card-banner {
   background: linear-gradient(125deg, #fef08a 0%, #f59e0b 48%, #b45309 100%);
@@ -713,10 +713,10 @@
   flex-direction: column;
   gap: 14px;
   padding: 18px;
-  background: linear-gradient(135deg, #2e1857 0%, #1f1744 52%, #3b1c40 100%);
-  border: 2px solid #f59e0b;
-  border-radius: 16px;
-  box-shadow: 0 10px 26px rgba(245, 158, 11, 0.2);
+  background: linear-gradient(135deg, #0b2654 0%, #071836 52%, #0e3268 100%);
+  border: 2px solid #00e5ff;
+  border-radius: 14px;
+  box-shadow: 0 10px 26px rgba(0, 229, 255, 0.18);
 }
 
 #shop-modal .wheelspin-result {
@@ -733,9 +733,9 @@
 }
 
 #shop-modal .spins-badge {
-  background: linear-gradient(180deg, #e879f9 0%, #9333ea 100%);
-  border: 1px solid #f5d0fe;
-  border-bottom: 3px solid #581c87;
+  background: linear-gradient(180deg, #1ea8ff 0%, #0066cc 100%);
+  border: 1px solid #7dd3fc;
+  border-bottom: 3px solid #004799;
   color: #ffffff;
   padding: 5px 14px;
   font-size: 13px;
@@ -758,10 +758,10 @@
 }
 
 #shop-modal #btn-spin-wheel:disabled {
-  background: linear-gradient(180deg, #334155 0%, #1e293b 100%);
-  border-color: #475569;
-  border-bottom-color: #0f172a;
-  color: #94a3b8;
+  background: linear-gradient(180deg, #16294b 0%, #0c1830 100%);
+  border-color: #2c4a7a;
+  border-bottom-color: #07142c;
+  color: #93c5fd;
   text-shadow: none;
   box-shadow: none;
 }
@@ -780,15 +780,15 @@
   gap: 5px;
   padding: 12px 10px;
   border-radius: 14px;
-  background: linear-gradient(180deg, #1f2b5c 0%, #141b3d 100%);
-  border: 2px solid #3b82f6;
+  background: linear-gradient(180deg, #0e2a5c 0%, #071838 100%);
+  border: 2px solid #1ea8ff;
   text-align: center;
   transition: transform 0.12s ease, border-color 0.12s ease;
 }
 
 #shop-modal .wheelspin-slot:has(.slot-tier.epic) {
-  background: linear-gradient(180deg, #3b1c6e 0%, #201242 100%);
-  border-color: #c084fc;
+  background: linear-gradient(180deg, #0e3875 0%, #08204a 100%);
+  border-color: #00e5ff;
 }
 
 #shop-modal .wheelspin-slot:has(.slot-tier.legendary) {
@@ -820,8 +820,8 @@
 }
 
 #shop-modal .slot-tier.epic {
-  background: rgba(192, 132, 252, 0.28);
-  color: #f0abfc;
+  background: rgba(0, 229, 255, 0.24);
+  color: #7dd3fc;
 }
 
 #shop-modal .slot-tier.legendary {
@@ -848,13 +848,13 @@
 }
 
 #shop-modal .pt-metrics-grid .stat-box {
-  background: linear-gradient(180deg, #1d2754 0%, #121836 100%);
+  background: linear-gradient(180deg, rgba(12, 34, 68, 0.90) 0%, rgba(7, 20, 44, 0.95) 100%);
   border: 2px solid #38bdf8;
-  border-radius: 14px;
+  border-radius: 12px;
 }
 
 #shop-modal .pt-metrics-grid .stat-box:nth-child(2) { border-color: #f97316; }
-#shop-modal .pt-metrics-grid .stat-box:nth-child(3) { border-color: #c084fc; }
+#shop-modal .pt-metrics-grid .stat-box:nth-child(3) { border-color: #00e5ff; }
 #shop-modal .pt-metrics-grid .stat-box:nth-child(4) { border-color: #10b981; }
 
 #shop-modal .pt-presets-row {
@@ -868,9 +868,9 @@
   flex-direction: column;
   gap: 12px;
   padding: 16px;
-  background: rgba(11, 15, 34, 0.65);
-  border: 1px solid rgba(129, 140, 248, 0.28);
-  border-radius: 14px;
+  background: rgba(7, 20, 44, 0.76);
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  border-radius: 12px;
 }
 
 #shop-modal .pt-row {
@@ -896,7 +896,7 @@
 
 #shop-modal .pt-range {
   width: 100%;
-  accent-color: #facc15;
+  accent-color: #00e5ff;
   cursor: pointer;
 }
 
@@ -906,9 +906,9 @@
   flex-direction: column;
   gap: 10px;
   padding: 15px 16px;
-  background: linear-gradient(180deg, #1b244e 0%, #131938 100%);
-  border: 2px solid #48569c;
-  border-radius: 16px;
+  background: linear-gradient(180deg, rgba(12, 34, 68, 0.90) 0%, rgba(7, 20, 44, 0.95) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.36);
+  border-radius: 12px;
 }
 
 #shop-modal .paint-plate-row {
@@ -959,7 +959,7 @@
 #shop-modal .mastery-sub {
   font-size: 12px;
   font-weight: 600;
-  color: #c7d2fe;
+  color: #93c5fd;
   margin-top: 2px;
 }
 
@@ -974,15 +974,15 @@
   flex-direction: column;
   gap: 8px;
   padding: 15px 16px;
-  background: linear-gradient(180deg, #251b54 0%, #151436 100%);
-  border: 2px solid #7c3aed;
-  border-radius: 16px;
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+  background: linear-gradient(180deg, rgba(12, 34, 68, 0.90) 0%, rgba(7, 20, 44, 0.95) 100%);
+  border: 1.5px solid #1ea8ff;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(3, 12, 28, 0.42);
 }
 
 #shop-modal .mastery-card.unlocked {
   border-color: #facc15;
-  background: linear-gradient(180deg, #3b285c 0%, #1e163d 100%);
+  background: linear-gradient(180deg, rgba(24, 58, 108, 0.92) 0%, rgba(10, 28, 60, 0.95) 100%);
 }
 
 #shop-modal .mastery-card-top {
@@ -995,9 +995,9 @@
 #shop-modal .mastery-tag {
   padding: 3px 10px;
   border-radius: 999px;
-  background: rgba(167, 139, 250, 0.24);
-  border: 1px solid #c4b5fd;
-  color: #e9d5ff;
+  background: rgba(30, 168, 255, 0.24);
+  border: 1px solid #7dd3fc;
+  color: #e0f7ff;
   font-family: var(--font-display);
   font-size: 11px;
   font-weight: 700;

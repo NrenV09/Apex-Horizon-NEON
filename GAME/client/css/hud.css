@@ -3,6 +3,38 @@
  */
 
 @font-face {
+  font-family: "Chakra Petch";
+  src: url("/assets/fonts/ChakraPetch-SemiBold.ttf") format("truetype");
+  font-weight: 600;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/assets/fonts/ChakraPetch-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Chakra Petch";
+  src: url("/assets/fonts/ChakraPetch-BoldItalic.ttf") format("truetype");
+  font-weight: 700;
+  font-style: italic;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Plus Jakarta Sans";
+  src: url("/assets/fonts/PlusJakartaSans-Variable.ttf") format("truetype");
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
   font-family: "Rajdhani";
   src: url("/fonts/Rajdhani-Medium.ttf") format("truetype");
   font-weight: 500;
@@ -48,10 +80,10 @@
   --accent-danger: #ef4444;
   --accent-ok: #22c55e;
   --track-bar: #222222;
-  --font-display: "Rajdhani", "Exo 2", sans-serif;
-  --font-ui: "Exo 2", "Rajdhani", sans-serif;
-  --radius-card: 14px;
-  --radius-control: 10px;
+  --font-display: "Chakra Petch", sans-serif;
+  --font-ui: "Plus Jakarta Sans", "Chakra Petch", sans-serif;
+  --radius-card: 12px;
+  --radius-control: 9px;
   --radius-pill: 999px;
 }
 
@@ -79,7 +111,9 @@ body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
+  -webkit-text-size-adjust: 100%;
   touch-action: none;
+  overscroll-behavior: none;
 }
 
 button,
@@ -96,6 +130,8 @@ button {
   background: var(--bg-solid);
   border: 1px solid var(--border);
   font-weight: 700;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
@@ -1495,6 +1531,14 @@ input:focus-visible {
 }
 
 /* BOTTOM CONTROLS & SPEEDOMETER */
+.hud-layer,
+.hud-layer * {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 .a9-touch-layer {
   position: fixed;
   left: 16px;
@@ -1504,6 +1548,7 @@ input:focus-visible {
   align-items: flex-end;
   justify-content: space-between;
   pointer-events: none;
+  touch-action: none;
 }
 
 .a9-touch-left,
@@ -1512,6 +1557,15 @@ input:focus-visible {
   align-items: flex-end;
   gap: 10px;
   pointer-events: auto;
+  touch-action: none;
+}
+
+.a9-steer-btn > *,
+.a9-brake-drift-pad > *,
+.a9-brake-rev-btn > *,
+.a9-nitro-btn > * {
+  pointer-events: none;
+  touch-action: none;
 }
 
 .a9-steer-btn {
@@ -2415,3 +2469,19 @@ input:focus-visible {
   }
 }
 
+/* 5-Tier Graphics Selector (DODO / LOW / MID / HIGH / ULTRA) */
+.flat-seg-row-5 .flat-seg-btn {
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+}
+
+/* DODO Ultra-Low Handheld Mode: strip UI transitions, animations, and filters for weak handheld GPUs */
+html[data-gfx="dodo"] *,
+html[data-gfx="dodo"] *::before,
+html[data-gfx="dodo"] *::after {
+  animation: none !important;
+  transition: none !important;
+  filter: none !important;
+}

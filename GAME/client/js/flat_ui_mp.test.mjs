@@ -14,41 +14,32 @@ const cssText = fs.readFileSync(path.join(clientDir, "css/hud.css"), "utf8");
 const htmlText = fs.readFileSync(path.join(clientDir, "index.html"), "utf8");
 const worldModel = JSON.parse(fs.readFileSync(path.join(modelsDir, "world.json"), "utf8"));
 
-test("Flat UI CSS — zero box-shadow, text-shadow, backdrop-filter, clip-path, skewX, or gradients", () => {
-  const forbidden = [
-    /box-shadow\s*:/i,
-    /text-shadow\s*:/i,
-    /backdrop-filter\s*:/i,
-    /clip-path\s*:/i,
-    /skewX\s*\(/i,
-    /linear-gradient\s*\(/i,
-    /radial-gradient\s*\(/i,
-  ];
-  for (const rx of forbidden) {
-    assert.equal(rx.test(cssText), false, `Forbidden CSS pattern found: ${rx}`);
-  }
-  assert.match(cssText, /#111318/i, "Uses solid dark #111318 background");
-  assert.match(cssText, /#2a2e39/i, "Uses crisp 1px #2A2E39 border");
-  assert.match(cssText, /#ffe600/i, "Uses solid #FFE600 RACE accent");
+test("Apex Horizon UI CSS — loads offline bundled ChakraPetch/PlusJakartaSans/Rajdhani fonts and Cobalt-Blue / Electric-Cyan glass tokens", () => {
+  const themeCss = fs.readFileSync(path.join(clientDir, "css/apex-theme.css"), "utf8");
+  assert.match(cssText, /@font-face[\s\S]*ChakraPetch-Bold\.ttf/i, "Loads bundled ChakraPetch .ttf game font");
+  assert.match(cssText, /@font-face[\s\S]*PlusJakartaSans-Variable\.ttf/i, "Loads bundled PlusJakartaSans .ttf game font");
   assert.match(cssText, /@font-face[\s\S]*Rajdhani-Bold\.ttf/i, "Loads bundled Rajdhani .ttf game font");
-  assert.match(cssText, /@font-face[\s\S]*Exo2-Variable\.ttf/i, "Loads bundled Exo 2 .ttf game font");
   assert.equal(/ui-monospace|SFMono-Regular|monospace/i.test(cssText), false, "No fallback monospace font in UI CSS");
-  assert.match(cssText, /--radius-card:\s*14px/i, "Uses 14px rounded corners on cards/panels/modals");
-  assert.match(cssText, /--radius-control:\s*10px/i, "Uses 10px rounded corners on buttons/inputs");
-  assert.match(cssText, /--radius-pill:\s*999px/i, "Uses 999px pill radius on status badges/tags");
+  assert.match(themeCss, /--ah-accent-cyan:\s*#00e5ff/i, "Uses Electric-Cyan accent");
+  assert.match(themeCss, /--ah-accent-cobalt:\s*#1ea8ff/i, "Uses Cobalt-Blue accent");
+  assert.match(themeCss, /--ah-bg-canvas:\s*#07142c/i, "Uses Deep Cobalt-Navy canvas");
+  assert.match(themeCss, /--ah-skew:\s*-12deg/i, "Uses 12deg skewed parallelogram geometry");
 });
 
-test("Flat UI HTML — top bar editable name, bottom tabs + RACE button, car info, multiplayer table, and no main.py download UI", () => {
+test("Apex Horizon UI HTML — Cobalt-Blue Main Hub (PFP/LVL 0/Credits/Tokens, Spec Card, 2x2 Mode Tiles, 10-Car Selector, RACE >> CTA, MP table)", () => {
   assert.match(htmlText, /id="input-callsign"/);
   assert.match(htmlText, /id="a9-level-label"/);
   assert.match(htmlText, /id="a9-credits-val"/);
   assert.match(htmlText, /id="a9-tokens-val"/);
   assert.match(htmlText, /id="btn-a9-settings"/);
-  assert.match(htmlText, /id="a9-blade-play"[^>]*>PLAY</);
-  assert.match(htmlText, /id="a9-blade-multiplayer"[^>]*>MULTIPLAYER</);
-  assert.match(htmlText, /id="a9-blade-garage"[^>]*>GARAGE</);
-  assert.match(htmlText, /id="a9-blade-arena"[^>]*>ARENA</);
-  assert.match(htmlText, /id="btn-launch-play"[^>]*>RACE</);
+  assert.match(htmlText, /id="btn-open-profile-modal"/);
+  assert.match(htmlText, /id="profile-pfp-modal"/);
+  assert.match(htmlText, /id="a9-blade-play"[\s\S]*CAREER/);
+  assert.match(htmlText, /id="a9-blade-multiplayer"[\s\S]*MULTIPLAYER/);
+  assert.match(htmlText, /id="a9-blade-garage"[\s\S]*CUSTOMIZE LIVERY/);
+  assert.match(htmlText, /id="a9-blade-arena"[\s\S]*TIME-LIMITED/);
+  assert.match(htmlText, /id="ah-car-carousel"/);
+  assert.match(htmlText, /id="btn-launch-play"[\s\S]*id="ah-race-btn-label">RACE</);
   assert.match(htmlText, /id="btn-mp-host"[^>]*>HOST ROOM</);
   assert.match(htmlText, /id="btn-join-lobby"[^>]*>JOIN</);
   assert.match(htmlText, /<th>Player Name<\/th>/);

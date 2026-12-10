@@ -226,12 +226,23 @@
         releasePointer(pid, el);
       };
 
+      const onBlockZoom = (e) => {
+        if (e && typeof e.preventDefault === "function") e.preventDefault();
+      };
+
       el.addEventListener("contextmenu", onContextMenu);
       el.addEventListener("pointerdown", onPointerDown);
       el.addEventListener("pointermove", onPointerMove);
       el.addEventListener("pointerup", onPointerEnd);
       el.addEventListener("pointercancel", onPointerEnd);
       el.addEventListener("lostpointercapture", onPointerEnd);
+      el.addEventListener("touchstart", onBlockZoom, { passive: false });
+      el.addEventListener("touchmove", onBlockZoom, { passive: false });
+      el.addEventListener("touchend", onBlockZoom, { passive: false });
+      el.addEventListener("dblclick", onBlockZoom);
+      el.addEventListener("gesturestart", onBlockZoom, { passive: false });
+      el.addEventListener("gesturechange", onBlockZoom, { passive: false });
+      el.addEventListener("gestureend", onBlockZoom, { passive: false });
 
       cleanupFns.push(() => {
         el.removeEventListener("contextmenu", onContextMenu);
@@ -240,12 +251,42 @@
         el.removeEventListener("pointerup", onPointerEnd);
         el.removeEventListener("pointercancel", onPointerEnd);
         el.removeEventListener("lostpointercapture", onPointerEnd);
+        el.removeEventListener("touchstart", onBlockZoom);
+        el.removeEventListener("touchmove", onBlockZoom);
+        el.removeEventListener("touchend", onBlockZoom);
+        el.removeEventListener("dblclick", onBlockZoom);
+        el.removeEventListener("gesturestart", onBlockZoom);
+        el.removeEventListener("gesturechange", onBlockZoom);
+        el.removeEventListener("gestureend", onBlockZoom);
       });
     }
 
     function attachWindowFailsafes(win, doc, canvasEl) {
       const targetWin = win || (typeof window !== "undefined" ? window : null);
       const targetDoc = doc || (typeof document !== "undefined" ? document : null);
+      let lastTouchEndMs = 0;
+      let lastTouchX = -999;
+      let lastTouchY = -999;
+
+      const isEditableTarget = (t) => Boolean(
+        t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)
+      );
+
+      const isPlayingSurface = (t) => {
+        if (!t) return false;
+        if (canvasEl && t === canvasEl) return true;
+        if (typeof t.closest === "function") {
+          if (t.closest("#touch-pad, #touch-steer-pad, .a9-touch-left, .a9-touch-right, .a9-right-action-stack")) {
+            return true;
+          }
+        }
+        return false;
+      };
+
+      const isPlayingState = () => Boolean(
+        targetDoc && targetDoc.body && typeof targetDoc.body.getAttribute === "function" &&
+        targetDoc.body.getAttribute("data-state") === "playing"
+      );
 
       if (targetWin && typeof targetWin.addEventListener === "function") {
         const onBlur = () => resetAll();
@@ -259,8 +300,7 @@
         };
         const onWinContextMenu = (e) => {
           const t = e && e.target;
-          const isInputField = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA");
-          if (!isInputField && e && typeof e.preventDefault === "function") {
+          if (!isEditableTarget(t) && e && typeof e.preventDefault === "function") {
             e.preventDefault();
           }
           resetAll();
@@ -271,12 +311,24 @@
             if (onTouchDetected) onTouchDetected();
           }
         };
+        const onPreventGesture = (e) => {
+          if (e && typeof e.preventDefault === "function") e.preventDefault();
+        };
+        const onCtrlWheel = (e) => {
+          if (e && e.ctrlKey && typeof e.preventDefault === "function") {
+            e.preventDefault();
+          }
+        };
 
         targetWin.addEventListener("blur", onBlur);
         targetWin.addEventListener("pointercancel", onWinPointerCancel);
         targetWin.addEventListener("pointerup", onWinPointerUp);
         targetWin.addEventListener("contextmenu", onWinContextMenu);
         targetWin.addEventListener("pointerdown", onWinPointerDown, { passive: true });
+        targetWin.addEventListener("gesturestart", onPreventGesture, { passive: false });
+        targetWin.addEventListener("gesturechange", onPreventGesture, { passive: false });
+        targetWin.addEventListener("gestureend", onPreventGesture, { passive: false });
+        targetWin.addEventListener("wheel", onCtrlWheel, { passive: false });
 
         cleanupFns.push(() => {
           targetWin.removeEventListener("blur", onBlur);
@@ -284,6 +336,10 @@
           targetWin.removeEventListener("pointerup", onWinPointerUp);
           targetWin.removeEventListener("contextmenu", onWinContextMenu);
           targetWin.removeEventListener("pointerdown", onWinPointerDown);
+          targetWin.removeEventListener("gesturestart", onPreventGesture);
+          targetWin.removeEventListener("gesturechange", onPreventGesture);
+          targetWin.removeEventListener("gestureend", onPreventGesture);
+          targetWin.removeEventListener("wheel", onCtrlWheel);
         });
       }
 
@@ -291,9 +347,72 @@
         const onVisibilityChange = () => {
           resetAll();
         };
+        const onDocGesture = (e) => {
+          if (e && typeof e.preventDefault === "function") e.preventDefault();
+        };
+        const onDocDblClick = (e) => {
+          const t = e && e.target;
+          if (!isEditableTarget(t) && e && typeof e.preventDefault === "function") {
+            e.preventDefault();
+          }
+        };
+        const onDocTouchStart = (e) => {
+          if (!e) return;
+          const touchesLen = e.touches ? e.touches.length : 0;
+          const t = e.target;
+          if (touchesLen > 1) {
+            if (typeof e.preventDefault === "function") e.preventDefault();
+            return;
+          }
+          if (!isEditableTarget(t) && (isPlayingSurface(t) || (isPlayingState() && t === canvasEl))) {
+            if (typeof e.preventDefault === "function") e.preventDefault();
+          }
+        };
+        const onDocTouchMove = (e) => {
+          if (!e) return;
+          const touchesLen = e.touches ? e.touches.length : 0;
+          if (touchesLen > 1 || (typeof e.scale === "number" && e.scale !== 1)) {
+            if (typeof e.preventDefault === "function") e.preventDefault();
+          }
+        };
+        const onDocTouchEnd = (e) => {
+          if (!e) return;
+          const t = e.target;
+          if (isEditableTarget(t)) return;
+          const now = Date.now();
+          const remaining = e.touches ? e.touches.length : 0;
+          const changed = e.changedTouches && e.changedTouches[0];
+          const cx = changed && typeof changed.clientX === "number" ? changed.clientX : lastTouchX;
+          const cy = changed && typeof changed.clientY === "number" ? changed.clientY : lastTouchY;
+          const dist = Math.hypot(cx - lastTouchX, cy - lastTouchY);
+          const isRapidTap = (now - lastTouchEndMs) <= 380;
+
+          if (remaining > 0 || isPlayingSurface(t) || (isRapidTap && (isPlayingState() || dist < 110))) {
+            if (typeof e.preventDefault === "function") e.preventDefault();
+          }
+          lastTouchEndMs = now;
+          lastTouchX = cx;
+          lastTouchY = cy;
+        };
+
         targetDoc.addEventListener("visibilitychange", onVisibilityChange);
+        targetDoc.addEventListener("gesturestart", onDocGesture, { passive: false });
+        targetDoc.addEventListener("gesturechange", onDocGesture, { passive: false });
+        targetDoc.addEventListener("gestureend", onDocGesture, { passive: false });
+        targetDoc.addEventListener("dblclick", onDocDblClick, { passive: false });
+        targetDoc.addEventListener("touchstart", onDocTouchStart, { passive: false });
+        targetDoc.addEventListener("touchmove", onDocTouchMove, { passive: false });
+        targetDoc.addEventListener("touchend", onDocTouchEnd, { passive: false });
+
         cleanupFns.push(() => {
           targetDoc.removeEventListener("visibilitychange", onVisibilityChange);
+          targetDoc.removeEventListener("gesturestart", onDocGesture);
+          targetDoc.removeEventListener("gesturechange", onDocGesture);
+          targetDoc.removeEventListener("gestureend", onDocGesture);
+          targetDoc.removeEventListener("dblclick", onDocDblClick);
+          targetDoc.removeEventListener("touchstart", onDocTouchStart);
+          targetDoc.removeEventListener("touchmove", onDocTouchMove);
+          targetDoc.removeEventListener("touchend", onDocTouchEnd);
         });
       }
 
@@ -302,9 +421,18 @@
           if (e && typeof e.preventDefault === "function") e.preventDefault();
           resetAll();
         };
+        const onCanvasBlockZoom = (e) => {
+          if (e && typeof e.preventDefault === "function") e.preventDefault();
+        };
         canvasEl.addEventListener("contextmenu", onCanvasContextMenu);
+        canvasEl.addEventListener("dblclick", onCanvasBlockZoom);
+        canvasEl.addEventListener("gesturestart", onCanvasBlockZoom, { passive: false });
+        canvasEl.addEventListener("gesturechange", onCanvasBlockZoom, { passive: false });
         cleanupFns.push(() => {
           canvasEl.removeEventListener("contextmenu", onCanvasContextMenu);
+          canvasEl.removeEventListener("dblclick", onCanvasBlockZoom);
+          canvasEl.removeEventListener("gesturestart", onCanvasBlockZoom);
+          canvasEl.removeEventListener("gesturechange", onCanvasBlockZoom);
         });
       }
     }

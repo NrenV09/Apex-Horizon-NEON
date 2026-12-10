@@ -1,5 +1,6 @@
 {
   "liveryPalette": [
+    "#1b3d7a",
     "#e11d48",
     "#06b6d4",
     "#f59e0b",
@@ -12,10 +13,10 @@
   "defaultVehicle": "porsche-911",
   "vehicles": {
     "porsche-911": {
-      "name": "Porsche 911 Carrera 4S",
-      "classTag": "S1 · 992 AWD",
+      "name": "Nissan GT-R (R35)",
+      "classTag": "A · NISMO AWD",
       "priceCr": 0,
-      "tagline": "3.0L twin-turbo flat-6 AWD · 443 hp · 0-100 km/h in 3.4s",
+      "tagline": "3.8L twin-turbo V6 AWD · 600 hp · 0-100 km/h in 3.3s",
       "audioProfile": "v10",
       "massKg": 1565,
       "powerKw": 331,
@@ -33,10 +34,10 @@
       "parts": {
         "body": [],
         "wheels": [
-          [-0.96, 0.355, 1.38],
-          [0.96, 0.355, 1.38],
-          [-1.00, 0.365, -1.32],
-          [1.00, 0.365, -1.32]
+          [-0.92, 0.355, 1.38],
+          [0.92, 0.355, 1.38],
+          [-0.94, 0.365, -1.32],
+          [0.94, 0.365, -1.32]
         ],
         "emissive": []
       }

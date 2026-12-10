@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
     <title>Apex Horizon</title>
     <meta name="description" content="Open-world 3D multiplayer racing game inspired by Forza Horizon with a lightweight Python LAN server and modular vanilla WebGL2 assets in GAME/." />
     <meta property="og:title" content="Apex Horizon" />
@@ -13,6 +13,7 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="stylesheet" href="/css/hud.css" />
     <link rel="stylesheet" href="/css/shop.css" />
+    <link rel="stylesheet" href="/css/apex-theme.css" />
   </head>
   <body data-state="title">
     <canvas id="gl-canvas" data-testid="game-canvas"></canvas>
@@ -330,36 +331,95 @@
       </div>
     </div>
 
-    <!-- Clean, Flat, Razor-Sharp Main Menu over Live 3D Garage Showroom -->
-    <main id="title-overlay" class="title-overlay flat-menu">
-      <!-- TOP BAR: Single clean row -->
-      <header class="flat-topbar">
-        <div class="flat-top-left">
-          <input
-            id="input-callsign"
-            class="flat-name-input"
-            type="text"
-            maxlength="18"
-            value="APEX_RACER"
-            aria-label="Player name"
-            spellcheck="false"
-          />
-          <span id="a9-level-label" class="flat-level-badge">LVL 28</span>
-          <span id="a9-callsign-label" class="sr-only">APEX_RACER</span>
-          <span id="title-profile" class="sr-only">LVL 28 · S 942 · 248,500 CR</span>
-          <div id="a9-xp-fill" class="sr-only" aria-hidden="true"></div>
+    <!-- Apex Horizon Ice-Cyan Steel & Magenta Neon Main Hub over Live 3D Garage Showroom -->
+    <main id="title-overlay" class="title-overlay flat-menu ah-neon-hub">
+      <!-- TOP BAR: Neon-Framed APEX HORIZON Logo · Clickable PFP/LVL 0/Name/XP Chip · Strictly Credits (C) & Rare Tokens (T) -->
+      <header class="flat-topbar ah-topbar">
+        <div class="flat-top-left ah-top-left">
+          <div class="ah-brand ah-brand-neon" aria-label="Apex Horizon Neon">
+            <div class="ah-brand-frame">
+              <span class="ah-brand-mark">
+                <span class="ah-brand-apex">APEX</span>
+                <span class="ah-brand-horizon">HORIZON</span>
+              </span>
+            </div>
+            <span class="ah-brand-neon-pill"><span>NEON</span></span>
+          </div>
+
+          <div class="ah-profile-bar" aria-label="Driver identity">
+            <button id="btn-open-profile-modal" class="ah-pfp-pick-btn" type="button" aria-label="Select motorsport helmet PFP" title="Choose Helmet PFP">
+              <span id="ah-topbar-pfp" class="ah-topbar-pfp" aria-hidden="true"></span>
+            </button>
+            <div class="ah-profile-meta">
+              <div class="ah-profile-toprow">
+                <span id="a9-level-label" class="ah-level-pill">LVL 0</span>
+                <input
+                  id="topbar-callsign-input"
+                  class="ah-topbar-name-input"
+                  type="text"
+                  maxlength="16"
+                  value="APEX_RACER"
+                  placeholder="PLAYER NAME"
+                  aria-label="Editable player name"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <span id="a9-callsign-label" class="sr-only">APEX_RACER</span>
+              </div>
+              <span class="ah-xp-row-mini">
+                <span class="ah-xp-kicker">XP</span>
+                <span class="ah-xp-track" aria-hidden="true">
+                  <span id="a9-xp-fill" class="ah-xp-fill" style="width: 0%"></span>
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <span id="title-profile" class="sr-only">LVL 0 · D 980 · 15,000 CR</span>
         </div>
 
-        <div class="flat-top-right">
-          <div class="flat-currency-item">
-            <span class="flat-cur-label">CR</span>
-            <span id="a9-credits-val" class="flat-cur-val">248,500</span>
+        <div class="flat-top-right ah-top-right">
+          <div class="flat-currency-item ah-currency-pill is-credits" title="Credits">
+            <span class="ah-currency-inner">
+              <span class="ah-cur-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="19" height="19">
+                  <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.6" />
+                  <circle cx="12" cy="12" r="7.2" fill="none" stroke="#92400e" stroke-width="1.2" />
+                  <text x="12" y="16" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1c1104" font-family="Chakra Petch, sans-serif">C</text>
+                </svg>
+              </span>
+              <span id="a9-credits-val" class="flat-cur-val">15,000</span>
+            </span>
           </div>
-          <div class="flat-currency-item">
-            <span class="flat-cur-label">TOKENS</span>
-            <span id="a9-tokens-val" class="flat-cur-val">1,250</span>
+
+          <div class="flat-currency-item ah-currency-pill is-tokens" title="Rare Tokens">
+            <span class="ah-currency-inner">
+              <span class="ah-cur-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="19" height="19">
+                  <polygon points="12,1.8 21,6.8 21,17.2 12,22.2 3,17.2 3,6.8" fill="#0ea5e9" stroke="#a5f3fc" stroke-width="1.6" />
+                  <polygon points="12,4.6 18.4,8.2 18.4,15.8 12,19.4 5.6,15.8 5.6,8.2" fill="#082f49" />
+                  <text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="800" fill="#67e8f9" font-family="Chakra Petch, sans-serif">T</text>
+                </svg>
+              </span>
+              <span id="a9-tokens-val" class="flat-cur-val">0</span>
+            </span>
           </div>
-          <button id="btn-a9-settings" class="flat-settings-btn" type="button" aria-label="Settings" aria-expanded="false" data-a9-drawer="settings">
+
+          <button id="btn-topbar-events" class="ah-icon-skew-btn" type="button" aria-label="Season inbox and daily rewards" title="Neon Rush Inbox">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="5" width="18" height="14" rx="2" />
+              <polyline points="3,7 12,13 21,7" />
+            </svg>
+          </button>
+
+          <button id="btn-topbar-accolades" class="ah-icon-skew-btn" type="button" aria-label="Career milestones and accolades" title="Milestones">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M6 4h12v4a6 6 0 0 1-12 0V4Z" />
+              <path d="M6 6H3v2a3 3 0 0 0 3 3M18 6h3v2a3 3 0 0 1-3 3M12 14v5M8 20h8" />
+            </svg>
+          </button>
+
+          <button id="btn-a9-settings" class="flat-settings-btn ah-icon-skew-btn" type="button" aria-label="Settings" aria-expanded="false" data-a9-drawer="settings" title="Settings">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
               <circle cx="12" cy="12" r="3.4" />
               <path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
@@ -452,18 +512,18 @@
           <div class="flat-section">
             <div class="flat-section-head">
               <span class="flat-kicker">PAINT</span>
-              <span id="a9-paint-name" class="flat-meta">CRIMSON</span>
+              <span id="a9-paint-name" class="flat-meta">MIDNIGHT BLUE</span>
             </div>
             <div id="a9-paint-swatches" class="flat-paint-grid" role="group" aria-label="Signature paint swatches">
+              <button class="flat-paint-btn active" type="button" data-a9-paint="#1b3d7a" data-a9-paint-name="MIDNIGHT BLUE">
+                <span class="flat-swatch-chip" style="background:#1b3d7a"></span>
+                <span>MIDNIGHT</span>
+              </button>
               <button class="flat-paint-btn" type="button" data-a9-paint="#0d1118" data-a9-paint-name="METALLIC OBSIDIAN">
                 <span class="flat-swatch-chip" style="background:#0d1118"></span>
                 <span>OBSIDIAN</span>
               </button>
-              <button class="flat-paint-btn" type="button" data-a9-paint="#00f0ff" data-a9-paint-name="NEON CYAN">
-                <span class="flat-swatch-chip" style="background:#00f0ff"></span>
-                <span>CYAN</span>
-              </button>
-              <button class="flat-paint-btn active" type="button" data-a9-paint="#e11d48" data-a9-paint-name="CRIMSON">
+              <button class="flat-paint-btn" type="button" data-a9-paint="#e11d48" data-a9-paint-name="CRIMSON">
                 <span class="flat-swatch-chip" style="background:#e11d48"></span>
                 <span>CRIMSON</span>
               </button>
@@ -478,14 +538,14 @@
           <div class="flat-section">
             <div class="flat-section-head">
               <span class="flat-kicker">UNDERGLOW</span>
-              <span id="a9-underglow-name" class="flat-meta">ELECTRIC CYAN</span>
+              <span id="a9-underglow-name" class="flat-meta">OFF</span>
             </div>
             <div id="a9-underglow-swatches" class="flat-seg-row" role="group" aria-label="Underglow color">
-              <button class="flat-seg-btn active" type="button" data-a9-ug="#00f0ff" data-a9-ug-name="ELECTRIC CYAN">CYAN</button>
+              <button class="flat-seg-btn" type="button" data-a9-ug="#00f0ff" data-a9-ug-name="ELECTRIC CYAN">CYAN</button>
               <button class="flat-seg-btn" type="button" data-a9-ug="#ffe600" data-a9-ug-name="RACING YELLOW">YELLOW</button>
               <button class="flat-seg-btn" type="button" data-a9-ug="#ff1744" data-a9-ug-name="CRIMSON PULSE">CRIMSON</button>
               <button class="flat-seg-btn" type="button" data-a9-ug="#ff00aa" data-a9-ug-name="HYPER MAGENTA">MAGENTA</button>
-              <button class="flat-seg-btn" type="button" data-a9-ug="off" data-a9-ug-name="OFF">OFF</button>
+              <button class="flat-seg-btn active" type="button" data-a9-ug="off" data-a9-ug-name="OFF">OFF</button>
             </div>
           </div>
 
@@ -666,10 +726,12 @@
               <span class="flat-kicker">GRAPHICS</span>
               <span id="qual-summary-tag" class="flat-meta">MID · BALANCED</span>
             </div>
-            <div id="qual-preset-group" class="flat-seg-row" role="radiogroup" aria-label="Overall graphics preset">
+            <div id="qual-preset-group" class="flat-seg-row flat-seg-row-5" role="radiogroup" aria-label="Overall graphics preset">
+              <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-qual="dodo">DODO</button>
               <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-qual="low">LOW</button>
               <button class="flat-seg-btn active" type="button" role="radio" aria-checked="true" data-qual="medium">MID</button>
               <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-qual="high">HIGH</button>
+              <button class="flat-seg-btn" type="button" role="radio" aria-checked="false" data-qual="ultra">ULTRA</button>
             </div>
             <p id="qual-spec-line" class="flat-spec-note">1.5x scale · 1024px shadows · bloom</p>
           </div>
@@ -711,72 +773,1239 @@
         </section>
       </aside>
 
-      <!-- FLOATING CAR INFO (Plain white text + 4 thin white bars on #222, NO card background, above RACE button) -->
-      <section id="a9-spec-card" class="flat-car-info" aria-label="Vehicle specifications">
-        <div class="flat-car-heading">
-          <span id="a9-spec-name">APEX GT-R</span>
-          <span class="flat-car-slash">//</span>
-          <span id="a9-spec-class">CLASS S</span>
+      <!-- NEON RUSH MAIN HUB MIDDLE STAGE (Center left completely open for live 3D garage orbit) -->
+      <div class="ah-hub-stage">
+        <!-- LEFT COLUMN: 3 Action Buttons (Car Spec Card hidden on Main Menu; shown only in Garage) -->
+        <div class="ah-hub-left">
+          <section id="a9-spec-card" class="ah-spec-card ah-sr-stack hidden" aria-label="Vehicle specifications" hidden>
+            <!-- TOP STACKED SMOKED-GLASS CARD: Make, Model, Dual-Tone Hexagonal CLASS Shield, Rank, Stars & Collection -->
+            <div class="ah-sr-glass-card ah-sr-identity-card">
+              <div class="ah-sr-card-head ah-spec-head">
+                <div class="ah-sr-title-block">
+                  <span id="ah-spec-make" class="ah-sr-make">DODGE</span>
+                  <h2 id="ah-spec-model" class="ah-sr-model">DART GT</h2>
+                  <div class="ah-sr-rank-stars">
+                    <div class="ah-sr-rank-block ah-rank-block">
+                      <div class="ah-rank-top">
+                        <span class="ah-sr-kicker ah-rank-kicker">RANK</span>
+                        <span id="ah-spec-own-badge" class="ah-own-badge is-owned">OWNED</span>
+                      </div>
+                      <div class="ah-sr-rank-digits ah-rank-digits">
+                        <strong id="ah-spec-rank-cur" class="ah-rank-cur">980</strong>
+                        <span class="ah-rank-sep">/</span>
+                        <em id="ah-spec-rank-max" class="ah-rank-max">1,260</em>
+                      </div>
+                    </div>
+                    <div id="ah-spec-stars-row" class="ah-sr-stars-row" aria-label="Vehicle tier rating">
+                      <span class="ah-sr-star is-filled" aria-hidden="true">★</span>
+                      <span class="ah-sr-star is-filled" aria-hidden="true">★</span>
+                      <span class="ah-sr-star is-filled" aria-hidden="true">★</span>
+                      <span class="ah-sr-star" aria-hidden="true">★</span>
+                      <span class="ah-sr-star" aria-hidden="true">★</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div id="ah-class-shield" class="ah-class-shield is-class-d ah-sr-shield" aria-hidden="true">
+                  <svg class="ah-sr-hex-svg" viewBox="0 0 56 64" aria-hidden="true">
+                    <defs>
+                      <linearGradient id="ah-hex-grad-hub" x1="0%" y1="0%" x2="0%" y2="100%">
+                        <stop offset="0%" stop-color="#FF2A6D" />
+                        <stop offset="48%" stop-color="#F43F5E" />
+                        <stop offset="56%" stop-color="#00E5FF" />
+                        <stop offset="100%" stop-color="#00E5FF" />
+                      </linearGradient>
+                    </defs>
+                    <polygon points="28,2 53,16 53,48 28,62 3,48 3,16" fill="rgba(9, 17, 30, 0.92)" stroke="url(#ah-hex-grad-hub)" stroke-width="2.2" />
+                    <polygon points="28,6 49.5,18 49.5,46 28,58 6.5,46 6.5,18" fill="none" stroke="url(#ah-hex-grad-hub)" stroke-width="0.9" stroke-opacity="0.55" />
+                  </svg>
+                  <span class="ah-shield-kicker">CLASS</span>
+                  <span id="ah-spec-class-letter" class="ah-shield-letter">D</span>
+                </div>
+              </div>
+
+              <div class="ah-sr-stage-box">
+                <div class="ah-sr-stage-head">
+                  <span class="ah-sr-collection-label">
+                    <svg viewBox="0 0 20 20" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                      <rect x="3" y="4" width="10" height="13" rx="1.5" />
+                      <path d="M7 2.5h9a1.5 1.5 0 0 1 1.5 1.5v11" />
+                      <polygon points="8,7.8 8.9,9.6 10.8,9.9 9.4,11.2 9.7,13.1 8,12.2 6.3,13.1 6.6,11.2 5.2,9.9 7.1,9.6" fill="currentColor" stroke="none" />
+                    </svg>
+                    <span id="ah-spec-col-label" class="ah-sr-kicker">CAR COLLECTION</span>
+                  </span>
+                  <strong id="ah-spec-col-val" class="ah-sr-stage-val">1 / 10</strong>
+                </div>
+                <div class="ah-sr-stage-track">
+                  <div id="ah-spec-col-fill" class="ah-sr-stage-fill" style="width: 10%"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- BOTTOM STACKED SMOKED-GLASS CARD: 4 Performance Telemetry Bars with Reference Circular Icons -->
+            <div class="ah-sr-glass-card ah-sr-telemetry-card">
+              <div class="ah-stat-list ah-sr-stat-list">
+                <div class="ah-stat-row">
+                  <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M7.5 7v10M12 7v10M16.5 7v10M7.5 12h9" />
+                      <circle cx="7.5" cy="7" r="1.2" fill="currentColor" stroke="none" />
+                      <circle cx="12" cy="7" r="1.2" fill="currentColor" stroke="none" />
+                      <circle cx="16.5" cy="7" r="1.2" fill="currentColor" stroke="none" />
+                      <circle cx="7.5" cy="17" r="1.2" fill="currentColor" stroke="none" />
+                      <circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none" />
+                      <circle cx="16.5" cy="17" r="1.2" fill="currentColor" stroke="none" />
+                    </svg>
+                  </span>
+                  <div class="ah-stat-body">
+                    <div class="ah-stat-head">
+                      <span class="ah-stat-label">TOP SPEED:</span>
+                      <span id="a9-stat-speed-val" class="ah-stat-val">180 km/h</span>
+                    </div>
+                    <div class="ah-stat-track ah-sr-meter-track">
+                      <div id="a9-bar-speed" class="ah-stat-fill ah-sr-meter-fill" style="width: 64%"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ah-stat-row">
+                  <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                      <path d="M5.2 16.5a8 8 0 1 1 13.6 0" />
+                      <path d="M12 13l3.8-3.8" />
+                      <circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none" />
+                    </svg>
+                  </span>
+                  <div class="ah-stat-body">
+                    <div class="ah-stat-head">
+                      <span class="ah-stat-label">ACCELERATION:</span>
+                      <span id="a9-stat-accel-val" class="ah-stat-val">5.40s</span>
+                    </div>
+                    <div class="ah-stat-track ah-sr-meter-track">
+                      <div id="a9-bar-accel" class="ah-stat-fill ah-sr-meter-fill" style="width: 34%"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ah-stat-row">
+                  <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                      <circle cx="12" cy="12" r="7.5" />
+                      <circle cx="12" cy="12" r="2.2" />
+                      <path d="M12 4.5v5.3M12 14.2v5.3M4.5 12h5.3M14.2 12h5.3M6.7 6.7l3.7 3.7M13.6 13.6l3.7 3.7M17.3 6.7l-3.7 3.7M10.4 13.6l-3.7 3.7" />
+                    </svg>
+                  </span>
+                  <div class="ah-stat-body">
+                    <div class="ah-stat-head">
+                      <span class="ah-stat-label">HANDLING:</span>
+                      <span id="a9-stat-handling-val" class="ah-stat-val">1.06G</span>
+                    </div>
+                    <div class="ah-stat-track ah-sr-meter-track">
+                      <div id="a9-bar-handling" class="ah-stat-fill ah-sr-meter-fill" style="width: 48%"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ah-stat-row">
+                  <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                      <g transform="rotate(35 12 12)">
+                        <rect x="8.5" y="6.5" width="7" height="12" rx="2.4" />
+                        <path d="M10.5 6.5V4.5h3v2M12 3v1.5" />
+                        <path d="M12.6 9.5l-2 3h2.2l-.8 3 2.4-3.3h-2.1l.3-2.7Z" fill="currentColor" stroke="none" />
+                      </g>
+                    </svg>
+                  </span>
+                  <div class="ah-stat-body">
+                    <div class="ah-stat-head">
+                      <span class="ah-stat-label">NITRO:</span>
+                      <span id="a9-stat-nitro-val" class="ah-stat-val">+25 km/h</span>
+                    </div>
+                    <div class="ah-stat-track ah-sr-meter-track">
+                      <div id="a9-bar-nitro" class="ah-stat-fill ah-sr-meter-fill" style="width: 62%"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Dual-Currency Quick Purchase Bar (shown only when previewing a locked car) -->
+          <div id="ah-hub-unlock-bar" class="ah-hub-unlock-bar hidden" aria-live="polite">
+            <button id="btn-hub-buy-credits" class="ah-buy-dual-btn is-credits" type="button">
+              <span class="ah-buy-tag">BUY</span>
+              <strong id="ah-buy-credits-val">45,000 C</strong>
+            </button>
+            <button id="btn-hub-buy-tokens" class="ah-buy-dual-btn is-tokens" type="button">
+              <span class="ah-buy-tag">BUY</span>
+              <strong id="ah-buy-tokens-val">180 T</strong>
+            </button>
+          </div>
+
+          <!-- 3 Stacked Chamfered Garage Action Buttons -->
+          <nav class="ah-hub-action-stack" aria-label="Vehicle customization actions">
+            <button id="btn-hub-tune" class="ah-hub-action-btn" type="button">
+              <span class="ah-act-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <line x1="4" y1="6" x2="20" y2="6" /><circle cx="9" cy="6" r="2.2" fill="#0c1526" />
+                  <line x1="4" y1="12" x2="20" y2="12" /><circle cx="15" cy="12" r="2.2" fill="#0c1526" />
+                  <line x1="4" y1="18" x2="20" y2="18" /><circle cx="10" cy="18" r="2.2" fill="#0c1526" />
+                </svg>
+              </span>
+              <span class="ah-act-label">TUNE &amp; UPGRADE</span>
+            </button>
+
+            <button id="a9-blade-garage" class="ah-hub-action-btn" type="button" data-a9-blade="garage" aria-expanded="false">
+              <span class="ah-act-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M18.5 3.5l2 2-9.5 9.5-3.5 1 1-3.5 9.5-9.5Z" />
+                  <path d="M6.5 16c-1.8 0-3 1.4-3 3.2 0 .6-.4 1.3-1 1.3 1.4.8 4.4.8 5.8-.6.8-.8 1-2.1.4-3.1" />
+                </svg>
+              </span>
+              <span class="ah-act-label">CUSTOMIZE LIVERY</span>
+            </button>
+
+            <button id="btn-hub-showroom" class="ah-hub-action-btn" type="button">
+              <span class="ah-act-ico" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M3.5 14l2.2-5.2A2 2 0 0 1 7.6 7.5h8.8a2 2 0 0 1 1.9 1.3L20.5 14" />
+                  <rect x="3" y="13.5" width="18" height="4.5" rx="1.2" />
+                  <circle cx="7" cy="18.2" r="1.4" /><circle cx="17" cy="18.2" r="1.4" />
+                </svg>
+              </span>
+              <span class="ah-act-label">CAR SHOWROOM</span>
+            </button>
+          </nav>
         </div>
 
-        <div class="flat-stat-list">
-          <div class="flat-stat-row">
-            <div class="flat-stat-head">
-              <span class="flat-stat-label">TOP SPEED</span>
-              <span id="a9-stat-speed-val" class="flat-stat-val">202 KM/H</span>
-            </div>
-            <div class="flat-stat-track">
-              <div id="a9-bar-speed" class="flat-stat-fill" style="width: 92%"></div>
-            </div>
+        <!-- RIGHT COLUMN: Neon Rush Season Banner + 2x2 Mode Tiles -->
+        <div class="ah-hub-right">
+          <button id="btn-hub-neon-season" class="ah-neon-banner" type="button" aria-label="Open Neon Rush Season events">
+            <span class="ah-neon-banner-inner">
+              <span class="ah-neon-banner-title">NEON RUSH SEASON</span>
+              <span class="ah-neon-banner-sub">// LIVE NOW</span>
+            </span>
+          </button>
+
+          <nav id="a9-nav-stack" class="ah-mode-grid" aria-label="Main race modes">
+            <button id="a9-blade-play" class="ah-mode-tile is-career" type="button" data-a9-blade="play" aria-expanded="false">
+              <span class="ah-tile-top">
+                <span class="ah-tile-title">CAREER</span>
+                <span class="ah-tile-emblem is-season">
+                  <em>S1</em>
+                  <strong>NEON</strong>
+                </span>
+              </span>
+              <span class="ah-tile-sub">SEASON 1:<br />NEON LEGENDS</span>
+            </button>
+
+            <button id="a9-blade-multiplayer" class="ah-mode-tile is-multiplayer" type="button" data-a9-blade="multiplayer" aria-expanded="false">
+              <span class="ah-tile-top">
+                <span class="ah-tile-title">MULTIPLAYER</span>
+                <span class="ah-tile-live-dot" aria-hidden="true"></span>
+              </span>
+              <span class="ah-tile-sub">WORLD SERIES<br />LAN LIVE</span>
+              <span class="ah-tile-corner-ico" aria-hidden="true">
+                <svg viewBox="0 0 28 28" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+                  <path d="M4 20l6-12h12l-6 12H4Z" />
+                  <path d="M10 14h8" />
+                </svg>
+              </span>
+            </button>
+
+            <button id="a9-blade-arena" class="ah-mode-tile is-events" type="button" data-a9-blade="arena" aria-expanded="false">
+              <span class="ah-tile-corner-top" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="12" cy="13.5" r="7.5" />
+                  <path d="M12 9.5v4l2.8 1.6M9.5 3h5M17.5 7l1.5-1.5" />
+                </svg>
+              </span>
+              <span class="ah-tile-title ah-tile-bottom-title">TIME-LIMITED<br />EVENTS</span>
+            </button>
+
+            <button id="btn-hub-challenges" class="ah-mode-tile is-challenges" type="button">
+              <span class="ah-tile-corner-top" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M7 4h10v4a5 5 0 0 1-10 0V4Z" />
+                  <path d="M7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3M12 13v5M8.5 20h7" />
+                </svg>
+              </span>
+              <span class="ah-tile-title ah-tile-bottom-title">DAILY<br />CHALLENGES</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      <!-- BOTTOM DOCK: 10-Car Selector Carousel (pops up when Garage is open) + Glowing Skewed Magenta-Cyan PLAY / RACE >> CTA -->
+      <footer id="ah-bottom-dock" class="flat-bottombar ah-bottom-dock is-selector-hidden">
+        <div class="ah-dock-header-strip">
+          <div id="ah-selector-tab" class="ah-selector-tab hidden">
+            <span>CAR SELECTOR</span>
+            <em id="ah-owned-counter" class="ah-owned-counter">1/10</em>
           </div>
 
-          <div class="flat-stat-row">
-            <div class="flat-stat-head">
-              <span class="flat-stat-label">ACCELERATION</span>
-              <span id="a9-stat-accel-val" class="flat-stat-val">2.1S</span>
-            </div>
-            <div class="flat-stat-track">
-              <div id="a9-bar-accel" class="flat-stat-fill" style="width: 94%"></div>
-            </div>
+          <div class="ah-active-car-pill" aria-live="polite">
+            <span id="a9-spec-name">DODGE DART GT</span>
+            <span class="flat-car-slash">//</span>
+            <span id="a9-spec-class">CLASS D</span>
           </div>
 
-          <div class="flat-stat-row">
-            <div class="flat-stat-head">
-              <span class="flat-stat-label">HANDLING</span>
-              <span id="a9-stat-handling-val" class="flat-stat-val">91</span>
-            </div>
-            <div class="flat-stat-track">
-              <div id="a9-bar-handling" class="flat-stat-fill" style="width: 91%"></div>
-            </div>
-          </div>
-
-          <div class="flat-stat-row">
-            <div class="flat-stat-head">
-              <span class="flat-stat-label">NITRO</span>
-              <span id="a9-stat-nitro-val" class="flat-stat-val">95</span>
-            </div>
-            <div class="flat-stat-track">
-              <div id="a9-bar-nitro" class="flat-stat-fill" style="width: 95%"></div>
-            </div>
+          <div class="ah-play-kicker-wrap">
+            <span id="a9-race-mode-tag" class="ah-mode-micro-tag">FREE ROAM · COASTAL</span>
+            <span class="ah-play-kicker">PLAY</span>
           </div>
         </div>
-      </section>
 
-      <!-- BOTTOM BAR: Simple horizontal tab bar on the left, solid #FFE600 RACE button on the right -->
-      <footer class="flat-bottombar">
-        <nav id="a9-nav-stack" class="flat-tab-bar" aria-label="Main menu navigation">
-          <button id="a9-blade-play" class="flat-tab active" type="button" data-a9-blade="play" aria-expanded="false">PLAY</button>
-          <button id="a9-blade-multiplayer" class="flat-tab" type="button" data-a9-blade="multiplayer" aria-expanded="false">MULTIPLAYER</button>
-          <button id="a9-blade-garage" class="flat-tab" type="button" data-a9-blade="garage" aria-expanded="false">GARAGE</button>
-          <button id="a9-blade-arena" class="flat-tab" type="button" data-a9-blade="arena" aria-expanded="false">ARENA</button>
-        </nav>
+        <div class="ah-dock-main-row">
+          <div id="ah-carousel-shell" class="ah-carousel-shell hidden">
+            <button id="btn-car-prev" class="ah-carousel-arrow" type="button" aria-label="Previous car">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="13,3 6,10 13,17" />
+              </svg>
+            </button>
 
-        <button id="btn-launch-play" class="flat-race-btn" data-start="true" type="button">RACE</button>
+            <div id="ah-car-carousel" class="ah-car-carousel" role="listbox" aria-label="10-car roster selector"></div>
 
-        <span id="a9-race-mode-tag" class="sr-only">FREE ROAM · COASTAL</span>
+            <button id="btn-car-next" class="ah-carousel-arrow" type="button" aria-label="Next car">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="7,3 14,10 7,17" />
+              </svg>
+            </button>
+          </div>
+
+          <button id="btn-launch-play" class="flat-race-btn ah-race-cta" data-start="true" type="button">
+            <span class="ah-race-cta-inner">
+              <span id="ah-race-btn-label">RACE</span>
+              <svg class="ah-race-chevrons" viewBox="0 0 34 24" width="32" height="22" fill="none" aria-hidden="true">
+                <polyline points="3,3 14,12 3,21" stroke="#ffffff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+                <polyline points="16,3 27,12 16,21" stroke="#7dd3fc" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </span>
+          </button>
+        </div>
+
         <span id="a9-blade-play-sub" class="sr-only">FREE ROAM · COASTAL</span>
         <span id="a9-mp-count-badge" class="sr-only">0 LIVE</span>
       </footer>
+
+      <!-- ====================================================================== -->
+      <!-- SESSION 4 SCREEN A: GARAGE COLLECTION SCREEN (Image 7 Exact Parity)    -->
+      <!-- ====================================================================== -->
+      <section id="garage-collection-screen" class="ah-subscreen ah-gc-screen hidden" aria-label="Garage Car Collection">
+        <!-- TOP BAR: Red Back Chevron + Main Menu / Garage Tabs · CAR COLLECTION X/10 · Credits & Rare Tokens + LVL + SHOWROOM -->
+        <header class="ah-gc-topbar">
+          <div class="ah-gc-top-left">
+            <button id="btn-gc-back" class="ah-back-red-btn" type="button" aria-label="Back to Main Hub">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="13,3 6,10 13,17" />
+              </svg>
+            </button>
+            <div class="ah-gc-nav-tabs">
+              <button id="btn-gc-main-menu" class="ah-gc-tab" type="button"><span>MAIN MENU</span></button>
+              <span class="ah-gc-tab active"><span>GARAGE</span></span>
+            </div>
+          </div>
+
+          <div class="ah-gc-top-center">
+            <span class="ah-gc-owned-kicker">CAR COLLECTION:</span>
+            <strong id="gc-owned-label" class="ah-gc-owned-val">1 / 10 OWNED</strong>
+            <span class="ah-gc-stars-cluster" aria-hidden="true">
+              <svg viewBox="0 0 54 18" width="46" height="15">
+                <polygon points="9,2 11.2,6.8 16.5,7.3 12.5,10.8 13.7,16 9,13.2 4.3,16 5.5,10.8 1.5,7.3 6.8,6.8" fill="#fbbf24" />
+                <polygon points="27,1 29.6,6.3 35.4,6.9 31,10.8 32.3,16.5 27,13.4 21.7,16.5 23,10.8 18.6,6.9 24.4,6.3" fill="#fde047" />
+                <polygon points="45,2 47.2,6.8 52.5,7.3 48.5,10.8 49.7,16 45,13.2 40.3,16 41.5,10.8 37.5,7.3 42.8,6.8" fill="#fbbf24" />
+              </svg>
+            </span>
+          </div>
+
+          <div class="ah-gc-top-right">
+            <div class="ah-currency-pill is-credits" title="Credits">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.6" />
+                    <circle cx="12" cy="12" r="7.2" fill="none" stroke="#92400e" stroke-width="1.2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1c1104" font-family="Chakra Petch, sans-serif">C</text>
+                  </svg>
+                </span>
+                <span id="gc-credits-val" class="flat-cur-val">15,000</span>
+              </span>
+            </div>
+
+            <div class="ah-currency-pill is-tokens" title="Rare Tokens">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <polygon points="12,1.8 21,6.8 21,17.2 12,22.2 3,17.2 3,6.8" fill="#0ea5e9" stroke="#a5f3fc" stroke-width="1.6" />
+                    <polygon points="12,4.6 18.4,8.2 18.4,15.8 12,19.4 5.6,15.8 5.6,8.2" fill="#082f49" />
+                    <text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="800" fill="#67e8f9" font-family="Chakra Petch, sans-serif">T</text>
+                  </svg>
+                </span>
+                <span id="gc-tokens-val" class="flat-cur-val">0</span>
+              </span>
+            </div>
+
+            <div class="ah-gc-level-chip">
+              <span id="gc-level-val">LVL 0</span>
+              <span class="ah-gc-star-count"><em aria-hidden="true">★</em> <strong id="gc-stars-val">2</strong></span>
+            </div>
+
+            <button id="btn-gc-to-showroom" class="ah-gc-showroom-btn" type="button">
+              <span>SHOWROOM</span>
+            </button>
+
+            <button id="btn-gc-settings" class="ah-icon-skew-btn" type="button" aria-label="Settings" title="Settings">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.4" />
+                <path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- MIDDLE STAGE (Open center for live 3D garage orbit) -->
+        <div class="ah-gc-stage">
+          <!-- LEFT PANEL: Brand Crest, Make/Model, Class/Rank Bar, 4 Hatched-Potential Stat Bars, Owned/Locked Status -->
+          <aside class="ah-gc-left" aria-label="Selected car specifications">
+            <div class="ah-gc-title-row">
+              <div id="gc-crest" class="ah-gc-crest"></div>
+              <div class="ah-gc-name-stack">
+                <span id="gc-make" class="ah-gc-make">DODGE</span>
+                <h2 id="gc-model" class="ah-gc-model">DART GT</h2>
+              </div>
+            </div>
+
+            <div class="ah-gc-rank-row">
+              <span id="gc-class-pill" class="ah-gc-class-pill"><span>CLASS D</span></span>
+              <div class="ah-gc-rank-meta">
+                <div class="ah-gc-rank-nums">
+                  <span class="ah-gc-rank-kicker">RANK</span>
+                  <strong id="gc-rank-cur">980</strong>
+                  <span class="ah-gc-rank-sep">/</span>
+                  <span id="gc-rank-max">1260</span>
+                </div>
+                <div class="ah-gc-rank-track">
+                  <div id="gc-rank-fill" class="ah-gc-rank-fill" style="width: 60%"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="ah-gc-stats-list">
+              <div class="ah-gc-stat-row">
+                <span class="ah-gc-stat-name">ACCELERATION</span>
+                <div class="ah-gc-hatch-track">
+                  <div id="gc-pot-accel" class="ah-gc-hatch-pot" style="width: 55%"></div>
+                  <div id="gc-fill-accel" class="ah-gc-hatch-fill" style="width: 34%"></div>
+                </div>
+                <span id="gc-val-accel" class="ah-gc-stat-val">5.40s</span>
+              </div>
+
+              <div class="ah-gc-stat-row">
+                <span class="ah-gc-stat-name">TOP SPEED</span>
+                <div class="ah-gc-hatch-track">
+                  <div id="gc-pot-speed" class="ah-gc-hatch-pot" style="width: 52%"></div>
+                  <div id="gc-fill-speed" class="ah-gc-hatch-fill" style="width: 29%"></div>
+                </div>
+                <span id="gc-val-speed" class="ah-gc-stat-val">180 KM/H</span>
+              </div>
+
+              <div class="ah-gc-stat-row">
+                <span class="ah-gc-stat-name">HANDLING</span>
+                <div class="ah-gc-hatch-track">
+                  <div id="gc-pot-handling" class="ah-gc-hatch-pot" style="width: 44%"></div>
+                  <div id="gc-fill-handling" class="ah-gc-hatch-fill" style="width: 21%"></div>
+                </div>
+                <span id="gc-val-handling" class="ah-gc-stat-val">1.06G</span>
+              </div>
+
+              <div class="ah-gc-stat-row">
+                <span class="ah-gc-stat-name">NITRO</span>
+                <div class="ah-gc-hatch-track">
+                  <div id="gc-pot-nitro" class="ah-gc-hatch-pot" style="width: 60%"></div>
+                  <div id="gc-fill-nitro" class="ah-gc-hatch-fill" style="width: 28%"></div>
+                </div>
+                <span id="gc-val-nitro" class="ah-gc-stat-val">+25 KM/H</span>
+              </div>
+            </div>
+
+            <div id="gc-status-pill" class="ah-gc-status-pill is-owned">
+              <span>OWNED</span>
+              <span class="ah-gc-status-sep">|</span>
+              <span id="gc-stage-text">STAGE 0 / 5</span>
+            </div>
+          </aside>
+
+          <!-- RIGHT ACTION STACK: UPGRADE · CUSTOMIZE · Owned (SELECT CAR / DRIVE >) OR Locked (BUY CREDITS / BUY TOKENS) -->
+          <div class="ah-gc-right">
+            <button id="btn-gc-upgrade" class="ah-gc-action-btn" type="button">
+              <span class="ah-gc-action-inner">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="3.2" />
+                  <path d="M12 2.8v2.5M12 18.7v2.5M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M2.8 12h2.5M18.7 12h2.5M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8" />
+                </svg>
+                <span>UPGRADE</span>
+              </span>
+            </button>
+
+            <button id="btn-gc-customize" class="ah-gc-action-btn" type="button">
+              <span class="ah-gc-action-inner">
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M18.5 3.5l2 2-9.5 9.5-3.5 1 1-3.5 9.5-9.5Z" />
+                  <path d="M6.5 16c-1.8 0-3 1.4-3 3.2 0 .6-.4 1.3-1 1.3 1.4.8 4.4.8 5.8-.6.8-.8 1-2.1.4-3.1" />
+                </svg>
+                <span>CUSTOMIZE</span>
+              </span>
+            </button>
+
+            <!-- Owned Car Action Row -->
+            <div id="gc-owned-actions" class="ah-gc-bottom-pair">
+              <button id="btn-gc-select" class="ah-gc-pair-btn is-select" type="button">
+                <span>SELECT CAR</span>
+              </button>
+              <button id="btn-gc-drive" class="ah-gc-pair-btn is-drive" type="button">
+                <span>DRIVE ›</span>
+              </button>
+            </div>
+
+            <!-- Locked Car Dual-Currency Purchase Row -->
+            <div id="gc-locked-actions" class="ah-gc-dual-buy hidden" aria-live="polite">
+              <button id="btn-gc-buy-credits" class="ah-buy-dual-btn is-credits ah-gc-buy-btn" type="button">
+                <span class="ah-buy-tag">BUY WITH CREDITS</span>
+                <strong id="gc-buy-credits-val">45,000 C</strong>
+              </button>
+              <button id="btn-gc-buy-tokens" class="ah-buy-dual-btn is-tokens ah-gc-buy-btn" type="button">
+                <span class="ah-buy-tag">BUY WITH TOKENS</span>
+                <strong id="gc-buy-tokens-val">180 T</strong>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- BOTTOM DOCK: Class Filters (ALL / S / A / B / C / D) + Filtered Car Thumbnail Strip -->
+        <footer class="ah-gc-dock">
+          <div id="gc-class-filters" class="ah-gc-filter-row" role="tablist" aria-label="Filter cars by class">
+            <button class="ah-gc-filter-btn active" type="button" role="tab" aria-selected="true" data-gc-class="ALL"><span>ALL</span></button>
+            <button class="ah-gc-filter-btn" type="button" role="tab" aria-selected="false" data-gc-class="S"><span>CLASS S</span></button>
+            <button class="ah-gc-filter-btn" type="button" role="tab" aria-selected="false" data-gc-class="A"><span>CLASS A</span></button>
+            <button class="ah-gc-filter-btn" type="button" role="tab" aria-selected="false" data-gc-class="B"><span>CLASS B</span></button>
+            <button class="ah-gc-filter-btn" type="button" role="tab" aria-selected="false" data-gc-class="C"><span>CLASS C</span></button>
+            <button class="ah-gc-filter-btn" type="button" role="tab" aria-selected="false" data-gc-class="D"><span>CLASS D</span></button>
+          </div>
+
+          <div class="ah-gc-strip-shell">
+            <button id="btn-gc-prev" class="ah-carousel-arrow ah-gc-arrow" type="button" aria-label="Previous filtered car">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="13,3 6,10 13,17" />
+              </svg>
+            </button>
+            <div id="gc-car-strip" class="ah-gc-car-strip" role="listbox" aria-label="Filtered car collection"></div>
+            <button id="btn-gc-next" class="ah-carousel-arrow ah-gc-arrow" type="button" aria-label="Next filtered car">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="7,3 14,10 7,17" />
+              </svg>
+            </button>
+          </div>
+        </footer>
+      </section>
+
+      <!-- ====================================================================== -->
+      <!-- SHOWROOM DETAIL SCREEN (Reference Image Parity + Credits/Tokens + GLB) -->
+      <!-- ====================================================================== -->
+      <section id="showroom-detail-screen" class="ah-subscreen ah-sr-screen hidden" aria-label="Car Showroom Detail">
+        <!-- 1. TOP NAVIGATION BAR (height: 50px, dark slate-navy #0A111D, white trapezoid back + crimson LV parallelogram + GARAGE LV + SHOWROOM > CARS + gold SHOP trapezoid) -->
+        <header class="ah-sr-topbar">
+          <div class="ah-sr-top-left">
+            <button id="btn-sr-back" class="ah-back-red-btn ah-sr-back-angled" type="button" aria-label="Back to previous screen">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="13,3 6,10 13,17" />
+              </svg>
+            </button>
+
+            <span class="ah-sr-lv-flag" aria-label="Driver level">
+              <em class="ah-sr-lv-sup" aria-hidden="true">LV</em>
+              <span id="sr-level-val">LVL 0</span>
+            </span>
+
+            <div class="ah-sr-garage-seg">
+              <svg class="ah-sr-car-ico" viewBox="0 0 28 16" width="22" height="13" fill="currentColor" aria-hidden="true">
+                <path d="M3.2 7.2L6.4 2.8A2.4 2.4 0 0 1 8.4 1.8h11.2a2.4 2.4 0 0 1 2 1l3.2 4.4c1.1.3 1.9 1.2 1.9 2.4v3.2a1.2 1.2 0 0 1-1.2 1.2h-1.6a1.5 1.5 0 0 1-3 0H7.1a1.5 1.5 0 0 1-3 0H2.5a1.2 1.2 0 0 1-1.2-1.2V9.6c0-1.2.8-2.1 1.9-2.4ZM7.4 4L5.3 7h17.4L20.6 4H7.4Z" />
+              </svg>
+              <span id="sr-garage-lvl-text" class="ah-sr-lv-kicker">GARAGE LVL 0</span>
+            </div>
+
+            <div class="ah-sr-driver-chip" aria-label="Driver profile">
+              <button id="btn-sr-open-pfp" class="ah-sr-pfp-btn" type="button" aria-label="Select motorsport helmet PFP" title="Choose Helmet PFP">
+                <span id="sr-topbar-pfp" class="ah-sr-topbar-pfp" aria-hidden="true"></span>
+              </button>
+              <div class="ah-sr-driver-meta">
+                <input
+                  id="sr-callsign-input"
+                  class="ah-sr-name-input"
+                  type="text"
+                  maxlength="16"
+                  value="APEX_RACER"
+                  placeholder="PLAYER NAME"
+                  aria-label="Editable player name"
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+              </div>
+            </div>
+
+            <nav class="ah-sr-breadcrumb" aria-label="Navigation path">
+              <button id="btn-sr-hub-crumb" class="ah-sr-crumb-btn" type="button">SHOWROOM</button>
+              <em aria-hidden="true">›</em>
+              <strong class="ah-sr-crumb-active">CARS</strong>
+            </nav>
+          </div>
+
+          <button id="btn-sr-shop" class="ah-sr-shop-tab" type="button" aria-label="Open Shop and Upgrades">
+            <svg class="ah-sr-shop-frame" viewBox="0 0 210 48" preserveAspectRatio="none" aria-hidden="true">
+              <polygon points="2,0 208,0 182,46 28,46" fill="rgba(26, 22, 10, 0.85)" stroke="#FACC15" stroke-width="1.9" vector-effect="non-scaling-stroke" />
+            </svg>
+            <span>SHOP</span>
+          </button>
+
+          <div class="ah-sr-top-right">
+            <div class="ah-currency-pill is-credits" title="Credits">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="19" height="19">
+                    <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.6" />
+                    <circle cx="12" cy="12" r="7.2" fill="none" stroke="#92400e" stroke-width="1.2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1c1104" font-family="Chakra Petch, sans-serif">C</text>
+                  </svg>
+                </span>
+                <span id="sr-credits-val" class="flat-cur-val">15,000</span>
+              </span>
+            </div>
+
+            <div class="ah-currency-pill is-tokens" title="Rare Tokens">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="19" height="19">
+                    <polygon points="12,1.8 21,6.8 21,17.2 12,22.2 3,17.2 3,6.8" fill="#0ea5e9" stroke="#a5f3fc" stroke-width="1.6" />
+                    <polygon points="12,4.6 18.4,8.2 18.4,15.8 12,19.4 5.6,15.8 5.6,8.2" fill="#082f49" />
+                    <text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="800" fill="#67e8f9" font-family="Chakra Petch, sans-serif">T</text>
+                  </svg>
+                </span>
+                <span id="sr-tokens-val" class="flat-cur-val">0</span>
+              </span>
+            </div>
+
+            <button id="btn-sr-settings" class="ah-icon-skew-btn" type="button" aria-label="Settings" title="Settings">
+              <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.4" />
+                <path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <!-- 2. MIDDLE STAGE: Left Stacked Smoked-Glass Cards (right 70%+ completely open for 3D car) -->
+        <div class="ah-sr-stage">
+          <div class="ah-sr-left-col">
+            <aside class="ah-sr-card ah-sr-stack" aria-label="Showroom vehicle details">
+              <!-- TOP STACKED CARD: Vehicle Identity, Dual-Tone Hexagonal CLASS Shield, Rank, Stars & Collection Progress -->
+              <div class="ah-sr-glass-card ah-sr-identity-card">
+                <div class="ah-sr-card-head">
+                  <div class="ah-sr-title-block">
+                    <span id="sr-make" class="ah-sr-make">NISSAN</span>
+                    <h2 id="sr-model" class="ah-sr-model">GT-R (R35)</h2>
+                    <div class="ah-sr-rank-stars">
+                      <div class="ah-sr-rank-block">
+                        <span class="ah-sr-kicker">RANK</span>
+                        <div class="ah-sr-rank-digits">
+                          <strong id="sr-rank-cur">1,490</strong>
+                          <span>/</span>
+                          <em id="sr-rank-max">1,760</em>
+                        </div>
+                      </div>
+                      <div id="sr-stars-row" class="ah-sr-stars-row" aria-label="Vehicle tier rating"></div>
+                    </div>
+                  </div>
+
+                  <div id="sr-class-shield" class="ah-class-shield is-class-a ah-sr-shield">
+                    <svg class="ah-sr-hex-svg" viewBox="0 0 56 64" aria-hidden="true">
+                      <defs>
+                        <linearGradient id="ah-hex-grad-sr" x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stop-color="#FF2A6D" />
+                          <stop offset="48%" stop-color="#F43F5E" />
+                          <stop offset="56%" stop-color="#00E5FF" />
+                          <stop offset="100%" stop-color="#00E5FF" />
+                        </linearGradient>
+                      </defs>
+                      <polygon points="28,2 53,16 53,48 28,62 3,48 3,16" fill="rgba(9, 17, 30, 0.92)" stroke="url(#ah-hex-grad-sr)" stroke-width="2.2" />
+                      <polygon points="28,6 49.5,18 49.5,46 28,58 6.5,46 6.5,18" fill="none" stroke="url(#ah-hex-grad-sr)" stroke-width="0.9" stroke-opacity="0.55" />
+                    </svg>
+                    <span class="ah-shield-kicker">CLASS</span>
+                    <span id="sr-class-letter" class="ah-shield-letter">A</span>
+                  </div>
+                </div>
+
+                <!-- Bottom Divider Row: CAR COLLECTION / UNLOCK STATUS + 1 / 10 + Slim Cyan Bar -->
+                <div class="ah-sr-stage-box">
+                  <div class="ah-sr-stage-head">
+                    <span class="ah-sr-collection-label">
+                      <svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+                        <rect x="3" y="4" width="10" height="13" rx="1.5" />
+                        <path d="M7 2.5h9a1.5 1.5 0 0 1 1.5 1.5v11" />
+                        <polygon points="8,7.8 8.9,9.6 10.8,9.9 9.4,11.2 9.7,13.1 8,12.2 6.3,13.1 6.6,11.2 5.2,9.9 7.1,9.6" fill="currentColor" stroke="none" />
+                      </svg>
+                      <span id="sr-stage-label" class="ah-sr-kicker">CAR COLLECTION</span>
+                    </span>
+                    <strong id="sr-stage-readout" class="ah-sr-stage-val">1 / 10</strong>
+                  </div>
+                  <div class="ah-sr-stage-track">
+                    <div id="sr-stage-fill" class="ah-sr-stage-fill" style="width: 10%"></div>
+                  </div>
+                </div>
+
+                <div class="ah-sr-car-nav">
+                  <button id="btn-sr-prev-car" class="ah-sr-mini-nav" type="button" aria-label="Previous car">‹ PREV</button>
+                  <span id="sr-car-index" class="ah-sr-car-index">1 / 10</span>
+                  <button id="btn-sr-next-car" class="ah-sr-mini-nav" type="button" aria-label="Next car">NEXT ›</button>
+                </div>
+              </div>
+
+              <!-- BOTTOM STACKED CARD: 4 Performance Telemetry Bars with Reference Circular Icons -->
+              <div class="ah-sr-glass-card ah-sr-telemetry-card">
+                <div class="ah-stat-list ah-sr-stat-list">
+                  <div class="ah-stat-row">
+                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M7.5 7v10M12 7v10M16.5 7v10M7.5 12h9" />
+                        <circle cx="7.5" cy="7" r="1.2" fill="currentColor" stroke="none" />
+                        <circle cx="12" cy="7" r="1.2" fill="currentColor" stroke="none" />
+                        <circle cx="16.5" cy="7" r="1.2" fill="currentColor" stroke="none" />
+                        <circle cx="7.5" cy="17" r="1.2" fill="currentColor" stroke="none" />
+                        <circle cx="12" cy="17" r="1.2" fill="currentColor" stroke="none" />
+                        <circle cx="16.5" cy="17" r="1.2" fill="currentColor" stroke="none" />
+                      </svg>
+                    </span>
+                    <div class="ah-stat-body">
+                      <div class="ah-stat-head">
+                        <span class="ah-stat-label">TOP SPEED:</span>
+                        <span id="sr-val-speed" class="ah-stat-val">212 km/h</span>
+                      </div>
+                      <div class="ah-sr-meter-track"><div id="sr-bar-speed" class="ah-sr-meter-fill" style="width: 52%"></div></div>
+                    </div>
+                  </div>
+
+                  <div class="ah-stat-row">
+                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M5.2 16.5a8 8 0 1 1 13.6 0" />
+                        <path d="M12 13l3.8-3.8" />
+                        <circle cx="12" cy="13" r="1.5" fill="currentColor" stroke="none" />
+                      </svg>
+                    </span>
+                    <div class="ah-stat-body">
+                      <div class="ah-stat-head">
+                        <span class="ah-stat-label">ACCELERATION:</span>
+                        <span id="sr-val-accel" class="ah-stat-val">3.35 s</span>
+                      </div>
+                      <div class="ah-sr-meter-track"><div id="sr-bar-accel" class="ah-sr-meter-fill" style="width: 64%"></div></div>
+                    </div>
+                  </div>
+
+                  <div class="ah-stat-row">
+                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+                        <circle cx="12" cy="12" r="7.5" />
+                        <circle cx="12" cy="12" r="2.2" />
+                        <path d="M12 4.5v5.3M12 14.2v5.3M4.5 12h5.3M14.2 12h5.3M6.7 6.7l3.7 3.7M13.6 13.6l3.7 3.7M17.3 6.7l-3.7 3.7M10.4 13.6l-3.7 3.7" />
+                      </svg>
+                    </span>
+                    <div class="ah-stat-body">
+                      <div class="ah-stat-head">
+                        <span class="ah-stat-label">HANDLING:</span>
+                        <span id="sr-val-handling" class="ah-stat-val">1.26 g</span>
+                      </div>
+                      <div class="ah-sr-meter-track"><div id="sr-bar-handling" class="ah-sr-meter-fill" style="width: 48%"></div></div>
+                    </div>
+                  </div>
+
+                  <div class="ah-stat-row">
+                    <span class="ah-stat-ico ah-sr-stat-ico" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <g transform="rotate(35 12 12)">
+                          <rect x="8.5" y="6.5" width="7" height="12" rx="2.4" />
+                          <path d="M10.5 6.5V4.5h3v2M12 3v1.5" />
+                          <path d="M12.6 9.5l-2 3h2.2l-.8 3 2.4-3.3h-2.1l.3-2.7Z" fill="currentColor" stroke="none" />
+                        </g>
+                      </svg>
+                    </span>
+                    <div class="ah-stat-body">
+                      <div class="ah-stat-head">
+                        <span class="ah-stat-label">NITRO:</span>
+                        <span id="sr-val-nitro" class="ah-stat-val">+32 km/h</span>
+                      </div>
+                      <div class="ah-sr-meter-track"><div id="sr-bar-nitro" class="ah-sr-meter-fill" style="width: 45%"></div></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </aside>
+          </div>
+
+          <!-- COMPACT INTERACTIVE SHOWROOM TAB DRAWER (Opens to right of left cards only when a tab is clicked) -->
+          <aside id="sr-tab-tray" class="ah-sr-tab-tray hidden" aria-label="Showroom customization drawer">
+            <div class="ah-sr-tray-head">
+              <span id="sr-tray-title" class="ah-sr-tray-title">CUSTOMIZE</span>
+              <button id="btn-sr-tray-close" class="ah-sr-tray-close" type="button" aria-label="Close drawer">×</button>
+            </div>
+            <div id="sr-tray-body" class="ah-sr-tray-body"></div>
+          </aside>
+        </div>
+
+        <!-- Hidden .glb File Importer Input (Triggered by IMPORT PARTS) -->
+        <input id="sr-glb-file-input" class="hidden" type="file" accept=".glb,.gltf" aria-label="Import 3D GLB model file" />
+
+        <!-- 3. BOTTOM ACTION BAR: Left STAGE Pill + 24 Skewed Cyan Ticks + 5 Skewed Tabs · Right SELECT / Dual Buy + TEST DRIVE & RACE -->
+        <footer class="ah-sr-bottom">
+          <div class="ah-sr-bottom-left">
+            <div class="ah-sr-stage-strip">
+              <span id="sr-stage-pill" class="ah-sr-stage-pill">STAGE 0/5</span>
+              <div id="sr-stage-hatched" class="ah-sr-stage-hatched" aria-hidden="true">
+                <div id="sr-stage-bottom-fill" class="ah-sr-stage-bottom-fill hidden" style="width: 0%"></div>
+                <span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span><span class="ah-sr-stage-tick"></span>
+              </div>
+            </div>
+
+            <nav id="sr-tabs-row" class="ah-sr-tabs-row" role="tablist" aria-label="Showroom tabs">
+              <button class="ah-sr-tab-btn is-highlighted" type="button" role="tab" aria-selected="false" data-sr-tab="upgrade">
+                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
+                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.6" vector-effect="non-scaling-stroke" />
+                  <polyline points="8,41 1,41 12,1 42,1" fill="none" stroke="#00E5FF" stroke-width="2.4" vector-effect="non-scaling-stroke" />
+                  <polyline points="104,41 128,41 139,1" fill="none" stroke="#00E5FF" stroke-width="2.4" vector-effect="non-scaling-stroke" />
+                </svg>
+                <span>UPGRADE</span>
+              </button>
+              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="customize">
+                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
+                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                </svg>
+                <span>CUSTOMIZE</span>
+              </button>
+              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="bodykits">
+                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
+                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                </svg>
+                <span>BODY KITS</span>
+              </button>
+              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="decals">
+                <svg class="ah-sr-skew-border" viewBox="0 0 140 42" preserveAspectRatio="none" aria-hidden="true">
+                  <polygon points="12,1 139,1 128,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                </svg>
+                <span>DECALS</span>
+              </button>
+              <button class="ah-sr-tab-btn" type="button" role="tab" aria-selected="false" data-sr-tab="parts">
+                <svg class="ah-sr-skew-border" viewBox="0 0 154 42" preserveAspectRatio="none" aria-hidden="true">
+                  <polygon points="12,1 153,1 142,41 1,41" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                  <polyline points="118,41 142,41 147,23" fill="none" stroke="#00E5FF" stroke-width="2.4" vector-effect="non-scaling-stroke" />
+                </svg>
+                <span>IMPORT PARTS</span>
+              </button>
+            </nav>
+          </div>
+
+          <div class="ah-sr-bottom-right">
+            <!-- Owned Car: Wide Skewed Double-Bordered SELECT CTA with Glowing Cyan Corner Brackets -->
+            <button id="btn-sr-select" class="ah-sr-select-btn" type="button">
+              <svg class="ah-sr-select-frame" viewBox="0 0 264 46" preserveAspectRatio="none" aria-hidden="true">
+                <polygon points="15,1.5 262.5,1.5 249,44.5 1.5,44.5" fill="none" stroke="#00E5FF" stroke-width="1.8" vector-effect="non-scaling-stroke" />
+                <polygon points="18,5 256.5,5 246,41 7.5,41" fill="none" stroke="rgba(165, 243, 252, 0.62)" stroke-width="1.1" vector-effect="non-scaling-stroke" />
+                <polyline points="6,28 15,1.5 52,1.5" fill="none" stroke="#A5F3FC" stroke-width="2.8" vector-effect="non-scaling-stroke" />
+                <polyline points="212,44.5 249,44.5 258,18" fill="none" stroke="#A5F3FC" stroke-width="2.8" vector-effect="non-scaling-stroke" />
+              </svg>
+              <span>SELECT</span>
+            </button>
+
+            <!-- Locked Car: Dual-Currency BUY Credits & BUY Tokens -->
+            <div id="sr-locked-buy-row" class="ah-sr-dual-buy hidden" aria-live="polite">
+              <button id="btn-sr-buy-credits" class="ah-buy-dual-btn is-credits ah-sr-buy-btn" type="button">
+                <span class="ah-buy-tag">BUY: CREDITS</span>
+                <strong id="sr-buy-credits-val">45,000 C</strong>
+              </button>
+              <button id="btn-sr-buy-tokens" class="ah-buy-dual-btn is-tokens ah-sr-buy-btn" type="button">
+                <span class="ah-buy-tag">BUY: TOKENS</span>
+                <strong id="sr-buy-tokens-val">180 T</strong>
+              </button>
+            </div>
+
+            <div class="ah-sr-cta-pair">
+              <button id="btn-sr-testdrive" class="ah-sr-testdrive-btn" type="button">
+                <span>TEST DRIVE</span>
+              </button>
+              <button id="btn-sr-race" class="ah-sr-race-btn" type="button">
+                <svg class="ah-sr-skew-border" viewBox="0 0 164 46" preserveAspectRatio="none" aria-hidden="true">
+                  <polygon points="12,1 163,1 152,45 1,45" fill="none" stroke="rgba(255, 255, 255, 0.28)" stroke-width="1.5" vector-effect="non-scaling-stroke" />
+                </svg>
+                <span class="ah-sr-race-inner">
+                  <svg viewBox="0 0 24 24" width="19" height="19" fill="none" aria-hidden="true">
+                    <path d="M4.5 21V4.2" stroke="#FACC15" stroke-width="2.2" stroke-linecap="round" />
+                    <path d="M5.5 4.5h13.5l-1.8 8.8H5.5z" fill="#0B121E" stroke="#FACC15" stroke-width="1.4" stroke-linejoin="round" />
+                    <rect x="6.3" y="5.1" width="3.1" height="2.6" fill="#FACC15" />
+                    <rect x="12.5" y="5.1" width="3.1" height="2.6" fill="#FACC15" />
+                    <rect x="9.4" y="7.7" width="3.1" height="2.6" fill="#FACC15" />
+                    <rect x="15.5" y="7.7" width="2.5" height="2.6" fill="#FACC15" />
+                    <rect x="6.3" y="10.3" width="3.1" height="2.4" fill="#FACC15" />
+                    <rect x="12.5" y="10.3" width="3.1" height="2.4" fill="#FACC15" />
+                  </svg>
+                  <span>RACE</span>
+                  <svg class="ah-sr-race-sparkle" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
+                    <path d="M8 1L9.6 6.4L15 8L9.6 9.6L8 15L6.4 9.6L1 8L6.4 6.4L8 1Z" fill="rgba(148, 163, 184, 0.52)" />
+                  </svg>
+                </span>
+              </button>
+            </div>
+          </div>
+        </footer>
+      </section>
+
+      <!-- ====================================================================== -->
+      <!-- SESSION 5 SCREEN C: SETTINGS SCREEN (Image 10 Parity + 5-Tier DODO)    -->
+      <!-- ====================================================================== -->
+      <section id="settings-screen" class="ah-subscreen ah-set-screen hidden" aria-label="Apex Horizon Settings">
+        <header class="ah-set-topbar">
+          <div class="ah-set-top-left">
+            <button id="btn-set-back" class="ah-pill-back-btn" type="button" aria-label="Back">
+              <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="13,3 6,10 13,17" />
+              </svg>
+              <span>BACK</span>
+            </button>
+            <div class="ah-set-brand">
+              <span class="ah-brand-apex">APEX</span>
+              <span class="ah-brand-horizon">HORIZON</span>
+              <span class="ah-set-pipe" aria-hidden="true">|</span>
+              <strong class="ah-set-heading">SETTINGS</strong>
+            </div>
+          </div>
+
+          <div class="ah-set-top-right">
+            <button id="btn-set-profile" class="ah-status-pill-btn" type="button" aria-label="Open driver profile">
+              <span id="set-pfp" class="ah-mini-pfp" aria-hidden="true"></span>
+              <span id="set-level-val" class="ah-level-pill">LVL 0</span>
+            </button>
+
+            <div class="ah-currency-pill is-credits" title="Credits">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.6" />
+                    <circle cx="12" cy="12" r="7.2" fill="none" stroke="#92400e" stroke-width="1.2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1c1104" font-family="Chakra Petch, sans-serif">C</text>
+                  </svg>
+                </span>
+                <span id="set-credits-val" class="flat-cur-val">15,000</span>
+              </span>
+            </div>
+
+            <div class="ah-currency-pill is-tokens" title="Rare Tokens">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <polygon points="12,1.8 21,6.8 21,17.2 12,22.2 3,17.2 3,6.8" fill="#0ea5e9" stroke="#a5f3fc" stroke-width="1.6" />
+                    <polygon points="12,4.6 18.4,8.2 18.4,15.8 12,19.4 5.6,15.8 5.6,8.2" fill="#082f49" />
+                    <text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="800" fill="#67e8f9" font-family="Chakra Petch, sans-serif">T</text>
+                  </svg>
+                </span>
+                <span id="set-tokens-val" class="flat-cur-val">0</span>
+              </span>
+            </div>
+          </div>
+        </header>
+
+        <div class="ah-set-stage">
+          <!-- Left 6-Tab Sidebar (252px compact) -->
+          <nav id="set-sidebar" class="ah-set-sidebar" role="tablist" aria-label="Settings categories">
+            <button class="ah-set-nav-btn active" type="button" role="tab" aria-selected="true" data-set-tab="all">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="8.5" /><circle cx="12" cy="12" r="2.2" /><path d="M4.2 10.5h5.7M14.1 10.5h5.7M12 14.2v6" /></svg>
+              <span>CONTROLS</span>
+            </button>
+            <button class="ah-set-nav-btn" type="button" role="tab" aria-selected="false" data-set-tab="audio">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5L6 9H3v6h3l5 4V5Z" /><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" /></svg>
+              <span>SOUND &amp; AUDIO</span>
+            </button>
+            <button class="ah-set-nav-btn" type="button" role="tab" aria-selected="false" data-set-tab="graphics">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="12" rx="2" /><path d="M8 20h8M12 16v4" /></svg>
+              <span>GRAPHICS &amp; DISPLAY</span>
+            </button>
+            <button class="ah-set-nav-btn" type="button" role="tab" aria-selected="false" data-set-tab="gameplay">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4.5 16.5a8.5 8.5 0 1 1 15 0" /><path d="M12 13l4-4" /></svg>
+              <span>GAMEPLAY SETTINGS</span>
+            </button>
+            <button class="ah-set-nav-btn" type="button" role="tab" aria-selected="false" data-set-tab="account">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4" /><path d="M4.5 20a7.5 7.5 0 0 1 15 0" /></svg>
+              <span>ACCOUNT &amp; PROFILE</span>
+            </button>
+            <button class="ah-set-nav-btn" type="button" role="tab" aria-selected="false" data-set-tab="credits">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 11v5M12 8h.01" /></svg>
+              <span>CREDITS &amp; INFO</span>
+            </button>
+          </nav>
+
+          <!-- Center Rounded Frosted Glass Panel (12px radius, leaves right side open to view live 3D car) -->
+          <div class="ah-set-panel" role="tabpanel">
+            <!-- SECTION: CONTROLS -->
+            <div class="ah-set-group" data-set-section="controls">
+              <div class="ah-set-sec-head"><span>CONTROLS</span></div>
+              <div class="ah-set-row ah-set-row-top">
+                <span class="ah-set-label">CONTROL SCHEME</span>
+                <div id="set-scheme-grid" class="ah-set-scheme-grid" role="radiogroup" aria-label="Control scheme">
+                  <button class="ah-set-scheme-card active" type="button" data-scheme="tilt">
+                    <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="4" width="26" height="18" rx="3" /><path d="M16 11a4 4 0 0 1 8 0" /></svg>
+                    <span>TILT TO STEER</span>
+                  </button>
+                  <button class="ah-set-scheme-card" type="button" data-scheme="tap">
+                    <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="7" y="4" width="26" height="18" rx="3" /><path d="M14 13h-3M29 13h-3" /></svg>
+                    <span>TAP TO STEER</span>
+                  </button>
+                  <button class="ah-set-scheme-card" type="button" data-scheme="wheel">
+                    <svg viewBox="0 0 40 28" width="34" height="24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="20" cy="14" r="9" /><circle cx="20" cy="14" r="2.2" /><path d="M12 13h5.8M22.2 13H28M20 16.2V23" /></svg>
+                    <span>STEERING WHEEL</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="ah-set-row">
+                <label class="ah-set-label" for="set-steer-sens">STEERING SENSITIVITY</label>
+                <div class="ah-set-slider-wrap">
+                  <input id="set-steer-sens" class="ah-set-range" type="range" min="25" max="100" step="5" value="75" />
+                  <strong id="set-steer-sens-val" class="ah-set-val">75%</strong>
+                </div>
+              </div>
+
+              <div class="ah-set-row">
+                <span class="ah-set-label">AUTO-ACCELERATION</span>
+                <button id="btn-set-autoaccel" class="ah-toggle-pill is-on" type="button" aria-pressed="true"><span>ON</span></button>
+              </div>
+
+              <div class="ah-set-row">
+                <span class="ah-set-label">HORIZON TILT</span>
+                <button id="btn-set-horizontilt" class="ah-toggle-pill is-on" type="button" aria-pressed="true"><span>ON</span></button>
+              </div>
+            </div>
+
+            <!-- SECTION: GRAPHICS & DISPLAY -->
+            <div class="ah-set-group" data-set-section="graphics">
+              <div class="ah-set-sec-head">
+                <span>GRAPHICS &amp; DISPLAY</span>
+                <em id="set-gfx-spec" class="ah-set-sec-meta">MEDIUM · BALANCED</em>
+              </div>
+
+              <div class="ah-set-row">
+                <span class="ah-set-label">VISUAL QUALITY</span>
+                <div id="set-gfx-seg" class="ah-set-seg-row" role="radiogroup" aria-label="Visual quality preset">
+                  <button class="ah-set-seg-btn" type="button" data-set-qual="dodo">DODO</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-qual="low">LOW</button>
+                  <button class="ah-set-seg-btn active" type="button" data-set-qual="medium">MEDIUM</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-qual="high">HIGH</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-qual="ultra">ULTRA</button>
+                </div>
+              </div>
+
+              <div class="ah-set-row">
+                <span class="ah-set-label">SPEEDOMETER UNITS</span>
+                <div id="set-units-seg" class="ah-set-seg-row">
+                  <button class="ah-set-seg-btn active" type="button" data-set-unit="kmh">KM/H</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-unit="mph">MPH</button>
+                </div>
+              </div>
+
+              <div class="ah-set-row">
+                <span class="ah-set-label">MOTION BLUR</span>
+                <button id="btn-set-motionblur" class="ah-toggle-pill is-on" type="button" aria-pressed="true"><span>ON</span></button>
+              </div>
+
+              <div class="ah-set-row">
+                <span class="ah-set-label">CAMERA VIEW</span>
+                <div id="set-cam-seg" class="ah-set-seg-row">
+                  <button class="ah-set-seg-btn active" type="button" data-set-cam="0">ACTION</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-cam="1">CLOSE</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-cam="2">HOOD</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-cam="3">IMMERSIVE</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- SECTION: SOUND & AUDIO -->
+            <div class="ah-set-group" data-set-section="audio">
+              <div class="ah-set-sec-head"><span>SOUND &amp; AUDIO</span></div>
+              <div class="ah-set-row">
+                <label class="ah-set-label" for="set-music-vol">MUSIC VOLUME</label>
+                <div class="ah-set-slider-wrap">
+                  <input id="set-music-vol" class="ah-set-range" type="range" min="0" max="100" step="5" value="85" />
+                  <strong id="set-music-vol-val" class="ah-set-val">85%</strong>
+                </div>
+              </div>
+
+              <div class="ah-set-row">
+                <label class="ah-set-label" for="set-sfx-vol">ENGINE &amp; SFX</label>
+                <div class="ah-set-slider-wrap">
+                  <input id="set-sfx-vol" class="ah-set-range" type="range" min="0" max="100" step="5" value="90" />
+                  <strong id="set-sfx-vol-val" class="ah-set-val">90%</strong>
+                </div>
+              </div>
+
+              <div class="ah-set-row">
+                <span class="ah-set-label">VOICE CHAT</span>
+                <button id="btn-set-voice" class="ah-toggle-pill" type="button" aria-pressed="false"><span>OFF</span></button>
+              </div>
+            </div>
+
+            <!-- SECTION: GAMEPLAY SETTINGS -->
+            <div class="ah-set-group hidden" data-set-section="gameplay">
+              <div class="ah-set-sec-head"><span>GAMEPLAY SETTINGS</span></div>
+              <div class="ah-set-row">
+                <span class="ah-set-label">TRANSMISSION</span>
+                <div id="set-trans-seg" class="ah-set-seg-row">
+                  <button class="ah-set-seg-btn active" type="button" data-set-trans="auto">AUTO</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-trans="manual">MANUAL</button>
+                </div>
+              </div>
+              <div class="ah-set-row">
+                <span class="ah-set-label">TOUCH HUD CONTROLS</span>
+                <div id="set-touch-seg" class="ah-set-seg-row">
+                  <button class="ah-set-seg-btn active" type="button" data-set-touch="auto">AUTO</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-touch="on">ON</button>
+                  <button class="ah-set-seg-btn" type="button" data-set-touch="off">OFF</button>
+                </div>
+              </div>
+              <div class="ah-set-row">
+                <span class="ah-set-label">DYNAMIC RACING LINE</span>
+                <button id="btn-set-line" class="ah-toggle-pill" type="button" aria-pressed="false"><span>OFF</span></button>
+              </div>
+            </div>
+
+            <!-- SECTION: ACCOUNT & PROFILE -->
+            <div class="ah-set-group hidden" data-set-section="account">
+              <div class="ah-set-sec-head"><span>ACCOUNT &amp; DRIVER PROFILE</span></div>
+              <div class="ah-set-row">
+                <label class="ah-set-label" for="set-callsign-input">PLAYER NAME</label>
+                <input id="set-callsign-input" class="ah-topbar-name-input ah-set-name-input" type="text" maxlength="16" value="APEX_RACER" placeholder="PLAYER NAME" autocomplete="off" spellcheck="false" />
+              </div>
+              <div class="ah-set-row">
+                <span class="ah-set-label">MOTORSPORT HELMET PFP</span>
+                <button id="btn-set-pick-pfp" class="ah-set-seg-btn active" type="button">CHOOSE PFP</button>
+              </div>
+              <div class="ah-set-row">
+                <span class="ah-set-label">OFFLINE SAVE STORAGE</span>
+                <span class="ah-set-val">LOCAL BROWSER · READY</span>
+              </div>
+            </div>
+
+            <!-- SECTION: CREDITS & INFO -->
+            <div class="ah-set-group hidden" data-set-section="credits">
+              <div class="ah-set-sec-head"><span>APEX HORIZON · EDITION</span></div>
+              <div class="ah-set-info-card">
+                <p><strong>APEX HORIZON</strong> — Offline WebGL2 &amp; LAN Motorsport Edition.</p>
+                <p>Controls: <strong>WASD / Arrows</strong> Drive · <strong>Space</strong> Drift · <strong>Shift</strong> Nitro · <strong>C</strong> Camera · <strong>R</strong> Reset · <strong>ESC</strong> Pause.</p>
+                <p>Curated 10-car real-world garage with Credits (C) &amp; rare Tokens (T) progression, 5-tier graphics scaling including DODO ultra-low handheld mode.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="ah-set-footer">
+          <button id="btn-set-defaults" class="ah-set-btn-ghost" type="button">RESTORE DEFAULTS</button>
+          <button id="btn-set-save" class="ah-set-btn-primary" type="button">SAVE &amp; APPLY</button>
+        </footer>
+      </section>
+
+      <!-- ====================================================================== -->
+      <!-- SESSION 5 SCREEN D: CAREER & SEASON EVENTS (4-MAP CHAMPIONSHIP)        -->
+      <!-- ====================================================================== -->
+      <section id="career-screen" class="ah-subscreen ah-career-screen hidden" aria-label="Career Series and Season Events">
+        <header class="ah-set-topbar">
+          <div class="ah-set-top-left">
+            <button id="btn-career-back" class="ah-back-red-btn" type="button" aria-label="Back to Main Hub">
+              <svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polyline points="13,3 6,10 13,17" />
+              </svg>
+            </button>
+            <div class="ah-set-brand">
+              <span class="ah-brand-apex">SEASON 1</span>
+              <span class="ah-brand-horizon">NEON LEGENDS</span>
+            </div>
+            <div id="career-tabs" class="ah-career-tabs" role="tablist" aria-label="Career tabs">
+              <button class="ah-career-tab active" type="button" role="tab" aria-selected="true" data-career-tab="series">4-MAP SERIES</button>
+              <button class="ah-career-tab" type="button" role="tab" aria-selected="false" data-career-tab="events">EVENTS &amp; CHALLENGES</button>
+            </div>
+          </div>
+
+          <div class="ah-set-top-right">
+            <div class="ah-currency-pill is-credits" title="Credits">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <circle cx="12" cy="12" r="10" fill="#f59e0b" stroke="#fef3c7" stroke-width="1.6" />
+                    <circle cx="12" cy="12" r="7.2" fill="none" stroke="#92400e" stroke-width="1.2" />
+                    <text x="12" y="16" text-anchor="middle" font-size="11.5" font-weight="800" fill="#1c1104" font-family="Chakra Petch, sans-serif">C</text>
+                  </svg>
+                </span>
+                <span id="career-credits-val" class="flat-cur-val">15,000</span>
+              </span>
+            </div>
+
+            <div class="ah-currency-pill is-tokens" title="Rare Tokens">
+              <span class="ah-currency-inner">
+                <span class="ah-cur-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <polygon points="12,1.8 21,6.8 21,17.2 12,22.2 3,17.2 3,6.8" fill="#0ea5e9" stroke="#a5f3fc" stroke-width="1.6" />
+                    <polygon points="12,4.6 18.4,8.2 18.4,15.8 12,19.4 5.6,15.8 5.6,8.2" fill="#082f49" />
+                    <text x="12" y="15.8" text-anchor="middle" font-size="11" font-weight="800" fill="#67e8f9" font-family="Chakra Petch, sans-serif">T</text>
+                  </svg>
+                </span>
+                <span id="career-tokens-val" class="flat-cur-val">0</span>
+              </span>
+            </div>
+
+            <button id="btn-career-settings" class="ah-icon-skew-btn" type="button" aria-label="Settings" title="Settings">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" stroke-linejoin="miter" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.4" />
+                <path d="M12 2.5v2.4M12 19.1v2.4M4.9 4.9l1.7 1.7M17.4 17.4l1.7 1.7M2.5 12h2.4M19.1 12h2.4M4.9 19.1l1.7-1.7M17.4 6.6l1.7-1.7" />
+              </svg>
+            </button>
+          </div>
+        </header>
+
+        <div class="ah-career-stage">
+          <!-- TAB 1: 4-MAP CHAMPIONSHIP GRID -->
+          <div id="career-series-grid" class="ah-career-grid" role="listbox" aria-label="Four-map championship series"></div>
+
+          <!-- TAB 2: TIME-LIMITED EVENTS & DAILY CHALLENGES -->
+          <div id="career-events-grid" class="ah-career-events-grid hidden" aria-label="Events and daily challenges"></div>
+        </div>
+
+        <footer class="ah-career-footer">
+          <div class="ah-career-foot-left">
+            <div class="ah-career-selected-meta">
+              <span id="career-sel-kicker" class="ah-career-sel-kicker">CHAPTER 1 · CIRCUIT RACE</span>
+              <strong id="career-sel-title" class="ah-career-sel-title">ICELAND — GLACIER EXPRESSWAY</strong>
+            </div>
+            <div class="ah-career-options">
+              <div id="career-mode-seg" class="ah-set-seg-row" role="group" aria-label="Event mode">
+                <button class="ah-set-seg-btn active" type="button" data-career-mode="circuit">CIRCUIT</button>
+                <button class="ah-set-seg-btn" type="button" data-career-mode="sprint">SPRINT</button>
+                <button class="ah-set-seg-btn" type="button" data-career-mode="drift">DRIFT</button>
+                <button class="ah-set-seg-btn" type="button" data-career-mode="freeroam">FREE ROAM</button>
+              </div>
+              <div id="career-tod-seg" class="ah-set-seg-row" role="group" aria-label="Time of day">
+                <button class="ah-set-seg-btn active" type="button" data-career-tod="dusk">DUSK</button>
+                <button class="ah-set-seg-btn" type="button" data-career-tod="night">NIGHT</button>
+                <button class="ah-set-seg-btn" type="button" data-career-tod="noon">NOON</button>
+              </div>
+            </div>
+          </div>
+
+          <button id="btn-career-launch" class="ah-set-btn-primary ah-career-launch-btn" type="button">
+            <span>START EVENT ›</span>
+          </button>
+        </footer>
+      </section>
     </main>
 
     <!-- Fast Track Transition Flash Overlay (Cinematic Camera Dive into Track) -->
@@ -819,7 +2048,7 @@
             <span class="sp-mode-title">DRIFT TRIAL</span>
             <span class="sp-mode-desc">Lateral slip scoring with combo banking &amp; wall reset</span>
           </button>
-          <button class="sp-mode-card sp-accent-pink" type="button" data-sp-mode="arena">
+          <button class="sp-mode-card sp-accent-cyan" type="button" data-sp-mode="arena">
             <span class="sp-mode-tag">PROVING GROUNDS</span>
             <span class="sp-mode-title">ARENA SHOWDOWN</span>
             <span class="sp-mode-desc">King of the Hill Crown Zone, targets &amp; boost pads</span>
@@ -983,10 +2212,103 @@
           <span>ELIMINATOR <strong id="acc-elim">0</strong></span>
           <span>SKILL PTS <strong id="acc-sp">2 SP</strong></span>
           <span>BARN FINDS <strong id="acc-barns">0 / 5</strong></span>
-          <span>FORZATHON <strong id="acc-fp">0 FP</strong></span>
+          <span>RARE TOKENS <strong id="acc-tokens">0 T</strong></span>
           <span>BEST TRAP <strong id="acc-best-trap">--</strong></span>
         </div>
         <div id="accolade-grid" class="accolade-grid"></div>
+      </div>
+    </div>
+
+    <!-- Player Profile & Motorsport Helmet PFP Modal (Starts at Level 0, No 3D Human Avatar) -->
+    <div id="profile-pfp-modal" class="ah-modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="profile-pfp-heading">
+      <div class="ah-profile-modal">
+        <div class="ah-modal-header">
+          <div class="ah-modal-title-group">
+            <span class="ah-modal-badge"><span>APEX HORIZON</span></span>
+            <h2 id="profile-pfp-heading" class="ah-modal-title">DRIVER PROFILE &amp; PFP</h2>
+          </div>
+          <button id="btn-close-profile-modal" class="ah-modal-close" type="button" aria-label="Close driver profile">
+            <span>CLOSE</span>
+          </button>
+        </div>
+
+        <div class="ah-profile-body">
+          <div class="ah-profile-left">
+            <div class="ah-profile-preview-head">
+              <div id="ah-modal-pfp-preview" class="ah-profile-preview-pfp" aria-hidden="true"></div>
+              <div class="ah-profile-preview-info">
+                <span id="ah-modal-level" class="ah-profile-level-big">LVL 0</span>
+                <span id="ah-modal-pfp-name" class="ah-profile-pfp-tag">CARBON ICE · APEX PRO</span>
+              </div>
+            </div>
+
+            <div>
+              <label for="input-callsign" class="ah-field-label">DRIVER CALLSIGN</label>
+              <input
+                id="input-callsign"
+                class="ah-callsign-input"
+                type="text"
+                maxlength="18"
+                value="APEX_RACER"
+                aria-label="Player name"
+                spellcheck="false"
+              />
+            </div>
+
+            <div class="ah-xp-box">
+              <div class="ah-xp-row">
+                <span>LEVEL PROGRESS</span>
+                <strong id="ah-modal-xp-text">0 / 500 XP</strong>
+              </div>
+              <div class="ah-xp-bar-lg">
+                <div id="ah-modal-xp-bar" class="ah-xp-fill" style="width: 0%"></div>
+              </div>
+            </div>
+
+            <div class="ah-wallet-pair">
+              <div class="ah-wallet-card is-credits">
+                <span class="ah-wallet-label">CREDITS (C)</span>
+                <span id="ah-modal-credits" class="ah-wallet-val">15,000</span>
+              </div>
+              <div class="ah-wallet-card is-tokens">
+                <span class="ah-wallet-label">RARE TOKENS (T)</span>
+                <span id="ah-modal-tokens" class="ah-wallet-val">0</span>
+              </div>
+            </div>
+
+            <div class="ah-profile-stats-mini">
+              <div class="ah-stat-mini">
+                <span>STARS</span>
+                <strong id="ah-modal-stars">0</strong>
+              </div>
+              <div class="ah-stat-mini">
+                <span>RACES</span>
+                <strong id="ah-modal-races">0</strong>
+              </div>
+              <div class="ah-stat-mini">
+                <span>DIST</span>
+                <strong id="ah-modal-km">0.0 km</strong>
+              </div>
+            </div>
+          </div>
+
+          <div class="ah-profile-right">
+            <div>
+              <div class="ah-pfp-section-head">
+                <span class="ah-pfp-section-title">SELECT MOTORSPORT HELMET PFP</span>
+                <span class="ah-pfp-section-sub">SHOWN IN HUB &amp; LAN LOBBY</span>
+              </div>
+              <div id="ah-pfp-grid" class="ah-pfp-grid" role="radiogroup" aria-label="Select driver profile picture"></div>
+            </div>
+
+            <div class="ah-profile-footer">
+              <span class="ah-profile-note">Earn Credits every race · Earn rare Tokens from 5-star sweeps &amp; LAN podiums</span>
+              <button id="btn-save-profile-modal" class="ah-btn-save-profile" type="button">
+                <span>SAVE PROFILE</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
 

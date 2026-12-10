@@ -15,6 +15,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import base64
+import gzip
 import hashlib
 import ipaddress
 import json
@@ -96,6 +97,8 @@ MIME_TYPES: dict[str, str] = {
     ".woff": "font/woff",
     ".woff2": "font/woff2",
     ".wasm": "application/wasm",
+    ".glb": "model/gltf-binary",
+    ".gltf": "model/gltf+json",
     ".mp3": "audio/mpeg",
     ".wav": "audio/wav",
     ".ogg": "audio/ogg",
@@ -1107,23 +1110,33 @@ class ApexHorizonServer:
         body: bytes,
         head_only: bool = False,
         cache_control: str = "no-cache",
+        accept_encoding: str = "",
     ) -> None:
         reason = {200: "OK", 400: "Bad Request", 404: "Not Found", 405: "Method Not Allowed"}.get(status, "OK")
+        compressible = ctype.startswith(("text/", "application/javascript", "application/json", "image/svg+xml"))
+        use_gzip = bool(compressible and len(body) >= 512 and "gzip" in accept_encoding.lower())
+        payload = gzip.compress(body, compresslevel=6) if use_gzip else body
+        enc_hdr = "Content-Encoding: gzip\r\nVary: Accept-Encoding\r\n" if use_gzip else ""
         hdr = (
             f"HTTP/1.1 {status} {reason}\r\n"
             f"Content-Type: {ctype}\r\n"
-            f"Content-Length: {len(body)}\r\n"
+            f"Content-Length: {len(payload)}\r\n"
+            f"{enc_hdr}"
             f"Cache-Control: {cache_control}\r\n"
             f"X-Content-Type-Options: nosniff\r\n"
             f"Connection: close\r\n\r\n"
         ).encode("ascii")
         try:
-            writer.write(hdr if head_only else hdr + body)
+            writer.write(hdr if head_only else hdr + payload)
             await writer.drain()
-        except (ConnectionError, OSError):
+        except Exception:
             pass
         finally:
-            writer.close()
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception:
+                pass
 
     async def _on_client(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
         try:
@@ -1138,6 +1151,7 @@ class ApexHorizonServer:
             return
         method, raw_path = parts[0].upper(), parts[1]
         headers = {k.strip().lower(): v.strip() for line in lines[1:] if ":" in line for k, v in [line.split(":", 1)]}
+        accept_enc = headers.get("accept-encoding", "")
         path = urlsplit(raw_path).path
 
         if method == "GET" and path == "/ws" and headers.get("upgrade", "").lower() == "websocket" and "sec-websocket-key" in headers:
@@ -1158,7 +1172,7 @@ class ApexHorizonServer:
                 "players": len(self.conns),
                 "lan_urls": lan_urls,
             }).encode("utf-8")
-            await self._send_http(writer, 200, "application/json; charset=utf-8", body, head_only)
+            await self._send_http(writer, 200, "application/json; charset=utf-8", body, head_only, accept_encoding=accept_enc)
             return
         if path == "/api/rooms":
             body = json.dumps({
@@ -1166,7 +1180,7 @@ class ApexHorizonServer:
                 "online": len(self.conns),
                 "lan_urls": lan_urls,
             }, separators=(",", ":")).encode("utf-8")
-            await self._send_http(writer, 200, "application/json; charset=utf-8", body, head_only)
+            await self._send_http(writer, 200, "application/json; charset=utf-8", body, head_only, accept_encoding=accept_enc)
             return
 
         file_path = resolve_game_file(path)
@@ -1175,9 +1189,9 @@ class ApexHorizonServer:
             return
         ext = os.path.splitext(file_path)[1].lower()
         ctype = MIME_TYPES.get(ext) or mimetypes.guess_type(file_path)[0] or "application/octet-stream"
-        cache_ctl = "public, max-age=3600" if path.startswith(("/fonts/", "/vendor/")) else "no-cache"
+        cache_ctl = "public, max-age=3600" if path.startswith(("/fonts/", "/assets/", "/vendor/")) else "no-cache"
         with open(file_path, "rb") as fh:
-            await self._send_http(writer, 200, ctype, fh.read(), head_only, cache_control=cache_ctl)
+            await self._send_http(writer, 200, ctype, fh.read(), head_only, cache_control=cache_ctl, accept_encoding=accept_enc)
 
     async def _handle_ws(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter, ws_key: str) -> None:
         writer.write(f"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {compute_ws_accept(ws_key)}\r\n\r\n".encode("ascii"))
@@ -1458,6 +1472,7 @@ class _SelfTests(unittest.TestCase):
             "/apple-touch-icon-precomposed.png",
             "/css/hud.css",
             "/css/shop.css",
+            "/css/apex-theme.css",
             "/fonts/Rajdhani-Medium.ttf",
             "/fonts/Rajdhani-SemiBold.ttf",
             "/fonts/Rajdhani-Bold.ttf",
@@ -1469,11 +1484,23 @@ class _SelfTests(unittest.TestCase):
             "/js/traffic.js",
             "/js/garage.js",
             "/js/graphicsPresets.js",
+            "/js/profilePfp.js",
+            "/js/carCatalog.js",
             "/js/engine.js",
             "/js/audio.js",
             "/js/net.js",
             "/js/input.js",
             "/js/main.js",
+            "/assets/models/dodge_dart_gt.glb",
+            "/assets/models/audi_r8_v10.glb",
+            "/assets/models/corvette_c7_z06.glb",
+            "/assets/models/nissan_gtr_r35.glb",
+            "/assets/models/porsche_911_gt3_rs.glb",
+            "/assets/models/mclaren_p1.glb",
+            "/assets/models/ferrari_laferrari.glb",
+            "/assets/models/lamborghini_veneno.glb",
+            "/assets/models/fenyr_supersport.glb",
+            "/assets/models/bugatti_bolide.glb",
             "/models/cars.json",
             "/models/world.json",
             "/models/tuning.json",
@@ -1505,7 +1532,7 @@ class _SelfTests(unittest.TestCase):
             index_html = fh.read()
         for ref in re.findall(r"""(?:src|href)=["'](/[^"']+)["']""", index_html):
             self.assertIsNotNone(resolve_game_file(ref), f"index.html asset missing: {ref}")
-        for css_name in ("css/hud.css", "css/shop.css"):
+        for css_name in ("css/hud.css", "css/shop.css", "css/apex-theme.css"):
             with open(os.path.join(CLIENT_DIR, css_name), "r", encoding="utf-8") as fh:
                 css_text = fh.read()
             for u in re.findall(r"""url\(["']?([^)"']+)["']?\)""", css_text):
@@ -1548,6 +1575,9 @@ class _SelfTests(unittest.TestCase):
                     ("/favicon.ico", "image/x-icon"),
                     ("/apple-touch-icon.png", "image/png"),
                     ("/css/hud.css", "text/css"),
+                    ("/css/apex-theme.css", "text/css"),
+                    ("/js/profilePfp.js", "application/javascript"),
+                    ("/js/carCatalog.js", "application/javascript"),
                     ("/vendor/three-bundle.js", "application/javascript"),
                     ("/fonts/Rajdhani-Bold.ttf", "font/ttf"),
                     ("/models/world.json", "application/json"),
@@ -1564,6 +1594,15 @@ class _SelfTests(unittest.TestCase):
                     self.assertIn("200 OK", head_txt, f"Expected 200 OK for {path}, got {head_txt}")
                     self.assertIn(expected_ctype, head_txt, f"Unexpected Content-Type for {path}")
                     self.assertGreater(len(body), 0, f"Empty HTTP body for {path}")
+                # Verify gzip compression for text/JS assets when client accepts gzip
+                r, w = await asyncio.open_connection("127.0.0.1", port)
+                w.write(f"GET /vendor/three-bundle.js HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nAccept-Encoding: gzip\r\n\r\n".encode("ascii"))
+                await w.drain()
+                raw_gz = await r.read()
+                w.close()
+                gz_head, _, gz_body = raw_gz.partition(b"\r\n\r\n")
+                self.assertIn("Content-Encoding: gzip", gz_head.decode("iso-8859-1"))
+                self.assertIn(b"GLTFLoader", gzip.decompress(gz_body))
             finally:
                 await srv.stop()
 

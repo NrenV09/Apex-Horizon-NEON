@@ -13,6 +13,37 @@ export const GLOBAL_LIGHTING_CONFIG = Object.freeze({
 });
 
 export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
+  dodo: Object.freeze({
+    id: "dodo",
+    label: "DODO",
+    fixedPixelRatio: 0.65,
+    maxPixelRatio: 0.65,
+    shadowsEnabled: false,
+    shadowType: "none",
+    shadowMapSize: 0,
+    shadowBias: 0,
+    shadowNormalBias: 0,
+    shadowRadius: 1.0,
+    directionalIntensity: 1.45,
+    environmentIntensity: 0.35,
+    composerEnabled: false,
+    bloom: Object.freeze({
+      enabled: false,
+      threshold: 0.9,
+      strength: 0.0,
+      radius: 0.0,
+    }),
+    accentPointLights: false,
+    fogEnabled: false,
+    particlesEnabled: false,
+    reflectionsEnabled: false,
+    emissiveScale: 1.25,
+    emissiveBaseline: 1.25,
+    cameraFar: 480,
+    densityScale: 0.12,
+    chunkCullDist: 340,
+    chunkMidDist: 190,
+  }),
   low: Object.freeze({
     id: "low",
     label: "LOW",
@@ -22,8 +53,10 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     shadowType: "none",
     shadowMapSize: 0,
     shadowBias: 0,
+    shadowNormalBias: 0,
     shadowRadius: 1.0,
     directionalIntensity: 1.6,
+    environmentIntensity: 0.75,
     composerEnabled: false,
     bloom: Object.freeze({
       enabled: false,
@@ -32,6 +65,9 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
       radius: 0.0,
     }),
     accentPointLights: false,
+    fogEnabled: true,
+    particlesEnabled: true,
+    reflectionsEnabled: true,
     emissiveScale: 1.4,
     emissiveBaseline: 1.4,
     cameraFar: 780,
@@ -48,8 +84,10 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     shadowType: "PCFShadowMap",
     shadowMapSize: 1024,
     shadowBias: -0.0005,
+    shadowNormalBias: 0.026,
     shadowRadius: 2.0,
     directionalIntensity: 1.8,
+    environmentIntensity: 0.75,
     composerEnabled: true,
     bloom: Object.freeze({
       enabled: true,
@@ -58,6 +96,9 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
       radius: 0.4,
     }),
     accentPointLights: false,
+    fogEnabled: true,
+    particlesEnabled: true,
+    reflectionsEnabled: true,
     emissiveScale: 1.0,
     emissiveBaseline: 1.0,
     cameraFar: 1100,
@@ -74,8 +115,10 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     shadowType: "PCFSoftShadowMap",
     shadowMapSize: 2048,
     shadowBias: -0.0004,
+    shadowNormalBias: 0.02,
     shadowRadius: 3.2,
     directionalIntensity: 2.0,
+    environmentIntensity: 0.78,
     composerEnabled: true,
     bloom: Object.freeze({
       enabled: true,
@@ -84,6 +127,9 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
       radius: 0.55,
     }),
     accentPointLights: true,
+    fogEnabled: true,
+    particlesEnabled: true,
+    reflectionsEnabled: true,
     emissiveScale: 1.0,
     emissiveBaseline: 1.0,
     cameraFar: 1450,
@@ -91,13 +137,46 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     chunkCullDist: 980,
     chunkMidDist: 520,
   }),
+  ultra: Object.freeze({
+    id: "ultra",
+    label: "ULTRA",
+    fixedPixelRatio: null,
+    maxPixelRatio: 2.0,
+    shadowsEnabled: true,
+    shadowType: "PCFSoftShadowMap",
+    shadowMapSize: 2048,
+    shadowBias: -0.00035,
+    shadowNormalBias: 0.016,
+    shadowRadius: 3.6,
+    directionalIntensity: 1.98,
+    environmentIntensity: 0.82,
+    composerEnabled: true,
+    bloom: Object.freeze({
+      enabled: true,
+      threshold: 0.96,
+      strength: 0.42,
+      radius: 0.45,
+    }),
+    accentPointLights: true,
+    fogEnabled: true,
+    particlesEnabled: true,
+    reflectionsEnabled: true,
+    emissiveScale: 1.0,
+    emissiveBaseline: 1.0,
+    cameraFar: 1680,
+    densityScale: 1.15,
+    chunkCullDist: 1180,
+    chunkMidDist: 620,
+  }),
 });
 
 export function normalizeGraphicsPreset(preset) {
   const raw = String(preset || "").trim().toLowerCase();
+  if (raw === "dodo") return "dodo";
   if (raw === "low") return "low";
   if (raw === "mid" || raw === "medium") return "medium";
   if (raw === "high") return "high";
+  if (raw === "ultra") return "ultra";
   return "medium";
 }
 

@@ -22,12 +22,29 @@ test("global tone mapping, IBL, and hemisphere base fill match calibrated lighti
   assert.equal(clampToneMappingExposure(0.5), 0.85);
 });
 
-test("preset normalization maps low, mid/medium, and high cleanly", () => {
+test("preset normalization maps dodo, low, mid/medium, high, and ultra cleanly", () => {
+  assert.equal(normalizeGraphicsPreset("DODO"), "dodo");
   assert.equal(normalizeGraphicsPreset("LOW"), "low");
   assert.equal(normalizeGraphicsPreset("mid"), "medium");
   assert.equal(normalizeGraphicsPreset("MEDIUM"), "medium");
   assert.equal(normalizeGraphicsPreset("high"), "high");
+  assert.equal(normalizeGraphicsPreset("ULTRA"), "ultra");
   assert.equal(normalizeGraphicsPreset("unknown"), "medium");
+});
+
+test("DODO preset enforces 0.65 DPR and disables shadows, composer, bloom, fog, particles, and reflections for low-end handhelds", () => {
+  const dodo = getGraphicsPresetConfig("dodo");
+  assert.equal(dodo.id, "dodo");
+  assert.equal(computePresetPixelRatio("dodo", 3.0), 0.65);
+  assert.equal(computePresetPixelRatio("dodo", 1.0), 0.65);
+  assert.equal(dodo.shadowsEnabled, false);
+  assert.equal(dodo.composerEnabled, false);
+  assert.equal(dodo.bloom.enabled, false);
+  assert.equal(dodo.accentPointLights, false);
+  assert.equal(dodo.fogEnabled, false);
+  assert.equal(dodo.particlesEnabled, false);
+  assert.equal(dodo.reflectionsEnabled, false);
+  assert.equal(dodo.cameraFar, 480);
 });
 
 test("LOW preset enforces 1.0 DPR, no shadows, direct render (no composer/bloom), 1.4x emissive boost, and 1.6 key light", () => {
@@ -74,5 +91,20 @@ test("HIGH preset enforces max 2.0 DPR, PCFSoftShadowMap 2048 (-0.0004 bias), 2.
   assert.deepEqual(high.bloom, { enabled: true, threshold: 0.82, strength: 0.65, radius: 0.55 });
   assert.equal(high.accentPointLights, true);
   assert.equal(high.emissiveScale, 1.0);
-  assert.equal(Object.keys(GRAPHICS_PRESET_CONFIGS).length, 3);
+});
+
+test("ULTRA preset enforces max 2.0 DPR, PCFSoftShadowMap 2048, refined showcase lighting, and 5 total presets", () => {
+  const ultra = getGraphicsPresetConfig("ultra");
+  assert.equal(ultra.id, "ultra");
+  assert.equal(computePresetPixelRatio("ultra", 3.0), 2.0);
+  assert.equal(ultra.shadowsEnabled, true);
+  assert.equal(ultra.shadowType, "PCFSoftShadowMap");
+  assert.equal(ultra.shadowMapSize, 2048);
+  assert.equal(ultra.composerEnabled, true);
+  assert.equal(ultra.bloom.enabled, true);
+  assert.equal(ultra.accentPointLights, true);
+  assert.equal(ultra.fogEnabled, true);
+  assert.equal(ultra.particlesEnabled, true);
+  assert.equal(ultra.reflectionsEnabled, true);
+  assert.equal(Object.keys(GRAPHICS_PRESET_CONFIGS).length, 5);
 });

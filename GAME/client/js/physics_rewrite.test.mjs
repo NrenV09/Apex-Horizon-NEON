@@ -102,6 +102,40 @@ test("1. Bulletproof Multi-Touch & Keyboard Input: pointerId tracking, capture &
   btnLeft.dispatch("pointerdown", { pointerId: 66, pointerType: "touch" });
   btnLeft.dispatch("lostpointercapture", { pointerId: 66 });
   assert.equal(ctrl.inputs.left, false, "lostpointercapture must release stuck button");
+
+  // Double-tap & multi-touch zoom prevention while steering (iOS Safari / mobile browsers)
+  let preventedTouchStart = false;
+  let preventedTouchEnd = false;
+  let preventedDblClick = false;
+  let preventedGesture = false;
+  let preventedMultiTouch = false;
+  let preventedDocDoubleTap = false;
+
+  btnLeft.dispatch("touchstart", { preventDefault() { preventedTouchStart = true; } });
+  btnLeft.dispatch("touchend", { preventDefault() { preventedTouchEnd = true; } });
+  btnLeft.dispatch("dblclick", { preventDefault() { preventedDblClick = true; } });
+  mockDoc.dispatch("gesturestart", { preventDefault() { preventedGesture = true; } });
+  mockDoc.dispatch("touchstart", { touches: [{}, {}], target: mockCanvas, preventDefault() { preventedMultiTouch = true; } });
+  // Simulate double-tap while another finger holds steer (touches.length > 0 on touchend)
+  mockDoc.dispatch("touchend", {
+    touches: [{}],
+    changedTouches: [{ clientX: 200, clientY: 300 }],
+    target: mockCanvas,
+    preventDefault() { preventedDocDoubleTap = true; },
+  });
+
+  assert.equal(preventedTouchStart, true, "Steering button touchstart must preventDefault to stop mobile double-tap zoom");
+  assert.equal(preventedTouchEnd, true, "Steering button touchend must preventDefault to stop mobile double-tap zoom");
+  assert.equal(preventedDblClick, true, "Steering button dblclick must preventDefault");
+  assert.equal(preventedGesture, true, "Document gesturestart must preventDefault to block iOS pinch zoom");
+  assert.equal(preventedMultiTouch, true, "Multi-touch touchstart must preventDefault to block pinch zoom while steering");
+  assert.equal(preventedDocDoubleTap, true, "Touchend while steering must preventDefault to block double-tap zoom");
+
+  // Ensure steering Pointer Events still work cleanly after zoom prevention
+  btnLeft.dispatch("pointerdown", { pointerId: 77, pointerType: "touch" });
+  assert.equal(ctrl.inputs.left, true, "Pointer steering remains active alongside touch zoom guards");
+  btnLeft.dispatch("pointerup", { pointerId: 77 });
+  assert.equal(ctrl.inputs.left, false);
 });
 
 test("2. Zero Ramps on Every Map & Right-Side Drift Button Stacked Above Nitro", () => {
