@@ -234,9 +234,10 @@ function detectSoftwareGl() {
     const gl = probe.getContext("webgl2") || probe.getContext("webgl");
     if (!gl) return false;
     const ext = gl.getExtension("WEBGL_debug_renderer_info");
-    if (!ext) return false;
-    const rendererStr = String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) || "");
-    return /SwiftShader|llvmpipe|Software|Mesa OffScreen/i.test(rendererStr);
+    const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
+    const rendererStr = String(gl.getParameter(param) || "");
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+    return /SwiftShader|llvmpipe|softpipe|Software|Mesa OffScreen|Basic Render/i.test(rendererStr);
   } catch {
     return false;
   }
@@ -1193,7 +1194,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  renderer.setPixelRatio(computePresetPixelRatio(quality, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(isSoftwareGl ? Math.min(0.55, computePresetPixelRatio(quality, 1)) : computePresetPixelRatio(quality, window.devicePixelRatio || 1));
 
   // Graceful iPad Safari / mobile WebGL context loss & restore recovery
   let webglContextLost = false;
@@ -6950,14 +6951,15 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     rosterPreloadStarted = true;
 
     const yieldFrame = (ms) => new Promise((r) => setTimeout(r, ms));
-    firstPromise.then(() => {
+    firstPromise.then(async () => {
+      if (isSoftwareGl) await yieldFrame(6000);
       let cursor = 0;
-      const concurrency = 2;
+      const concurrency = isSoftwareGl ? 1 : 2;
       const worker = async () => {
         while (cursor < rest.length) {
           const nextPath = rest[cursor++];
           if (!nextPath || rosterGlbCache.has(nextPath)) continue;
-          await yieldFrame(45);
+          await yieldFrame(isSoftwareGl ? 250 : 45);
           await loadRosterGlbForHeroCar(nextPath, { background: true });
         }
       };
@@ -7382,7 +7384,10 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
 
   function getQualityDpr() {
     const baseDpr = computePresetPixelRatio(quality, window.devicePixelRatio || 1);
-    if (isTouchHighDpr && !isSoftwareGl) {
+    if (isSoftwareGl) {
+      return Math.min(baseDpr, 0.55);
+    }
+    if (isTouchHighDpr) {
       // Cap high-DPI tablet Retina fillrate cleanly (1.35x max * adaptive scaler) for locked 60fps on iPad Air M3 ULTRA
       return Math.max(0.75, Math.min(baseDpr, 1.35) * adaptiveDprScale);
     }
@@ -7888,6 +7893,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   loadTrack(initialTrack);
 
   function warmTrackShaders(todKey, weatherKey) {
+    if (isSoftwareGl) return false;
     const warmSig = `${loadedTrackKey}:${quality}:${todKey || "dusk"}:${weatherKey || "clear"}`;
     if (trackShadersWarmedKey === warmSig) return false;
     try {
@@ -9863,8 +9869,9 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       return;
     }
     const gl = renderer.getContext();
+    const cooldownMs = 260;
     if (!gl || typeof gl.fenceSync !== "function") {
-      setTimeout(() => requestAnimationFrame(cb), 64);
+      setTimeout(() => cb(performance.now()), cooldownMs);
       return;
     }
     let sync = null;
@@ -9872,7 +9879,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
     } catch (_syncErr) {
-      setTimeout(() => requestAnimationFrame(cb), 64);
+      setTimeout(() => cb(performance.now()), cooldownMs);
       return;
     }
     let polls = 0;
@@ -9880,19 +9887,19 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       polls += 1;
       let status = gl.SIGNALED;
       try {
-        status = gl.clientWaitSync(sync, 0, 0);
+        status = sync ? gl.getSyncParameter(sync, gl.SYNC_STATUS) : gl.SIGNALED;
       } catch (_waitErr) {
         status = gl.SIGNALED;
       }
-      if (status === gl.TIMEOUT_EXPIRED && polls < 75) {
+      if (status === gl.UNSIGNALED && polls < 12) {
         setTimeout(poll, 16);
       } else {
         try {
-          gl.deleteSync(sync);
+          if (sync) gl.deleteSync(sync);
         } catch (_delErr) {
           // ignore cleanup failure
         }
-        setTimeout(() => requestAnimationFrame(cb), 64);
+        setTimeout(() => cb(performance.now()), cooldownMs);
       }
     };
     setTimeout(poll, 16);

@@ -75,7 +75,7 @@ MAX_ROOM_PLAYERS = 8
 LOBBY_COUNTDOWN_MS = 5_000
 SPAWN_MIN_RADIUS_M = 6.0
 SPAWN_GHOST_MS = 3000
-MAP_LOAD_TIMEOUT_MS = 20_000
+MAP_LOAD_TIMEOUT_MS = 15_000
 MAX_HTTP_HEADER_BYTES = 16_384
 MAX_WS_FRAME_BYTES = 65_536
 MAX_PACKET_BYTES = 16_384
@@ -278,9 +278,9 @@ def decode_packet(raw_text: str) -> tuple[str, int, dict[str, Any]]:
         raise ProtocolError(f"Invalid JSON: {exc}") from exc
     if not isinstance(obj, dict) or obj.get("v", PROTOCOL_VERSION) != PROTOCOL_VERSION:
         raise ProtocolError("Invalid packet envelope")
-    msg_type = obj.get("t")
+    msg_type = obj.get("t") if "t" in obj else obj.get("type")
     seq = obj.get("seq", 0)
-    data = obj.get("d", {})
+    data = obj.get("d") if "d" in obj else {k: v for k, v in obj.items() if k not in ("v", "t", "type", "seq")}
     if not isinstance(msg_type, str) or not msg_type or not isinstance(seq, int) or isinstance(seq, bool) or seq < 0 or not isinstance(data, dict):
         raise ProtocolError("Malformed packet fields")
     return msg_type, seq, data
@@ -525,6 +525,7 @@ class GameRoom:
         self.players: dict[str, PlayerSession] = {}
         self.phase = "free_roam"
         self.mp_mode = "free_roam"
+        self.include_bots = True
         self.custom_laps = 3
         self.elim_interval_ms = DEFAULT_ELIM_INTERVAL_S * 1000
         self.next_elim_ts = 0
@@ -540,6 +541,12 @@ class GameRoom:
         self.load_deadline_ms = 0
         self.load_token = 0
         self.chat_history: list[dict[str, Any]] = []
+
+    def host_player_id(self) -> str:
+        for p in self.players.values():
+            if p.is_host:
+                return p.player_id
+        return ""
 
     def track_vote_counts(self) -> dict[str, int]:
         counts: dict[str, int] = {k: 0 for k in VALID_CIRCUITS}
@@ -655,8 +662,12 @@ class GameRoom:
         ordered = sorted(self.players.values(), key=lambda x: x.slot)
         loaded_ids = [p.player_id for p in ordered if p.player_id in self.loaded_players]
         return {
+            "mapId": self.circuit,
             "circuit": self.circuit,
             "mp_mode": self.mp_mode,
+            "includeBots": self.include_bots,
+            "include_bots": self.include_bots,
+            "host_id": self.host_player_id(),
             "laps": self.custom_laps,
             "elim_interval_ms": self.elim_interval_ms,
             "deadline_ms": self.load_deadline_ms,
@@ -680,7 +691,9 @@ class GameRoom:
             "room": self.code,
             "circuit": self.circuit,
             "mp_mode": self.mp_mode,
+            "include_bots": self.include_bots,
             "phase": self.phase,
+            "locked": self.phase == "loading",
             "players": len(self.players),
             "max_players": self.max_players,
         }
@@ -705,7 +718,10 @@ class GameRoom:
         return {
             "room": self.code,
             "phase": self.phase,
+            "room_locked": self.phase == "loading",
+            "host_id": self.host_player_id(),
             "mp_mode": self.mp_mode,
+            "include_bots": self.include_bots,
             "custom_laps": self.custom_laps,
             "elim_interval_ms": self.elim_interval_ms,
             "next_elim_ts": self.next_elim_ts,
@@ -767,6 +783,7 @@ class LobbyManager:
         pi_rating: int | None = None,
         boosters: list[str] | None = None,
         customization: dict[str, Any] | None = None,
+        include_bots: bool | None = None,
     ) -> tuple[GameRoom, PlayerSession]:
         if pid in self.player_to_room:
             self.leave_room(pid)
@@ -780,6 +797,8 @@ class LobbyManager:
             room.circuit = circuit
         if mp_mode in VALID_MP_MODES:
             room.mp_mode = mp_mode
+        if isinstance(include_bots, bool):
+            room.include_bots = include_bots
         room.reassign_all_spawns()
         return room, player
 
@@ -803,6 +822,8 @@ class LobbyManager:
         if prev and prev != code:
             self.leave_room(pid)
         room = self.rooms.setdefault(code, GameRoom(code, self.palette))
+        if room.phase == "loading" and pid not in room.players:
+            raise ValueError(f"Room '{room.code}' is locked while loading race")
         player = room.add_player(
             pid, callsign, vehicle[:28], livery, tuning,
             pfp_id=pfp_id, driver_level=driver_level, pi_rating=pi_rating,
@@ -917,9 +938,10 @@ class LobbyManager:
         mp_mode: str | None = None,
         custom_laps: int | None = None,
         elim_interval_s: int | None = None,
+        include_bots: bool | None = None,
     ) -> GameRoom | None:
-        room, _ = self.get_player(pid)
-        if not room:
+        room, p = self.get_player(pid)
+        if not room or not p or not p.is_host:
             return None
         if mp_mode in VALID_MP_MODES:
             room.mp_mode = mp_mode
@@ -927,6 +949,15 @@ class LobbyManager:
             room.custom_laps = max(MIN_CUSTOM_LAPS, min(MAX_CUSTOM_LAPS, custom_laps))
         if isinstance(elim_interval_s, int) and not isinstance(elim_interval_s, bool):
             room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
+        if isinstance(include_bots, bool):
+            room.include_bots = include_bots
+        return room
+
+    def set_include_bots(self, pid: str, include_bots: bool) -> GameRoom | None:
+        room, p = self.get_player(pid)
+        if not room or not p or not p.is_host:
+            return None
+        room.include_bots = bool(include_bots)
         return room
 
     def finalize_race_start(self, room: GameRoom, now_ms: int | None = None) -> GameRoom:
@@ -964,9 +995,10 @@ class LobbyManager:
         custom_laps: int | None = None,
         elim_interval_s: int | None = None,
         timeout_ms: int = MAP_LOAD_TIMEOUT_MS,
+        include_bots: bool | None = None,
     ) -> GameRoom | None:
-        room, _ = self.get_player(pid)
-        if not room:
+        room, p = self.get_player(pid)
+        if not room or not p or not p.is_host:
             return None
         if mp_mode in VALID_MP_MODES:
             room.mp_mode = mp_mode
@@ -976,6 +1008,8 @@ class LobbyManager:
             room.custom_laps = max(MIN_CUSTOM_LAPS, min(MAX_CUSTOM_LAPS, custom_laps))
         if isinstance(elim_interval_s, int) and not isinstance(elim_interval_s, bool):
             room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
+        if isinstance(include_bots, bool):
+            room.include_bots = include_bots
         if room.mp_mode == "arena" and "proving-grounds" in VALID_CIRCUITS:
             room.circuit = "proving-grounds"
         else:
@@ -1586,6 +1620,9 @@ class ApexHorizonServer:
             await conn.send_packet("pong", {"client_ts": data.get("client_ts", 0), "server_ts": int(time.time() * 1000)})
         elif mtype == "host_room":
             try:
+                bots_arg = data.get("include_bots") if isinstance(data.get("include_bots"), bool) else (
+                    data.get("includeBots") if isinstance(data.get("includeBots"), bool) else None
+                )
                 room, _ = self.lobby.host_room(
                     conn.player_id,
                     str(data.get("callsign", "DRIVER")),
@@ -1599,6 +1636,7 @@ class ApexHorizonServer:
                     pi_rating=data.get("pi_rating") if isinstance(data.get("pi_rating"), int) else None,
                     boosters=data.get("boosters") if isinstance(data.get("boosters"), list) else None,
                     customization=data.get("customization") if isinstance(data.get("customization"), dict) else None,
+                    include_bots=bots_arg,
                 )
                 await self._broadcast(room.code, "room_state", room.state_payload())
                 await conn.send_packet("rooms_list", {"rooms": self.lobby.list_rooms(), "online": len(self.conns)})
@@ -1666,35 +1704,61 @@ class ApexHorizonServer:
             )
             if room:
                 await self._broadcast(room.code, "room_state", room.state_payload())
+        elif mtype in ("set_bots", "set_include_bots", "SET_INCLUDE_BOTS"):
+            raw_bots = data.get("include_bots", data.get("includeBots"))
+            if isinstance(raw_bots, bool):
+                room = self.lobby.set_include_bots(conn.player_id, raw_bots)
+                if room:
+                    await self._broadcast(room.code, "room_state", room.state_payload())
+                    await self._broadcast(room.code, "race_event", {
+                        "event": "bots_toggled",
+                        "include_bots": room.include_bots,
+                        "includeBots": room.include_bots,
+                    })
+                else:
+                    await conn.send_packet("error", {"message": "Only the room host can toggle AI bot cars"})
         elif mtype == "set_mode":
+            bots_arg = data.get("include_bots") if isinstance(data.get("include_bots"), bool) else (
+                data.get("includeBots") if isinstance(data.get("includeBots"), bool) else None
+            )
             room = self.lobby.set_room_mode(
                 conn.player_id,
                 str(data.get("mp_mode", "")) or None,
                 data.get("custom_laps") if isinstance(data.get("custom_laps"), int) else None,
                 data.get("elim_interval_s") if isinstance(data.get("elim_interval_s"), int) else None,
+                include_bots=bots_arg,
             )
             if room:
                 await self._broadcast(room.code, "room_state", room.state_payload())
-        elif mtype == "start_race":
+        elif mtype in ("start_race", "START_RACE"):
             req_mode = str(data.get("mp_mode", "")) or "custom_race"
             req_laps = data.get("custom_laps") if isinstance(data.get("custom_laps"), int) else None
             req_elim_s = data.get("elim_interval_s") if isinstance(data.get("elim_interval_s"), int) else None
+            bots_arg = data.get("include_bots") if isinstance(data.get("include_bots"), bool) else (
+                data.get("includeBots") if isinstance(data.get("includeBots"), bool) else None
+            )
             room = self.lobby.begin_map_load(
                 conn.player_id,
                 mp_mode=req_mode,
                 custom_laps=req_laps,
                 elim_interval_s=req_elim_s,
+                include_bots=bots_arg,
             )
             if room:
-                # Broadcast authoritative room_state + map_loading barrier so every iPad loads & warms shaders before countdown
+                # Lock room and broadcast LOAD_MAP / map_loading barrier so every client initializes circuit & grid before countdown
                 await self._broadcast(room.code, "room_state", room.state_payload())
                 await self._broadcast(room.code, "race_event", {
                     "event": "map_loading",
+                    "type": "LOAD_MAP",
                     **room.loading_payload(),
                 })
-        elif mtype == "map_loaded":
+            else:
+                _, p_sender = self.lobby.get_player(conn.player_id)
+                if p_sender and not p_sender.is_host:
+                    await conn.send_packet("error", {"message": "Only the room host can start the race"})
+        elif mtype in ("map_loaded", "MAP_LOADED"):
             req_token = data.get("load_token") if isinstance(data.get("load_token"), int) else None
-            req_circuit = str(data.get("circuit", "")) or None
+            req_circuit = str(data.get("circuit", data.get("mapId", ""))) or None
             room, launched = self.lobby.mark_player_map_loaded(
                 conn.player_id,
                 load_token=req_token,
@@ -1707,6 +1771,7 @@ class ApexHorizonServer:
                     await self._broadcast(room.code, "room_state", room.state_payload())
                     await self._broadcast(room.code, "race_event", {
                         "event": "map_load_progress",
+                        "type": "LOAD_MAP_PROGRESS",
                         **room.loading_payload(),
                     })
         elif mtype == "submit_result":
@@ -1807,12 +1872,20 @@ class ApexHorizonServer:
                 "event": "mp_mode_start",
                 "mp_mode": "free_roam",
                 "circuit": room.circuit,
+                "mapId": room.circuit,
+                "includeBots": room.include_bots,
+                "include_bots": room.include_bots,
             })
         else:
             await self._broadcast(room.code, "race_event", {
                 "event": "race_countdown",
+                "type": "START_COUNTDOWN",
                 "start_ts": room.race_start_ts,
+                "startAtServerTime": room.race_start_ts,
                 "circuit": room.circuit,
+                "mapId": room.circuit,
+                "includeBots": room.include_bots,
+                "include_bots": room.include_bots,
                 "mp_mode": room.mp_mode,
                 "laps": room.custom_laps,
                 "elim_interval_ms": room.elim_interval_ms,
@@ -2328,13 +2401,52 @@ class _SelfTests(unittest.TestCase):
         self.assertEqual(room.phase, "countdown")
         self.assertEqual(room.race_start_ts, 34_200)
 
-        # 5. Safety timeout auto-launches if a peer stalls past load_deadline_ms
+        # 5. Safety timeout auto-launches if a peer stalls past load_deadline_ms (default 15s)
         lm.join_room("p3", room.code, "STALLED_IPAD")
         lm.begin_map_load("p1", now_ms=50_000, mp_mode="free_roam", timeout_ms=10_000)
         lm.mark_player_map_loaded("p1", now_ms=50_500, load_token=room.load_token, circuit="coastal")
         self.assertFalse(lm.check_map_load_ready(room, now_ms=59_999))
         self.assertTrue(lm.check_map_load_ready(room, now_ms=60_000))
         self.assertEqual(room.phase, "free_roam")
+
+    def test_host_only_race_start_bot_toggle_and_15s_barrier_promotion(self) -> None:
+        self.assertEqual(MAP_LOAD_TIMEOUT_MS, 15_000)
+        lm = LobbyManager()
+        room, p1 = lm.host_room("p1", "HOST_ONE", "apex-v10", "#e11d48", "balanced", "coastal", "custom_race")
+        _, p2 = lm.join_room("p2", room.code, "GUEST_TWO", "porsche-911", "#00f0ff", "track")
+        self.assertTrue(p1.is_host and not p2.is_host)
+        self.assertTrue(room.include_bots)
+
+        # Non-host cannot toggle bots or start the race
+        self.assertIsNone(lm.set_include_bots("p2", False))
+        self.assertTrue(room.include_bots)
+        self.assertIsNone(lm.begin_map_load("p2", now_ms=1_000, mp_mode="custom_race"))
+        self.assertEqual(room.phase, "free_roam")
+
+        # Host toggles bots OFF and locks room for race load with 15s default safety timeout
+        self.assertIsNotNone(lm.set_include_bots("p1", False))
+        self.assertFalse(room.include_bots)
+        started = lm.begin_map_load("p1", now_ms=10_000, mp_mode="custom_race")
+        self.assertIsNotNone(started)
+        self.assertEqual(room.phase, "loading")
+        self.assertEqual(room.load_deadline_ms, 25_000)
+        self.assertFalse(room.loading_payload()["includeBots"])
+        self.assertFalse(room.state_payload()["include_bots"])
+        # Room locked during loading prevents late third client join mid-barrier
+        with self.assertRaises(ValueError):
+            lm.join_room("p3", room.code, "LATE_PEER")
+
+        # Protocol alias { type: "MAP_LOADED" } works via decode_packet
+        mt, _, d = decode_packet(json.dumps({"type": "MAP_LOADED", "mapId": "coastal", "load_token": room.load_token}))
+        self.assertEqual((mt, d["mapId"]), ("MAP_LOADED", "coastal"))
+
+        # Host disconnects -> p2 is automatically promoted to host and can start next race
+        _, _, new_host = lm.leave_room("p1")
+        self.assertEqual(new_host, "p2")
+        self.assertTrue(p2.is_host)
+        lm.finalize_race_start(room, now_ms=12_000)
+        self.assertIsNotNone(lm.set_include_bots("p2", True))
+        self.assertTrue(room.include_bots)
 
 
 async def _serve(host: str, port: int, stop_event: asyncio.Event | None = None) -> None:

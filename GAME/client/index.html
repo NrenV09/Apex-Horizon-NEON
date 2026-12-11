@@ -702,6 +702,7 @@
                     <div class="mp-self-name-line">
                       <strong id="mp-self-name" class="mp-self-name">APEX_RACER</strong>
                       <span class="mp-lan-pill">LAN</span>
+                      <span id="mp-self-host-badge" class="mp-host-pill hidden">HOST</span>
                     </div>
                     <div class="mp-self-badges">
                       <span id="mp-self-level" class="mp-self-lvl">LVL 0</span>
@@ -850,6 +851,10 @@
                       <button class="flat-seg-btn" type="button" data-elim-sec="45">45S</button>
                     </div>
                   </div>
+                  <div id="mp-bots-toggle-wrap" class="mp-compact-laps mp-bots-toggle-wrap" title="Fill empty grid slots with AI bot cars (Host controlled)">
+                    <span class="flat-kicker">AI BOTS</span>
+                    <button id="btn-mp-bots-toggle" class="flat-seg-btn active mp-bots-toggle-btn" type="button" aria-pressed="true" data-bots-on="true">FILL BOTS: ON</button>
+                  </div>
                 </div>
 
                 <!-- Live 3-Card Vote Track Strip -->
@@ -904,11 +909,12 @@
                 </div>
               </div>
 
-              <!-- Bottom Action Bar: Leave Lobby | Change Vehicle | Ready | Start Race -->
+              <!-- Bottom Action Bar: Leave Lobby | Change Vehicle | Ready (Non-Host) | Waiting Status | Start Race (Host) -->
               <div class="mp-lobby-footer">
                 <button id="btn-mp-leave" class="flat-btn mp-leave-btn" type="button">LEAVE LOBBY</button>
                 <button id="btn-mp-change-vehicle" class="flat-btn" type="button">CHANGE VEHICLE</button>
                 <button id="btn-mp-ready" class="flat-btn mp-ready-btn" type="button" aria-pressed="false">READY</button>
+                <span id="mp-wait-host-msg" class="mp-wait-host-msg hidden" role="status" aria-live="polite">Waiting for Host to start...</span>
                 <button id="btn-start" class="flat-btn flat-btn-accent mp-start-btn" type="submit">START RACE</button>
               </div>
             </div>

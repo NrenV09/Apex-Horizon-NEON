@@ -458,6 +458,9 @@
     let clockOffsetMs = 0;
     let roster = [];
     let roomCode = "";
+    let hostId = "";
+    let includeBots = true;
+    let roomLocked = false;
     let desiredJoin = null;
     let desiredHost = null;
     let connected = false;
@@ -578,8 +581,12 @@
           if (cb.onError) cb.onError(d && d.message ? String(d.message) : "Connection error");
         } else if (t === "room_state") {
           roomCode = d.room || "";
+          includeBots = d.include_bots !== false;
+          roomLocked = Boolean(d.room_locked);
           const prevIds = new Set(roster.map((r) => r.id));
           roster = d.players || [];
+          const hostEntry = roster.find((r) => r.is_host);
+          hostId = d.host_id || (hostEntry ? hostEntry.id : "");
           const currIds = new Set(roster.map((r) => r.id));
           for (const oldId of prevIds) {
             if (!currIds.has(oldId)) {
@@ -610,6 +617,9 @@
           if (cb.onRoomState) {
             cb.onRoomState({
               room: roomCode,
+              hostId,
+              includeBots,
+              roomLocked,
               players: roster,
               maxPlayers: Number(d.max_players) || 8,
               todPreset: d.tod_preset,
@@ -676,13 +686,23 @@
             if (cb.onPlayerReset) cb.onPlayerReset(d);
           } else if (d.event === "position_correction" && Array.isArray(d.pos)) {
             if (cb.onCorrection) cb.onCorrection(d.pos);
-          } else if (d.event === "map_loading" || d.event === "map_load_progress") {
-            const localDeadlineMs = d.deadline_ms ? d.deadline_ms - clockOffsetMs : Date.now() + 20000;
+          } else if (d.event === "bots_toggled") {
+            includeBots = (d.includeBots ?? d.include_bots) !== false;
+            if (cb.onBotsToggled) cb.onBotsToggled(includeBots);
+          } else if (d.event === "host_migrated" && d.host_id) {
+            hostId = d.host_id;
+            if (cb.onHostMigrated) cb.onHostMigrated(d.host_id);
+          } else if (d.event === "map_loading" || d.event === "map_load_progress" || d.type === "LOAD_MAP" || d.type === "LOAD_MAP_PROGRESS") {
+            const localDeadlineMs = d.deadline_ms ? d.deadline_ms - clockOffsetMs : Date.now() + 15000;
+            if (typeof d.includeBots === "boolean" || typeof d.include_bots === "boolean") {
+              includeBots = (d.includeBots ?? d.include_bots) !== false;
+            }
             if (cb.onMapLoading) {
               cb.onMapLoading({
-                isStart: d.event === "map_loading",
-                circuit: d.circuit || "",
+                isStart: d.event === "map_loading" || d.type === "LOAD_MAP",
+                circuit: d.mapId || d.circuit || "",
                 mpMode: d.mp_mode || "custom_race",
+                includeBots,
                 laps: Number(d.laps) || 3,
                 elimIntervalMs: Number(d.elim_interval_ms) || 30000,
                 localDeadlineMs,
@@ -693,24 +713,34 @@
                 players: Array.isArray(d.players) ? d.players : [],
               });
             }
-          } else if (d.event === "race_countdown" && d.start_ts) {
+          } else if ((d.event === "race_countdown" || d.type === "START_COUNTDOWN") && (d.startAtServerTime || d.start_ts)) {
             const nowMs = Date.now();
-            const rawStart = d.start_ts - clockOffsetMs;
-            const localStartTs = Math.max(nowMs + 500, Math.min(nowMs + 3500, rawStart));
+            const srvStart = Number(d.startAtServerTime || d.start_ts);
+            const rawStart = srvStart - clockOffsetMs;
+            const localStartTs = Math.max(nowMs + 400, Math.min(nowMs + 4000, rawStart));
             const localNextElimTs = d.next_elim_ts ? d.next_elim_ts - clockOffsetMs : 0;
+            if (typeof d.includeBots === "boolean" || typeof d.include_bots === "boolean") {
+              includeBots = (d.includeBots ?? d.include_bots) !== false;
+            }
             if (cb.onRaceCountdown) {
-              cb.onRaceCountdown(localStartTs, d.circuit, {
+              cb.onRaceCountdown(localStartTs, d.mapId || d.circuit, {
                 mpMode: d.mp_mode || "custom_race",
+                includeBots,
                 laps: Number(d.laps) || 3,
                 elimIntervalMs: Number(d.elim_interval_ms) || 30000,
                 nextElimTs: localNextElimTs,
+                startAtServerTime: srvStart,
               });
             }
           } else if (d.event === "mp_mode_start") {
+            if (typeof d.includeBots === "boolean" || typeof d.include_bots === "boolean") {
+              includeBots = (d.includeBots ?? d.include_bots) !== false;
+            }
             if (cb.onMpModeStart) {
               cb.onMpModeStart({
                 mpMode: d.mp_mode || "free_roam",
-                circuit: d.circuit,
+                circuit: d.mapId || d.circuit,
+                includeBots,
               });
             }
           } else if (d.event === "elimination_knockout" || d.event === "elimination_winner") {
@@ -761,6 +791,7 @@
       if (Array.isArray(meta.boosters)) payload.boosters = meta.boosters;
       if (meta.customization) payload.customization = meta.customization;
       if (meta.trackVote) payload.track_vote = meta.trackVote;
+      if (typeof meta.includeBots === "boolean") payload.include_bots = meta.includeBots;
 
       desiredJoin = null;
       lastSentPose = null;
@@ -798,6 +829,9 @@
       desiredJoin = null;
       desiredHost = null;
       roomCode = "";
+      hostId = "";
+      includeBots = true;
+      roomLocked = false;
       roster = [];
       lastSentPose = null;
       buffers.clear();
@@ -853,27 +887,44 @@
       sendPacket("set_env", { tod_preset: todPreset, weather, circuit });
     }
 
-    function setRoomMode(mpMode, customLaps, elimIntervalSec) {
-      sendPacket("set_mode", {
+    function setIncludeBots(nextIncludeBots) {
+      includeBots = Boolean(nextIncludeBots);
+      if (!connected || (!roomCode && !desiredJoin)) return false;
+      return sendPacket("set_bots", { include_bots: includeBots, includeBots });
+    }
+
+    function setRoomMode(mpMode, customLaps, elimIntervalSec, nextIncludeBots) {
+      const payload = {
         mp_mode: mpMode || "free_roam",
         custom_laps: Number(customLaps) || 3,
         elim_interval_s: Number(elimIntervalSec) || 30,
-      });
+      };
+      if (typeof nextIncludeBots === "boolean") {
+        payload.include_bots = nextIncludeBots;
+        payload.includeBots = nextIncludeBots;
+      }
+      sendPacket("set_mode", payload);
     }
 
     function startRace(options) {
       const opts = options || {};
-      sendPacket("start_race", {
+      const payload = {
         mp_mode: opts.mpMode || "custom_race",
         custom_laps: Number(opts.customLaps) || 3,
         elim_interval_s: Number(opts.elimIntervalSec) || 30,
-      });
+      };
+      if (typeof opts.includeBots === "boolean") {
+        payload.include_bots = opts.includeBots;
+        payload.includeBots = opts.includeBots;
+      }
+      sendPacket("start_race", payload);
     }
 
     function sendMapLoaded(circuit, loadToken) {
       if (!connected) return;
       sendPacket("map_loaded", {
         circuit: circuit || "",
+        mapId: circuit || "",
         load_token: Number(loadToken) || 0,
       });
     }
@@ -1056,6 +1107,7 @@
       sendLobbyChat,
       requestRoomList,
       syncEnvironment,
+      setIncludeBots,
       setRoomMode,
       startRace,
       sendMapLoaded,
@@ -1073,6 +1125,9 @@
       sampleRemoteForTest: sampleRemote,
       getRoomsCache: () => roomsCache,
       getRoomCode: () => roomCode,
+      getHostId: () => hostId,
+      getIncludeBots: () => includeBots,
+      isRoomLocked: () => roomLocked,
       getRoster: () => roster,
       isInRoom: () => Boolean(roomCode || desiredJoin),
       getIsHost: () => Boolean(roster.find((r) => r.id === myId && r.is_host)),

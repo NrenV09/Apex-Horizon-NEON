@@ -437,7 +437,8 @@
     const arenaFeatures = isArena ? buildArenaFeatures(arenaRadius) : null;
 
     function sampleAtProgress(u) {
-      const wrapped = ((u % 1) + 1) % 1;
+      const safeU = Number.isFinite(u) ? u : 0;
+      const wrapped = ((safeU % 1) + 1) % 1;
       const exact = wrapped * count;
       const idx0 = Math.floor(exact) % count;
       const idx1 = (idx0 + 1) % count;

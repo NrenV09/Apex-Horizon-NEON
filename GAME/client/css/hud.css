@@ -1528,19 +1528,30 @@ input:focus-visible {
   position: fixed;
   top: 42%;
   left: 50%;
-  transform: translate(-50%, -50%);
-  padding: 14px 34px;
-  background: var(--bg-solid);
-  border: 1px solid var(--accent-yellow);
-  border-radius: var(--radius-card);
+  transform: translate(-50%, -50%) skewX(-10deg);
+  padding: 16px 42px;
+  background: linear-gradient(135deg, rgba(6, 16, 38, 0.94), rgba(11, 29, 64, 0.92));
+  border: 2px solid var(--accent-yellow);
+  border-radius: 10px;
   color: var(--accent-yellow);
   font-family: var(--font-display);
-  font-size: 48px;
-  font-weight: 700;
-  line-height: 1.05;
+  font-size: 64px;
+  font-weight: 800;
+  font-style: italic;
+  line-height: 1.0;
   text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.10em;
+  text-shadow: 0 4px 18px rgba(250, 204, 21, 0.45);
+  box-shadow: 0 18px 42px rgba(2, 6, 18, 0.55);
+  pointer-events: none;
   z-index: 30;
+}
+
+.countdown-banner.go {
+  border-color: #22d3ee;
+  color: #67e8f9;
+  text-shadow: 0 4px 22px rgba(34, 211, 238, 0.65);
+  box-shadow: 0 18px 46px rgba(6, 182, 212, 0.35);
 }
 
 .wreck-banner {
@@ -2900,10 +2911,10 @@ html[data-gfx="dodo"] *::after {
   background: rgba(7, 18, 42, 0.92);
   border: 1px solid rgba(56, 189, 248, 0.28);
   border-radius: 12px;
-  padding: 12px 14px;
+  padding: 10px 12px;
   display: flex;
   flex-direction: column;
-  gap: 9px;
+  gap: 6px;
   min-height: 0;
   overflow-y: auto;
 }
@@ -2951,7 +2962,7 @@ html[data-gfx="dodo"] *::after {
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  padding: 7px 11px;
+  padding: 5px 10px;
   border-radius: 9px;
   background: rgba(11, 24, 52, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -3004,19 +3015,19 @@ html[data-gfx="dodo"] *::after {
 .mp-opponent-cards {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 7px;
+  gap: 6px;
 }
 
 .mp-opp-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 5px;
-  padding: 7px 9px;
+  gap: 3px;
+  padding: 5px 8px;
   border-radius: 9px;
   background: rgba(15, 31, 66, 0.92);
   border: 1px solid rgba(56, 189, 248, 0.22);
-  min-height: 68px;
+  min-height: 54px;
 }
 
 .mp-opp-card.is-me {
@@ -3136,16 +3147,29 @@ html[data-gfx="dodo"] *::after {
   color: #4ade80;
 }
 
-.mp-opp-status.is-host {
-  background: rgba(250, 204, 21, 0.2);
+.mp-opp-status.is-host,
+.mp-opp-host-badge,
+.mp-host-pill {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: var(--font-display);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  background: rgba(250, 204, 21, 0.22);
+  border: 1px solid rgba(250, 204, 21, 0.48);
   color: #fde047;
+}
+
+.mp-opp-card.is-host {
+  border-color: rgba(250, 204, 21, 0.58);
 }
 
 /* Rules + 3-Card Vote Track Strip */
 .mp-rules-and-vote {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .mp-mode-row {
@@ -3165,7 +3189,7 @@ html[data-gfx="dodo"] *::after {
 .mp-vote-track-box {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
 }
 
 .mp-vote-nav {
@@ -3177,15 +3201,15 @@ html[data-gfx="dodo"] *::after {
 .mp-vote-track-strip {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
+  gap: 7px;
 }
 
 .mp-vote-card {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  gap: 4px;
-  padding: 8px 10px;
+  gap: 2px;
+  padding: 6px 9px;
   border-radius: 9px;
   background: rgba(15, 29, 60, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.14);
@@ -3247,16 +3271,17 @@ html[data-gfx="dodo"] *::after {
 .mp-lobby-chat-rooms {
   display: grid;
   grid-template-columns: 1.45fr 1fr;
-  gap: 9px;
-  min-height: 104px;
+  gap: 7px;
+  flex: 1;
+  min-height: 82px;
 }
 
 .mp-chat-panel,
 .mp-rooms-side {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 4px;
+  padding: 6px 9px;
   border-radius: 9px;
   background: rgba(11, 22, 48, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -3270,8 +3295,8 @@ html[data-gfx="dodo"] *::after {
 
 .mp-chat-feed {
   flex: 1;
-  min-height: 46px;
-  max-height: 74px;
+  min-height: 28px;
+  max-height: 52px;
   overflow-y: auto;
   display: flex;
   flex-direction: column;
@@ -3305,7 +3330,7 @@ html[data-gfx="dodo"] *::after {
 
 .mp-chat-input {
   flex: 1;
-  height: 32px;
+  height: 28px;
   font-size: 12px;
   letter-spacing: 0.02em;
   text-transform: none;
@@ -3313,8 +3338,8 @@ html[data-gfx="dodo"] *::after {
 }
 
 #btn-mp-chat-send {
-  padding: 6px 12px;
-  font-size: 12px;
+  padding: 5px 12px;
+  font-size: 11px;
 }
 
 .mp-lobby-footer {
@@ -3322,6 +3347,48 @@ html[data-gfx="dodo"] *::after {
   grid-template-columns: auto auto 1fr 1.2fr;
   gap: 8px;
   padding-top: 2px;
+  margin-top: auto;
+  flex-shrink: 0;
+  align-items: center;
+}
+
+.mp-bots-toggle-wrap {
+  margin-left: auto;
+}
+
+.mp-bots-toggle-btn {
+  min-width: 108px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.mp-bots-toggle-btn[data-bots-on="false"] {
+  background: rgba(15, 29, 60, 0.85);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #cbd5e1;
+}
+
+.mp-bots-toggle-btn:disabled {
+  opacity: 0.72;
+  cursor: default;
+}
+
+.mp-wait-host-msg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: rgba(15, 31, 66, 0.88);
+  border: 1px solid rgba(250, 204, 21, 0.38);
+  color: #fde047;
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-align: center;
 }
 
 .mp-leave-btn {

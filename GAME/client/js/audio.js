@@ -25,6 +25,7 @@
     let scrapeGain = null;
     let rainGain = null;
     let muted = true;
+    let userExplicitMute = false;
     let musicVolume = 0.85;
     let sfxVolume = 0.90;
     let activeProfile = "v10";
@@ -166,6 +167,7 @@
 
     function setMuted(flag) {
       muted = Boolean(flag);
+      userExplicitMute = muted;
       if (muted) {
         silenceLoops();
       } else if (ctx && ctx.state === "suspended") {
@@ -354,10 +356,22 @@
     function toggle() {
       if (!initFromGesture()) return false;
       muted = !muted;
+      userExplicitMute = muted;
       if (!muted && ctx.state === "suspended") {
         ctx.resume().catch(() => {});
       } else if (muted) {
         silenceLoops();
+      }
+      return !muted;
+    }
+
+    function unlockFromGesture() {
+      if (!initFromGesture()) return false;
+      if (!userExplicitMute) {
+        muted = false;
+      }
+      if (!muted && ctx && ctx.state === "suspended") {
+        ctx.resume().catch(() => {});
       }
       return !muted;
     }
@@ -496,6 +510,7 @@
 
     return {
       toggle,
+      unlockFromGesture,
       update,
       silenceLoops,
       setMusicVolume,

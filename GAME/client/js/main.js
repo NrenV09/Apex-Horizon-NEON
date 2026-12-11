@@ -108,8 +108,10 @@ import {
   let selectedMpMode = "custom_race";
   let selectedCustomLaps = 3;
   let selectedElimIntervalSec = 30;
+  let selectedIncludeBots = true;
   let activeSessionKind = "sp";
   let activeMpMode = "free_roam";
+  let activeMpIncludeBots = true;
   let mpElim = null;
   let customFinishSubtitle = "";
   let lastTrackedSkillScore = 0;
@@ -126,12 +128,14 @@ import {
   let countdownTargetMs = 0;
   let lastCountdownStep = 0;
   let latestRoster = [];
+  let prevHostId = "";
   const mpLoadState = {
     active: false,
     localLoaded: false,
     loadToken: 0,
     circuit: "",
     mpMode: "custom_race",
+    includeBots: true,
     loadedCount: 0,
     totalPlayers: 1,
     deadlineMs: 0,
@@ -423,6 +427,9 @@ import {
   const mpElimReadout = document.getElementById("mp-elim-readout");
   const btnJoinLobby = document.getElementById("btn-join-lobby");
   const btnStart = document.getElementById("btn-start");
+  const btnMpBotsToggle = document.getElementById("btn-mp-bots-toggle");
+  const mpWaitHostMsg = document.getElementById("mp-wait-host-msg");
+  const mpSelfHostBadge = document.getElementById("mp-self-host-badge");
   const mpElimBanner = document.getElementById("mp-elim-banner");
   const mpElimAliveEl = document.getElementById("mp-elim-alive");
   const mpElimStatusEl = document.getElementById("mp-elim-status");
@@ -3192,6 +3199,14 @@ import {
     }
   }
 
+  function isLobbyHost() {
+    const inRoom = Boolean(net && typeof net.isInRoom === "function" && net.isInRoom());
+    if (!inRoom) return true;
+    if (net && typeof net.getIsHost === "function" && net.getIsHost()) return true;
+    const myId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
+    return Boolean(myId && latestRoster.some((p) => p.id === myId && p.is_host));
+  }
+
   function updateMpCountdownBadge() {
     const cdEl = document.getElementById("mp-lobby-countdown");
     if (!cdEl) return;
@@ -3208,7 +3223,13 @@ import {
     }
     cdEl.classList.remove("is-counting");
     const inRoom = net && typeof net.isInRoom === "function" && net.isInRoom();
-    cdEl.textContent = !inRoom ? "SOLO / READY" : mpReadyLocal ? "WAITING PEERS" : "READY UP";
+    if (!inRoom) {
+      cdEl.textContent = "SOLO / READY";
+    } else if (isLobbyHost()) {
+      cdEl.textContent = "HOST CONTROLS";
+    } else {
+      cdEl.textContent = mpReadyLocal ? "WAITING HOST" : "READY UP";
+    }
   }
 
   function renderMpVoteTrackStrip() {
@@ -3261,6 +3282,9 @@ import {
     const inRoom = net && typeof net.isInRoom === "function" && net.isInRoom();
     const list = latestRoster.slice(0, 8);
     if (oppCountEl) oppCountEl.textContent = `Opponents: ${list.length}/8`;
+    if (mpSelfHostBadge) {
+      mpSelfHostBadge.classList.toggle("hidden", !(inRoom && isLobbyHost()));
+    }
 
     const readyBtn = document.getElementById("btn-mp-ready");
     if (readyBtn) {
@@ -3278,18 +3302,19 @@ import {
       const card = document.createElement("div");
       if (!p) {
         card.className = "mp-opp-card is-empty";
-        card.innerHTML = `<span>SLOT ${slot + 1} · OPEN</span>`;
+        card.innerHTML = `<span>SLOT ${slot + 1} · ${selectedIncludeBots ? "AI FILL" : "OPEN"}</span>`;
         grid.appendChild(card);
         continue;
       }
       const isMe = Boolean(p.id && p.id === myId);
+      const isHost = Boolean(p.is_host);
       const isReady = Boolean(p.ready);
-      const statusText = isReady ? "READY" : (p.is_host ? "HOST" : (p.status || "LOBBY"));
+      const statusText = isReady ? "READY" : (isHost ? "HOST" : (p.status || "LOBBY"));
       const lvl = Math.max(0, Number(p.driver_level) || 0);
       const pi = Math.max(100, Number(p.pi_rating) || 980);
       const carName = formatVehicleDisplayName(p.vehicle, p);
       const pfpSvg = renderPfpSvg(p.pfp_id || "apex_driver", 24);
-      card.className = `mp-opp-card${isMe ? " is-me" : ""}${isReady ? " is-ready" : ""}`;
+      card.className = `mp-opp-card${isMe ? " is-me" : ""}${isReady ? " is-ready" : ""}${isHost ? " is-host" : ""}`;
       card.innerHTML = `
         <div class="mp-opp-top">
           <div class="mp-opp-pfp" aria-hidden="true">${pfpSvg}</div>
@@ -3302,7 +3327,8 @@ import {
           <span class="mp-opp-car">${carName}</span>
           <div class="mp-opp-tags">
             <span class="mp-opp-lan-tag">LAN</span>
-            <span class="mp-opp-status ${isReady ? "is-ready" : (p.is_host ? "is-host" : "")}">${statusText}</span>
+            ${isHost ? `<span class="mp-opp-host-badge">HOST</span>` : ""}
+            ${(!isHost || isReady) ? `<span class="mp-opp-status ${isReady ? "is-ready" : ""}">${statusText}</span>` : ""}
           </div>
         </div>
       `;
@@ -3441,8 +3467,16 @@ import {
       const selfId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
       const myEntry = selfId ? latestRoster.find((p) => p.id === selfId) : null;
       if (myEntry) mpReadyLocal = Boolean(myEntry.ready);
+      const newHostId = st.hostId || (latestRoster.find((p) => p.is_host) || {}).id || "";
+      if (prevHostId && newHostId && prevHostId !== newHostId && selfId && newHostId === selfId) {
+        showProfileToast("HOST PROMOTED", "You are now the LAN Room Host!");
+      }
+      prevHostId = newHostId;
+      if (typeof st.includeBots === "boolean") {
+        selectedIncludeBots = st.includeBots;
+      }
       lobbyTrackVotes = st.trackVotes || {};
-      lobbyCountdownTargetMs = st.lobbyCountdownMs ? (st.lobbyCountdownMs - net.getClockOffsetMs()) : 0;
+      lobbyCountdownTargetMs = st.lobbyCountdownMs || 0;
       if (Array.isArray(st.chat)) {
         lobbyChatMessages = st.chat.slice(-40);
         renderMpChatFeed();
@@ -3450,7 +3484,7 @@ import {
       hudRoom.textContent = st.room || "LOCAL";
       hudPlayers.textContent = `${latestRoster.length} ${latestRoster.length === 1 ? "RACER" : "RACERS"}`;
       const wsStatusEl = document.getElementById("title-ws-status");
-      if (wsStatusEl) wsStatusEl.textContent = st.room ? "IN ROOM" : "CONNECTED";
+      if (wsStatusEl) wsStatusEl.textContent = st.room ? (st.roomLocked ? "LOCKED · LOADING" : "IN ROOM") : "CONNECTED";
       const roomInp = document.getElementById("input-room");
       if (roomInp && st.room && document.activeElement !== roomInp) {
         roomInp.value = st.room;
@@ -3484,9 +3518,10 @@ import {
           isStart: !mpLoadState.active || (st.loadToken > 0 && st.loadToken !== mpLoadState.loadToken),
           circuit: st.circuit || selectedCircuit,
           mpMode: st.mpMode || selectedMpMode,
+          includeBots: st.includeBots !== false,
           laps: st.customLaps || selectedCustomLaps,
           elimIntervalMs: st.elimIntervalMs || selectedElimIntervalSec * 1000,
-          localDeadlineMs: st.loadDeadlineMs ? st.loadDeadlineMs - net.getClockOffsetMs() : Date.now() + 20000,
+          localDeadlineMs: st.loadDeadlineMs ? st.loadDeadlineMs - net.getClockOffsetMs() : Date.now() + 15000,
           loadToken: Number(st.loadToken) || 0,
           loadedIds: st.loadedPlayers || [],
           loadedCount: mappedPlayers.filter((p) => p.loaded).length,
@@ -3509,6 +3544,18 @@ import {
       }
       if (!boardModal.classList.contains("hidden")) renderLeaderboard();
     },
+    onBotsToggled: (botsOn) => {
+      selectedIncludeBots = Boolean(botsOn);
+      if (typeof syncMpLobbyUi === "function") syncMpLobbyUi();
+      showProfileToast("AI BOT CARS", selectedIncludeBots ? "Fill Empty Slots With Bots: ON" : "Fill Empty Slots With Bots: OFF");
+    },
+    onHostMigrated: (newHostId) => {
+      const myId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
+      if (myId && newHostId === myId) {
+        showProfileToast("HOST PROMOTED", "You are now the LAN Room Host!");
+      }
+      if (typeof syncMpLobbyUi === "function") syncMpLobbyUi();
+    },
     onWorldMeta: (meta) => {
       if (mpElim && mpElim.active && mpElim.serverAuthoritative && meta.nextElimTs > 0) {
         mpElim.nextElimMs = meta.nextElimTs - (meta.clockOffsetMs || 0);
@@ -3520,10 +3567,15 @@ import {
     },
     onMpModeStart: (ev) => {
       clearMpLoadingState();
+      if (typeof ev.includeBots === "boolean") {
+        activeMpIncludeBots = ev.includeBots;
+      }
       if (ev.circuit && ev.circuit !== selectedCircuit && worldModel.circuits[ev.circuit]) {
         switchCircuit(ev.circuit, false);
       }
-      launchMpModeLocally(ev.mpMode || "free_roam", {});
+      launchMpModeLocally(ev.mpMode || "free_roam", {
+        includeBots: ev.includeBots !== false,
+      });
     },
     onRaceCountdown: (localStartTs, circuitKey, opts) => {
       clearMpLoadingState();
@@ -3531,8 +3583,11 @@ import {
         switchCircuit(circuitKey, false);
       }
       const modeName = (opts && opts.mpMode) || "custom_race";
+      const useBots = opts && typeof opts.includeBots === "boolean" ? opts.includeBots : selectedIncludeBots;
+      activeMpIncludeBots = Boolean(useBots);
       launchMpModeLocally(modeName, {
         localStartTs,
+        includeBots: activeMpIncludeBots,
         laps: (opts && opts.laps) || selectedCustomLaps,
         elimIntervalMs: (opts && opts.elimIntervalMs) || selectedElimIntervalSec * 1000,
         localNextElimTs: (opts && opts.nextElimTs) || 0,
@@ -3672,29 +3727,50 @@ import {
   }
 
   function syncMpLobbyUi() {
+    const inRoom = Boolean(net && typeof net.isInRoom === "function" && net.isInRoom());
+    const hostNow = isLobbyHost();
     if (mpModeGrid) {
       mpModeGrid.querySelectorAll("[data-mp-mode]").forEach((btn) => {
         const active = btn.dataset.mpMode === selectedMpMode;
         btn.classList.toggle("active", active);
         btn.setAttribute("aria-checked", String(active));
+        btn.disabled = inRoom && !hostNow;
       });
     }
     if (mpLapsPanel) mpLapsPanel.classList.toggle("hidden", selectedMpMode !== "custom_race");
     if (mpElimPanel) mpElimPanel.classList.toggle("hidden", selectedMpMode !== "elimination");
     if (mpLapsNum) mpLapsNum.textContent = String(selectedCustomLaps);
     if (mpLapsReadout) mpLapsReadout.textContent = `${selectedCustomLaps} ${selectedCustomLaps === 1 ? "Lap" : "Laps"}`;
+    if (btnLapsDec) btnLapsDec.disabled = inRoom && !hostNow;
+    if (btnLapsInc) btnLapsInc.disabled = inRoom && !hostNow;
     if (mpLapsPresets) {
       mpLapsPresets.querySelectorAll("[data-laps]").forEach((btn) => {
         btn.classList.toggle("active", Number(btn.dataset.laps) === selectedCustomLaps);
+        btn.disabled = inRoom && !hostNow;
       });
     }
     if (mpElimReadout) mpElimReadout.textContent = `Every ${selectedElimIntervalSec}s`;
     if (mpElimPresets) {
       mpElimPresets.querySelectorAll("[data-elim-sec]").forEach((btn) => {
         btn.classList.toggle("active", Number(btn.dataset.elimSec) === selectedElimIntervalSec);
+        btn.disabled = inRoom && !hostNow;
       });
     }
+    if (btnMpBotsToggle) {
+      btnMpBotsToggle.textContent = selectedIncludeBots ? "FILL BOTS: ON" : "FILL BOTS: OFF";
+      btnMpBotsToggle.classList.toggle("active", selectedIncludeBots);
+      btnMpBotsToggle.setAttribute("aria-pressed", String(selectedIncludeBots));
+      btnMpBotsToggle.dataset.botsOn = String(selectedIncludeBots);
+      btnMpBotsToggle.disabled = inRoom && !hostNow;
+      btnMpBotsToggle.title = (inRoom && !hostNow)
+        ? "Host controlled: Fill Empty Slots With Bot Cars"
+        : "Toggle filling empty grid slots with AI Bot Cars";
+    }
+
+    const canStart = !inRoom || hostNow;
     if (btnStart) {
+      btnStart.classList.toggle("hidden", !canStart);
+      btnStart.disabled = !canStart;
       if (selectedMpMode === "free_roam") {
         btnStart.textContent = "Enter Free Roam";
       } else if (selectedMpMode === "custom_race") {
@@ -3707,6 +3783,18 @@ import {
         btnStart.textContent = "Start Arena Showdown";
       } else {
         btnStart.textContent = "Start Elimination Race";
+      }
+    }
+    const readyBtn = document.getElementById("btn-mp-ready");
+    if (readyBtn) {
+      readyBtn.classList.toggle("hidden", !inRoom || hostNow);
+    }
+    if (mpWaitHostMsg) {
+      mpWaitHostMsg.classList.toggle("hidden", !inRoom || hostNow);
+      if (inRoom && !hostNow) {
+        mpWaitHostMsg.textContent = mpReadyLocal
+          ? "Ready · Waiting for Host to start..."
+          : "Waiting for Host to start...";
       }
     }
     renderMpCircuitStrip();
@@ -3771,7 +3859,10 @@ import {
 
     const remList = Array.isArray(remotes) ? remotes : [];
     const aiList = [];
-    const maxAiSlots = remList.length > 0 ? Math.max(0, 8 - (1 + remList.length)) : rivals.length;
+    const botsAllowed = !(activeSessionKind === "mp" && !activeMpIncludeBots);
+    const maxAiSlots = botsAllowed
+      ? (remList.length > 0 ? Math.max(0, 8 - (1 + remList.length)) : rivals.length)
+      : 0;
     for (let i = 0; i < Math.min(rivals.length, maxAiSlots); i++) {
       const bot = rivals[i];
       if (!bot || bot.eliminated) continue;
@@ -3828,13 +3919,14 @@ import {
     const loaded = Math.max(0, Math.min(total, Number(mpLoadState.loadedCount) || 0));
     const pct = Math.max(8, Math.round((loaded / total) * 100));
     const circuitLabel = (CIRCUIT_SHORT[mpLoadState.circuit] || mpLoadState.circuit || selectedCircuit || "CIRCUIT").toUpperCase();
+    const botsLabel = mpLoadState.includeBots ? "AI BOTS: ON" : "HUMANS ONLY";
     if (mpLoadingTitle) {
       mpLoadingTitle.textContent = mpLoadState.localLoaded
-        ? "WAITING FOR PLAYERS TO LOAD MAP"
-        : "LOADING MAP...";
+        ? `WAITING FOR PLAYERS (${loaded}/${total})`
+        : "LOADING 3D CIRCUIT & GRID...";
     }
     if (mpLoadingSub) {
-      mpLoadingSub.textContent = `${circuitLabel} · ${loaded} / ${total} READY`;
+      mpLoadingSub.textContent = `Waiting for all racers to load map (${loaded}/${total}) · ${circuitLabel} · ${botsLabel}`;
     }
     if (mpLoadingBarFill) {
       mpLoadingBarFill.style.width = `${pct}%`;
@@ -3867,12 +3959,15 @@ import {
       ? info.circuit
       : selectedCircuit;
 
+    activeSessionKind = "mp";
+    activeMpIncludeBots = info.includeBots !== false;
     mpLoadState.active = true;
     mpLoadState.circuit = targetCircuit;
     mpLoadState.mpMode = info.mpMode || selectedMpMode || "custom_race";
+    mpLoadState.includeBots = activeMpIncludeBots;
     mpLoadState.loadedCount = Number(info.loadedCount) || 0;
     mpLoadState.totalPlayers = Math.max(1, Number(info.totalPlayers) || latestRoster.length || 1);
-    mpLoadState.deadlineMs = Number(info.localDeadlineMs) || (Date.now() + 20000);
+    mpLoadState.deadlineMs = Number(info.localDeadlineMs) || (Date.now() + 15000);
     mpLoadState.players = Array.isArray(info.players) ? info.players : [];
 
     if (!isFreshBarrier) {
@@ -3884,6 +3979,14 @@ import {
     mpLoadState.localLoaded = false;
     closeTitleSubModals();
     setA9Drawer(null);
+    arcade = null;
+    eliminator = null;
+    duel = null;
+    driftTrial = null;
+    raceSession = null;
+    arenaSession = null;
+    mpElim = null;
+    lastPodiumPayload = null;
     countdownTargetMs = 0;
     if (countdownBanner) countdownBanner.classList.add("hidden");
     setMode("playing", { skipRender: true });
@@ -3896,6 +3999,13 @@ import {
         if (targetCircuit !== selectedCircuit) {
           switchCircuit(targetCircuit, false);
         }
+        restartGrid();
+        if (!activeMpIncludeBots || mpLoadState.mpMode === "free_roam" || mpLoadState.mpMode === "drift" || mpLoadState.mpMode === "arena") {
+          rivals = [];
+        } else {
+          const humanCount = Math.max(1, latestRoster.length);
+          rivals = humanCount >= 8 ? [] : rivals.slice(0, Math.max(0, 8 - humanCount));
+        }
         const gridKind =
           mpLoadState.mpMode === "arena" ? "arena"
           : mpLoadState.mpMode === "free_roam" ? "freeroam"
@@ -3903,10 +4013,15 @@ import {
           : mpLoadState.mpMode === "sprint" ? "sprint"
           : "circuit";
         applyMyGridSlotOffset(gridKind);
+        player.vx = 0;
+        player.vy = 0;
+        player.vz = 0;
+        player.speedKmh = 0;
         if (engine && typeof engine.warmTrackShaders === "function") {
           engine.warmTrackShaders(todPreset, weather);
         }
         engine.snapCamera(player, camMode);
+        updateHud(net.getInterpolatedRemotes(), window.ApexPhysics.sampleGhostPose(player));
         if (typeof syncRenderNow === "function") syncRenderNow();
       } catch (loadErr) {
         console.error("MP map load error:", loadErr);
@@ -3920,10 +4035,20 @@ import {
           net.sendMapLoaded(targetCircuit, activeToken);
         }
       };
+      let loadSignaled = false;
+      const signalLoadedOnce = () => {
+        if (loadSignaled) return;
+        loadSignaled = true;
+        signalLoaded();
+      };
       if (typeof requestAnimationFrame === "function") {
-        requestAnimationFrame(signalLoaded);
+        const fallbackTimer = setTimeout(signalLoadedOnce, 120);
+        requestAnimationFrame(() => {
+          clearTimeout(fallbackTimer);
+          signalLoadedOnce();
+        });
       } else {
-        setTimeout(signalLoaded, 16);
+        setTimeout(signalLoadedOnce, 16);
       }
     };
 
@@ -3940,6 +4065,11 @@ import {
     const o = opts || {};
     activeSessionKind = "mp";
     activeMpMode = mpMode || "free_roam";
+    if (typeof o.includeBots === "boolean") {
+      activeMpIncludeBots = o.includeBots;
+    } else {
+      activeMpIncludeBots = Boolean(selectedIncludeBots);
+    }
     arcade = null;
     eliminator = null;
     duel = null;
@@ -3961,6 +4091,10 @@ import {
       player.unlimitedLaps = true;
       player.maxLaps = 999;
       applyMyGridSlotOffset("arena");
+      if (o.localStartTs > 0) {
+        countdownTargetMs = o.localStartTs;
+        lastCountdownStep = 4;
+      }
       arenaSession = window.ApexPhysics.createArenaSession(120, rivals);
       engine.snapCamera(player, camMode);
       audio.playDuelStart();
@@ -3975,6 +4109,10 @@ import {
       window.ApexPhysics.setProTune(player, profile.proTune);
       window.ApexPhysics.setMasteryPerks(player, profile.masteryPerks);
       applyMyGridSlotOffset("drift");
+      if (o.localStartTs > 0) {
+        countdownTargetMs = o.localStartTs;
+        lastCountdownStep = 4;
+      }
       driftTrial = window.ApexPhysics.createDriftTrialSession(90);
       engine.snapCamera(player, camMode);
       audio.playDuelStart();
@@ -3987,7 +4125,7 @@ import {
       showRacingLine = true;
       if (btnLine) btnLine.classList.toggle("active", true);
       const humanCount = Math.max(1, latestRoster.length);
-      rivals = humanCount >= 8 ? [] : rivals.slice(0, Math.max(0, 8 - humanCount));
+      rivals = (!activeMpIncludeBots || humanCount >= 8) ? [] : rivals.slice(0, Math.max(0, 8 - humanCount));
       applyMyGridSlotOffset("sprint");
       raceSession = window.ApexPhysics.createRaceSession("sprint", track, 1, rivals);
       engine.snapCamera(player, camMode);
@@ -4013,7 +4151,7 @@ import {
       showRacingLine = true;
       if (btnLine) btnLine.classList.toggle("active", true);
       const humanCount = Math.max(1, latestRoster.length);
-      if (humanCount >= 8) {
+      if (!activeMpIncludeBots || humanCount >= 8) {
         rivals = [];
       } else if (humanCount >= 1) {
         rivals = rivals.slice(0, Math.max(0, 8 - humanCount));
@@ -4033,12 +4171,12 @@ import {
       if (btnLine) btnLine.classList.toggle("active", true);
       const humanCount = Math.max(1, latestRoster.length);
       const serverAuth = humanCount >= 2;
-      if (serverAuth) {
+      if (serverAuth || !activeMpIncludeBots) {
         rivals = [];
       }
       applyMyGridSlotOffset("circuit");
       engine.snapCamera(player, camMode);
-      const totalRacers = serverAuth ? humanCount : 1 + rivals.length;
+      const totalRacers = (serverAuth || !activeMpIncludeBots) ? humanCount : 1 + rivals.length;
       mpElim = {
         active: true,
         serverAuthoritative: serverAuth,
@@ -4075,6 +4213,7 @@ import {
   }
 
   function launchSinglePlayerMode(spMode) {
+    if (audio && typeof audio.unlockFromGesture === "function") audio.unlockFromGesture();
     closeTitleSubModals();
     activeSessionKind = "sp";
     const careerEv = pendingCareerEvent;
@@ -4787,6 +4926,7 @@ import {
   }
 
   function syncJoinToLobbyOnly() {
+    if (audio && typeof audio.unlockFromGesture === "function") audio.unlockFromGesture();
     const callsign = getActiveCallsign();
     const roomInp = document.getElementById("input-room");
     const rawRoom = roomInp ? roomInp.value.trim().toUpperCase() : "";
@@ -4802,37 +4942,50 @@ import {
   }
 
   function hostNewMultiplayerRoom() {
+    if (audio && typeof audio.unlockFromGesture === "function") audio.unlockFromGesture();
     const callsign = getActiveCallsign();
-    net.hostRoom(callsign, selectedVehicle, selectedLivery, selectedTuning, selectedCircuit, selectedMpMode, getMpLobbyProfileMeta());
+    const meta = getMpLobbyProfileMeta();
+    meta.includeBots = selectedIncludeBots;
+    net.hostRoom(callsign, selectedVehicle, selectedLivery, selectedTuning, selectedCircuit, selectedMpMode, meta);
     const wsStatus = document.getElementById("title-ws-status");
     if (wsStatus) wsStatus.textContent = net.isConnected() ? "CREATING ROOM..." : "CONNECTING...";
   }
 
   function startSession(joinNow, withCountdown, explicitMode) {
+    if (audio && typeof audio.unlockFromGesture === "function") audio.unlockFromGesture();
     const modeToRun = explicitMode || (withCountdown ? "custom_race" : selectedMpMode || "custom_race");
     selectedMpMode = modeToRun;
     if (net.isConnected()) {
       const alreadyInRoom = typeof net.isInRoom === "function" && net.isInRoom();
+      if (alreadyInRoom && !isLobbyHost()) {
+        showProfileToast("HOST ONLY", "Waiting for Host to start the race...");
+        return;
+      }
       if (!alreadyInRoom && joinNow) {
         const roomInp = document.getElementById("input-room");
         const entered = roomInp ? roomInp.value.trim().toUpperCase() : "";
         if (entered) {
           syncJoinToLobbyOnly();
+          showProfileToast("JOINING ROOM", "Waiting for Host to start the race...");
+          return;
         } else {
           hostNewMultiplayerRoom();
         }
       }
       net.syncEnvironment(todPreset, weather, selectedCircuit);
-      net.setRoomMode(modeToRun, selectedCustomLaps, selectedElimIntervalSec);
+      net.setRoomMode(modeToRun, selectedCustomLaps, selectedElimIntervalSec, selectedIncludeBots);
       net.startRace({
         mpMode: modeToRun,
         customLaps: selectedCustomLaps,
         elimIntervalSec: selectedElimIntervalSec,
+        includeBots: selectedIncludeBots,
       });
       return;
     }
+    activeMpIncludeBots = Boolean(selectedIncludeBots);
     launchMpModeLocally(modeToRun, {
       localStartTs: modeToRun === "free_roam" ? 0 : Date.now() + 3100,
+      includeBots: activeMpIncludeBots,
       laps: selectedCustomLaps,
       elimIntervalMs: selectedElimIntervalSec * 1000,
     });
@@ -5020,9 +5173,26 @@ import {
     });
   }
 
+  if (btnMpBotsToggle) {
+    btnMpBotsToggle.addEventListener("click", () => {
+      const inRoom = Boolean(net && typeof net.isInRoom === "function" && net.isInRoom());
+      if (inRoom && !isLobbyHost()) {
+        showProfileToast("HOST ONLY", "Only the room Host can toggle AI bot cars");
+        return;
+      }
+      selectedIncludeBots = !selectedIncludeBots;
+      activeMpIncludeBots = selectedIncludeBots;
+      syncMpLobbyUi();
+      if (inRoom && typeof net.setIncludeBots === "function") {
+        net.setIncludeBots(selectedIncludeBots);
+      }
+    });
+  }
+
   const btnMpReady = document.getElementById("btn-mp-ready");
   if (btnMpReady) {
     btnMpReady.addEventListener("click", () => {
+      if (audio && typeof audio.unlockFromGesture === "function") audio.unlockFromGesture();
       mpReadyLocal = !mpReadyLocal;
       const myId = net && typeof net.getMyId === "function" ? net.getMyId() : "";
       if (myId) {
@@ -5032,7 +5202,7 @@ import {
       if (net && typeof net.setReady === "function" && net.isInRoom && net.isInRoom()) {
         net.setReady(mpReadyLocal);
       }
-      renderMpOpponentCards();
+      syncMpLobbyUi();
     });
   }
 
@@ -5063,20 +5233,22 @@ import {
   if (mpModeGrid) {
     mpModeGrid.querySelectorAll("[data-mp-mode]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (net.isInRoom && net.isInRoom() && !isLobbyHost()) return;
         selectedMpMode = btn.dataset.mpMode || "custom_race";
         syncMpLobbyUi();
         if (net.isConnected() && net.isInRoom && net.isInRoom()) {
-          net.setRoomMode(selectedMpMode, selectedCustomLaps, selectedElimIntervalSec);
+          net.setRoomMode(selectedMpMode, selectedCustomLaps, selectedElimIntervalSec, selectedIncludeBots);
         }
       });
     });
   }
 
   function setCustomLaps(val) {
+    if (net.isInRoom && net.isInRoom() && !isLobbyHost()) return;
     selectedCustomLaps = Math.max(1, Math.min(10, Math.round(Number(val) || 3)));
     syncMpLobbyUi();
     if (net.isConnected() && net.isInRoom && net.isInRoom()) {
-      net.setRoomMode(selectedMpMode, selectedCustomLaps, selectedElimIntervalSec);
+      net.setRoomMode(selectedMpMode, selectedCustomLaps, selectedElimIntervalSec, selectedIncludeBots);
     }
   }
 
@@ -5090,10 +5262,11 @@ import {
   if (mpElimPresets) {
     mpElimPresets.querySelectorAll("[data-elim-sec]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (net.isInRoom && net.isInRoom() && !isLobbyHost()) return;
         selectedElimIntervalSec = Math.max(15, Math.min(60, Number(btn.dataset.elimSec) || 30));
         syncMpLobbyUi();
         if (net.isConnected() && net.isInRoom && net.isInRoom()) {
-          net.setRoomMode(selectedMpMode, selectedCustomLaps, selectedElimIntervalSec);
+          net.setRoomMode(selectedMpMode, selectedCustomLaps, selectedElimIntervalSec, selectedIncludeBots);
         }
       });
     });
@@ -8872,8 +9045,9 @@ import {
 
   function loop(now) {
     try {
-      const frameRawDt = Math.min(MAX_FRAME_DT, Math.max(0.001, (now - lastTs) / 1000));
-      lastTs = now;
+      const tsNow = (typeof now === "number" && Number.isFinite(now)) ? now : performance.now();
+      const frameRawDt = Math.min(MAX_FRAME_DT, Math.max(0.001, (tsNow - lastTs) / 1000));
+      lastTs = tsNow;
     if (wreckSlowMoTimer > 0) {
       wreckSlowMoTimer = Math.max(0, wreckSlowMoTimer - frameRawDt);
     }
@@ -8937,11 +9111,16 @@ import {
     let gridLocked = false;
     if (mode === "playing" && mpLoadState.active) {
       gridLocked = true;
+      input.throttle = 0;
+      input.nitro = false;
+      input.handbrake = false;
       countdownBanner.classList.add("hidden");
     } else if (mode === "playing" && countdownTargetMs > 0) {
       const remMs = countdownTargetMs - Date.now();
       if (remMs > 0) {
         gridLocked = true;
+        input.throttle = 0;
+        input.nitro = false;
         const step = Math.ceil(remMs / 1000);
         if (step !== lastCountdownStep) {
           lastCountdownStep = step;
