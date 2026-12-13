@@ -22,6 +22,118 @@ import {
   clampToneMappingExposure,
 } from "./graphicsPresets.js";
 
+const MATERIAL_TEXTURE_SLOTS = [
+  "map",
+  "normalMap",
+  "roughnessMap",
+  "metalnessMap",
+  "emissiveMap",
+  "alphaMap",
+  "aoMap",
+  "bumpMap",
+  "lightMap",
+  "specularMap",
+  "clearcoatMap",
+  "clearcoatNormalMap",
+  "clearcoatRoughnessMap",
+  "sheenColorMap",
+  "sheenRoughnessMap",
+  "iridescenceMap",
+  "iridescenceThicknessMap",
+  "transmissionMap",
+  "thicknessMap",
+  "envMap",
+];
+
+/**
+ * Recursively disposes GPU geometries, materials, material texture maps, and
+ * light shadow render targets under `root`, skipping any shared resources
+ * listed in `options.keepResources` or flagged with `userData.sharedResource`.
+ */
+export function disposeSceneResources(root, options = {}) {
+  const stats = { geometries: 0, materials: 0, textures: 0, nodes: 0 };
+  if (!root) return stats;
+  const keepResources = options && options.keepResources ? options.keepResources : null;
+  const removeChildren = Boolean(options && options.removeChildren);
+  const removeSelf = Boolean(options && options.removeSelf);
+  const seenGeo = new Set();
+  const seenMat = new Set();
+  const seenTex = new Set();
+
+  const isKept = (res) => {
+    if (!res) return true;
+    if (res.userData && res.userData.sharedResource) return true;
+    if (keepResources && typeof keepResources.has === "function" && keepResources.has(res)) return true;
+    return false;
+  };
+
+  const disposeMaterial = (mat) => {
+    if (!mat || seenMat.has(mat) || isKept(mat)) return;
+    seenMat.add(mat);
+    for (let i = 0; i < MATERIAL_TEXTURE_SLOTS.length; i++) {
+      const slot = MATERIAL_TEXTURE_SLOTS[i];
+      const tex = mat[slot];
+      if (tex && !seenTex.has(tex) && !isKept(tex) && typeof tex.dispose === "function") {
+        seenTex.add(tex);
+        try { tex.dispose(); } catch (_) {}
+        stats.textures += 1;
+      }
+    }
+    if (typeof mat.dispose === "function") {
+      try { mat.dispose(); } catch (_) {}
+      stats.materials += 1;
+    }
+  };
+
+  const visit = (node) => {
+    if (!node) return;
+    stats.nodes += 1;
+    if (Array.isArray(node.children) && node.children.length > 0) {
+      const kids = node.children.slice();
+      for (let i = 0; i < kids.length; i++) {
+        visit(kids[i]);
+      }
+    }
+    if (node.geometry && !seenGeo.has(node.geometry) && !isKept(node.geometry) && typeof node.geometry.dispose === "function") {
+      seenGeo.add(node.geometry);
+      try { node.geometry.dispose(); } catch (_) {}
+      stats.geometries += 1;
+    }
+    if (node.material) {
+      if (Array.isArray(node.material)) {
+        for (let i = 0; i < node.material.length; i++) {
+          disposeMaterial(node.material[i]);
+        }
+      } else {
+        disposeMaterial(node.material);
+      }
+    }
+    if (node.shadow && node.shadow.map && !isKept(node.shadow.map) && typeof node.shadow.map.dispose === "function") {
+      try { node.shadow.map.dispose(); } catch (_) {}
+      node.shadow.map = null;
+      stats.textures += 1;
+    }
+  };
+
+  if (removeChildren && Array.isArray(root.children)) {
+    while (root.children.length > 0) {
+      const child = root.children[root.children.length - 1];
+      if (typeof root.remove === "function") {
+        root.remove(child);
+      } else {
+        root.children.pop();
+      }
+      visit(child);
+    }
+  } else {
+    visit(root);
+    if (removeSelf && root.parent && typeof root.parent.remove === "function") {
+      root.parent.remove(root);
+    }
+  }
+  return stats;
+}
+
 const SKY_VS = /* glsl */ `
   varying vec3 vWorldDir;
   void main() {
@@ -1292,15 +1404,58 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   canvas.addEventListener("webglcontextlost", (ev) => {
     ev.preventDefault();
     webglContextLost = true;
+    cancelPendingFrame();
   }, false);
   canvas.addEventListener("webglcontextrestored", () => {
     webglContextLost = false;
+    disposeEnvCache();
+    activeEnvKey = "";
+    trackShadersWarmedKey = "";
+    renderer.shadowMap.needsUpdate = true;
     applyGraphicsPreset(quality);
+    applyPixelRatio();
+    if (activeTrack) {
+      scheduleIdleTrackWarmup();
+    }
   }, false);
 
   // Cap anisotropy at 4x (visually identical to 16x on road/terrain while cutting Apple Silicon texture bandwidth by 4x)
   const maxAniso = Math.min(4, renderer.capabilities.getMaxAnisotropy ? renderer.capabilities.getMaxAnisotropy() : 4);
   const pbr = window.ApexTextures.createPbrTextures(THREE, maxAniso);
+
+  // Centralized shared GPU resource registry preserved across map switches & vehicle swaps
+  const sharedEngineResources = new Set();
+  function registerSharedResource(res) {
+    if (!res) return res;
+    sharedEngineResources.add(res);
+    if (res.userData && typeof res.userData === "object") {
+      res.userData.sharedResource = true;
+    }
+    return res;
+  }
+  function registerSharedSubtree(rootObj) {
+    if (!rootObj || typeof rootObj.traverse !== "function") return;
+    rootObj.traverse((node) => {
+      if (node.geometry) registerSharedResource(node.geometry);
+      if (node.material) {
+        const mats = Array.isArray(node.material) ? node.material : [node.material];
+        for (let i = 0; i < mats.length; i++) {
+          const m = mats[i];
+          if (!m) continue;
+          registerSharedResource(m);
+          for (let j = 0; j < MATERIAL_TEXTURE_SLOTS.length; j++) {
+            const t = m[MATERIAL_TEXTURE_SLOTS[j]];
+            if (t) registerSharedResource(t);
+          }
+        }
+      }
+    });
+  }
+  if (pbr && typeof pbr === "object") {
+    for (const tex of Object.values(pbr)) {
+      registerSharedResource(tex);
+    }
+  }
 
   const scene = new THREE.Scene();
   scene.environmentIntensity = GLOBAL_LIGHTING_CONFIG.environmentIntensity;
@@ -2100,17 +2255,23 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     toneMapped: true,
   });
 
+  [
+    grassGeo, grassMat,
+    shrubGeo, shrubMat,
+    trunkGeo, trunkMat,
+    pineCanopyGeo, pineCanopyMat,
+    palmTrunkGeo, palmCrownGeo, palmCrownMat,
+    saguaroGeo, saguaroMat,
+    canyonBoulderGeo, canyonBoulderMat, graniteBoulderMat, basaltBoulderMat,
+    catEyeBodyGeo, catEyeLensGeo, catEyeBodyMat,
+    poleGeo, poleMat, lampHeadGeo, lampGlowMat,
+  ].forEach(registerSharedResource);
+
   function clearWorldGroup() {
-    while (worldGroup.children.length > 0) {
-      const child = worldGroup.children[worldGroup.children.length - 1];
-      worldGroup.remove(child);
-      if (child.userData && child.userData.disposeGeo && child.geometry) {
-        child.geometry.dispose();
-      }
-      if (child.userData && child.userData.disposeMat && child.material) {
-        child.material.dispose();
-      }
-    }
+    disposeSceneResources(worldGroup, {
+      keepResources: sharedEngineResources,
+      removeChildren: true,
+    });
     worldChunks = [];
     streetLampPositions = [];
     glowMaterials = [];
@@ -8396,6 +8557,14 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     polygonOffsetFactor: -1,
   });
 
+  [
+    wheelTireGeo, wheelBarrelGeo, wheelLipGeo, wheelHubGeo, wheelLugGeo,
+    wheelSpokeGeo, wheelDiscGeo, caliperGeo, contactShadowGeo, reflectionQuadGeo,
+    brakeRotorTex, gtrGrilleBadgeTex,
+    sharedTireMat, sharedRimMat, sharedChromeLugMat, sharedRedAccentMat,
+    sharedCaliperMat, sharedCarbonMat, sharedInteriorMat, sharedGlassMat, sharedContactMat,
+  ].forEach(registerSharedResource);
+
   const chassisGeoCache = new Map();
   function getSculptedGeos(vehicleKey) {
     if (chassisGeoCache.has(vehicleKey)) return chassisGeoCache.get(vehicleKey);
@@ -8418,10 +8587,10 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       };
       const entry = {
         specs,
-        chassis: createPorsche911ChassisGeometry(),
-        canopy: createPorsche911CanopyGeometry(),
-        frontFender: createPorsche911HaunchGeometry(1.12, 0.20, 0.12),
-        rearHaunch: createPorsche911HaunchGeometry(1.24, 0.24, 0.14),
+        chassis: registerSharedResource(createPorsche911ChassisGeometry()),
+        canopy: registerSharedResource(createPorsche911CanopyGeometry()),
+        frontFender: registerSharedResource(createPorsche911HaunchGeometry(1.12, 0.20, 0.12)),
+        rearHaunch: registerSharedResource(createPorsche911HaunchGeometry(1.24, 0.24, 0.14)),
       };
       chassisGeoCache.set(vehicleKey, entry);
       return entry;
@@ -8440,8 +8609,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     }
     const entry = {
       specs,
-      chassis: createSculptedChassisGeometry(specs.len, specs.w, specs.lowH, specs.noseH, specs.rearH),
-      canopy: createSculptedCanopyGeometry(specs.cabL, specs.cabW, specs.cabH),
+      chassis: registerSharedResource(createSculptedChassisGeometry(specs.len, specs.w, specs.lowH, specs.noseH, specs.rearH)),
+      canopy: registerSharedResource(createSculptedCanopyGeometry(specs.cabL, specs.cabW, specs.cabH)),
     };
     chassisGeoCache.set(vehicleKey, entry);
     return entry;
@@ -8586,6 +8755,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     finGeoV.rotateZ(Math.PI * 0.5);
 
     const throatGeo = new THREE.PlaneGeometry(0.28, 0.28);
+    [outerGeo, coreGeo, finGeoH, finGeoV, throatGeo].forEach(registerSharedResource);
     sharedNitroGeos = { outerGeo, coreGeo, finGeoH, finGeoV, throatGeo };
     return sharedNitroGeos;
   }
@@ -10446,7 +10616,12 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   function applyCustomGlbToHeroCar() {
     if (!heroCar) return;
     if (customGlbState.activeGroup && customGlbState.activeGroup.parent) {
-      customGlbState.activeGroup.parent.remove(customGlbState.activeGroup);
+      const prevGroup = customGlbState.activeGroup;
+      prevGroup.parent.remove(prevGroup);
+      // Dispose ad-hoc custom uploaded GLB instances while preserving cached roster templates
+      if (prevGroup.userData && prevGroup.userData.isCustomUploadInstance) {
+        disposeSceneResources(prevGroup, { keepResources: sharedEngineResources });
+      }
     }
     customGlbState.activeGroup = null;
     customGlbState.boundWheels = [];
@@ -10484,6 +10659,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       );
     } else {
       const cloneRoot = customGlbState.template.clone(true);
+      cloneRoot.userData.isCustomUploadInstance = true;
       const rigged = rigAndUpgradeClonedGlbInstance(
         cloneRoot,
         heroCar.livery || "#1b3d7a",
@@ -10697,6 +10873,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
               boundingBox: normalized.boundingBox,
             };
             rosterGlbCache.set(glbPath, entry);
+            registerSharedSubtree(entry.wrapper);
             // Pre-rig immediately so future switches in the menu take <1ms
             getOrBuildRiggedRosterEntry(glbPath, entry.wrapper, heroCar ? heroCar.livery : "#1b3d7a");
 
@@ -10838,7 +11015,9 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   function ensureVehicleEntry(pool, key, vehicleKey, liveryHex, isHero) {
     let entry = pool.get(key);
     if (!entry || entry.vehicleKey !== vehicleKey) {
-      if (entry) scene.remove(entry.root);
+      if (entry) {
+        disposeSceneResources(entry.root, { keepResources: sharedEngineResources, removeSelf: true });
+      }
       entry = createCompositeCar(vehicleKey, liveryHex, isHero);
       scene.add(entry.root);
       pool.set(key, entry);
@@ -10867,7 +11046,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   function removeRemoteCar(id) {
     const entry = remotePool.get(id);
     if (!entry) return;
-    scene.remove(entry.root);
+    disposeSceneResources(entry.root, { keepResources: sharedEngineResources, removeSelf: true });
     remotePool.delete(id);
   }
 
@@ -11185,15 +11364,18 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   }
 
   function getQualityDpr() {
-    const baseDpr = computePresetPixelRatio(quality, window.devicePixelRatio || 1);
+    const cappedDeviceDpr = Math.min(window.devicePixelRatio || 1, 2);
+    const baseDpr = computePresetPixelRatio(quality, cappedDeviceDpr);
+    const tierCap = (quality === "dodo" || quality === "low") ? 1 : 2;
+    const clampedDpr = Math.min(baseDpr, tierCap);
     if (isSoftwareGl) {
-      return Math.min(baseDpr, 0.55);
+      return Math.min(clampedDpr, 0.55);
     }
     if (isTouchHighDpr) {
-      // Cap high-DPI tablet Retina fillrate cleanly (1.35x max * adaptive scaler) for locked 60fps on iPad Air M3 ULTRA
-      return Math.max(0.75, Math.min(baseDpr, 1.35) * adaptiveDprScale);
+      // Cap high-DPI tablet Retina fillrate cleanly (1.35x max * adaptive scaler) for locked 60fps on iPad
+      return Math.max(0.75, Math.min(clampedDpr, 1.35) * adaptiveDprScale);
     }
-    return baseDpr;
+    return clampedDpr;
   }
 
   function applyPixelRatio() {
@@ -14029,16 +14211,37 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     }
   }
 
-  // Software WebGL GPU-sync frame pacing helper (prevents SwiftShader backlog stalls)
+  // Software WebGL GPU-sync frame pacing helper with clean cancellation for visibilitychange
+  let pendingRafId = 0;
+  let pendingTimerId = 0;
+
+  function cancelPendingFrame() {
+    if (pendingRafId) {
+      try { cancelAnimationFrame(pendingRafId); } catch (_) {}
+      pendingRafId = 0;
+    }
+    if (pendingTimerId) {
+      try { clearTimeout(pendingTimerId); } catch (_) {}
+      pendingTimerId = 0;
+    }
+  }
+
   function afterDraw(cb) {
+    cancelPendingFrame();
     if (!isSoftwareGl) {
-      requestAnimationFrame(cb);
+      pendingRafId = requestAnimationFrame((ts) => {
+        pendingRafId = 0;
+        cb(ts);
+      });
       return;
     }
     const gl = renderer.getContext();
     const cooldownMs = 320;
     if (!gl || typeof gl.fenceSync !== "function") {
-      setTimeout(() => cb(performance.now()), cooldownMs);
+      pendingTimerId = setTimeout(() => {
+        pendingTimerId = 0;
+        cb(performance.now());
+      }, cooldownMs);
       return;
     }
     let sync = null;
@@ -14046,11 +14249,15 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       sync = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
       gl.flush();
     } catch (_syncErr) {
-      setTimeout(() => cb(performance.now()), cooldownMs);
+      pendingTimerId = setTimeout(() => {
+        pendingTimerId = 0;
+        cb(performance.now());
+      }, cooldownMs);
       return;
     }
     let polls = 0;
     const poll = () => {
+      pendingTimerId = 0;
       polls += 1;
       let status = gl.SIGNALED;
       try {
@@ -14059,17 +14266,20 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         status = gl.SIGNALED;
       }
       if (status === gl.UNSIGNALED && polls < 60) {
-        setTimeout(poll, 24);
+        pendingTimerId = setTimeout(poll, 24);
       } else {
         try {
           if (sync) gl.deleteSync(sync);
         } catch (_delErr) {
           // ignore cleanup failure
         }
-        setTimeout(() => cb(performance.now()), cooldownMs);
+        pendingTimerId = setTimeout(() => {
+          pendingTimerId = 0;
+          cb(performance.now());
+        }, cooldownMs);
       }
     };
-    setTimeout(poll, 24);
+    pendingTimerId = setTimeout(poll, 24);
   }
 
   function capturePhoto(state) {
@@ -14104,12 +14314,13 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     camera.up.set(0, 1, 0);
   }
 
+  const _defaultExhaustPorts = [[-0.42, 0.28, -2.14, 1.0], [0.42, 0.28, -2.14, 1.0]];
   function spawnExhaustFlame(player) {
     const fx = Math.sin(player.yaw);
     const fz = Math.cos(player.yaw);
     const ports = (heroCar && heroCar.activeExhaustPorts && heroCar.activeExhaustPorts.length > 0)
       ? heroCar.activeExhaustPorts
-      : [[-0.42, 0.28, -2.14, 1.0], [0.42, 0.28, -2.14, 1.0]];
+      : _defaultExhaustPorts;
     const count = Math.min(4, ports.length);
     for (let pi = 0; pi < count; pi++) {
       const pt = ports[pi];
@@ -14250,6 +14461,14 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       calls: renderer && renderer.info && renderer.info.render ? renderer.info.render.calls : 0,
       triangles: renderer && renderer.info && renderer.info.render ? renderer.info.render.triangles : 0,
     }),
+    getMemoryInfo: () => ({
+      geometries: renderer && renderer.info && renderer.info.memory ? renderer.info.memory.geometries : 0,
+      textures: renderer && renderer.info && renderer.info.memory ? renderer.info.memory.textures : 0,
+      programs: renderer && renderer.info && Array.isArray(renderer.info.programs) ? renderer.info.programs.length : 0,
+    }),
+    isContextLost: () => webglContextLost,
+    disposeSceneResources: (root, opts) => disposeSceneResources(root, opts || { keepResources: sharedEngineResources }),
+    cancelPendingFrame,
     getGarageCameraState: () => ({
       azimuth: garageShowroom.camState.azimuth,
       height: garageShowroom.camState.height,
@@ -14324,6 +14543,31 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     resize,
     render,
     dispose: () => {
+      cancelPendingFrame();
+      clearWorldGroup();
+      for (const id of Array.from(remotePool.keys())) {
+        removeRemoteCar(id);
+      }
+      for (const [_k, entry] of aiPool.entries()) {
+        if (entry && entry.root) disposeSceneResources(entry.root, { keepResources: sharedEngineResources, removeSelf: true });
+      }
+      aiPool.clear();
+      for (const [_k, entry] of trafficPool.entries()) {
+        if (entry && entry.root) disposeSceneResources(entry.root, { keepResources: sharedEngineResources, removeSelf: true });
+      }
+      trafficPool.clear();
+      if (garageShowroom && garageShowroom.root) {
+        disposeSceneResources(garageShowroom.root, { keepResources: sharedEngineResources, removeSelf: true });
+      }
+      if (heroCar && heroCar.root) {
+        disposeSceneResources(heroCar.root, { keepResources: sharedEngineResources, removeSelf: true });
+      }
+      for (const res of sharedEngineResources) {
+        if (res && typeof res.dispose === "function") {
+          try { res.dispose(); } catch (_) {}
+        }
+      }
+      sharedEngineResources.clear();
       disposeEnvCache();
       if (pmremGenerator && typeof pmremGenerator.dispose === "function") {
         try { pmremGenerator.dispose(); } catch (_) {}
@@ -14347,4 +14591,4 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   return engineApi;
 }
 
-window.ApexEngine = { createEngine };
+window.ApexEngine = { createEngine, disposeSceneResources };

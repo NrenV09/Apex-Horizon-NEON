@@ -1806,7 +1806,17 @@
               </div>
               <div class="ah-set-row">
                 <span class="ah-set-label">OFFLINE SAVE STORAGE</span>
-                <span class="ah-set-val">LOCAL BROWSER · READY</span>
+                <span id="set-save-storage-val" class="ah-set-val">SCHEMA v2 · LOCAL READY</span>
+              </div>
+              <div class="ah-set-row ah-set-row-danger">
+                <span class="ah-set-label">RESET SAVE DATA</span>
+                <div class="ah-set-reset-controls">
+                  <button id="btn-set-reset-save" class="ah-set-btn-danger" type="button">RESET SAVE DATA</button>
+                  <div id="set-reset-confirm-group" class="ah-set-reset-confirm hidden" role="group" aria-label="Confirm save data reset">
+                    <button id="btn-set-reset-confirm" class="ah-set-btn-danger is-armed" type="button">CONFIRM RESET</button>
+                    <button id="btn-set-reset-cancel" class="ah-set-seg-btn" type="button">CANCEL</button>
+                  </div>
+                </div>
               </div>
             </div>
 

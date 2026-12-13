@@ -4598,6 +4598,45 @@ textarea {
   transform: translateY(-1px);
 }
 
+.ah-set-reset-controls {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ah-set-reset-confirm {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ah-set-btn-danger {
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  background: linear-gradient(180deg, rgba(159, 18, 57, 0.72) 0%, rgba(112, 13, 41, 0.86) 100%);
+  border: 1px solid rgba(251, 113, 133, 0.55);
+  color: #ffe4e6;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  cursor: pointer;
+  transition: filter 0.14s ease, border-color 0.14s ease;
+}
+
+.ah-set-btn-danger:hover {
+  filter: brightness(1.12);
+  border-color: #fda4af;
+}
+
+.ah-set-btn-danger.is-armed {
+  background: linear-gradient(180deg, #e11d48 0%, #9f1239 100%);
+  border-color: #fecdd3;
+  color: #ffffff;
+  box-shadow: 0 0 16px rgba(225, 29, 72, 0.45);
+}
+
 /* ----------------------------------------------------------------------------
  * 7B. CAREER & SEASON EVENTS SCREEN (4-MAP CHAMPIONSHIP + DAILY CHALLENGES)
  * ---------------------------------------------------------------------------- */
@@ -6441,6 +6480,15 @@ body[data-gfx-preset="low"] .ah-rival-tag {
 
 .hud-layer .a9-rpm-arc-box.ah-hud-unskew {
   flex-direction: column;
+}
+
+.hud-layer .a9-rpm-subline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  margin-top: 2px;
 }
 
 .hud-layer .a9-steer-btn {

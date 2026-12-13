@@ -273,7 +273,11 @@ export function createFreshPlayerProfile(isSoftwareGl = false) {
 }
 
 export function migrateOrNormalizeProfile(parsed, defaults) {
-  if (!parsed || typeof parsed !== "object") {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+    return { ...defaults };
+  }
+  const rawSchema = parsed.profileSchemaVersion;
+  if (rawSchema != null && (!Number.isFinite(Number(rawSchema)) || Number(rawSchema) < 0 || Number(rawSchema) > PROFILE_SCHEMA_VERSION + 10)) {
     return { ...defaults };
   }
   const rawQual = parsed.graphicsQuality;
@@ -284,10 +288,12 @@ export function migrateOrNormalizeProfile(parsed, defaults) {
 
   // Migrate legacy pre-overhaul saves (which started at LVL 28 / 1,250 Tokens) cleanly to Level 0 + Credits/Tokens economy
   const isLegacySave = Number(parsed.profileSchemaVersion || 0) < PROFILE_SCHEMA_VERSION;
-  const parsedOwned = Array.isArray(parsed.ownedVehicles) ? parsed.ownedVehicles : [];
+  const parsedOwned = Array.isArray(parsed.ownedVehicles)
+    ? parsed.ownedVehicles.filter((id) => typeof id === "string" && id.trim().length > 0)
+    : [];
   const mergedOwned = Array.from(new Set([...defaults.ownedVehicles, ...parsedOwned]));
-  const callsign = sanitizeCallsign(parsed.callsign || defaults.callsign);
-  const pfp = getPfpById(parsed.pfpId || defaults.pfpId);
+  const callsign = sanitizeCallsign(typeof parsed.callsign === "string" ? parsed.callsign : defaults.callsign);
+  const pfp = getPfpById(typeof parsed.pfpId === "string" ? parsed.pfpId : defaults.pfpId);
 
   if (isLegacySave) {
     return {
@@ -307,10 +313,14 @@ export function migrateOrNormalizeProfile(parsed, defaults) {
     profileSchemaVersion: PROFILE_SCHEMA_VERSION,
     callsign,
     pfpId: pfp.id,
-    level: Math.max(0, Math.floor(Number(parsed.level) || 0)),
-    xp: Math.max(0, Math.floor(Number(parsed.xp) || 0)),
-    credits: Math.max(0, Math.floor(Number(parsed.credits != null ? parsed.credits : defaults.credits) || 0)),
-    tokens: Math.max(0, Math.floor(Number(parsed.tokens != null ? parsed.tokens : defaults.tokens) || 0)),
+    level: Number.isFinite(Number(parsed.level)) ? Math.max(0, Math.floor(Number(parsed.level))) : defaults.level,
+    xp: Number.isFinite(Number(parsed.xp)) ? Math.max(0, Math.floor(Number(parsed.xp))) : defaults.xp,
+    credits: Number.isFinite(Number(parsed.credits)) && parsed.credits !== null && parsed.credits !== ""
+      ? Math.max(0, Math.floor(Number(parsed.credits)))
+      : defaults.credits,
+    tokens: Number.isFinite(Number(parsed.tokens)) && parsed.tokens !== null && parsed.tokens !== ""
+      ? Math.max(0, Math.floor(Number(parsed.tokens)))
+      : defaults.tokens,
     careerProgress: (() => {
       const rawCp = parsed.careerProgress && typeof parsed.careerProgress === "object" ? parsed.careerProgress : {};
       const cleanEventStars = {};
@@ -395,4 +405,50 @@ export function applyCurrencyAndXp(profile, { xp = 0, credits = 0, tokens = 0 } 
     credits: profile.credits,
     tokens: profile.tokens,
   };
+}
+
+export function safeLoadProfileFromStorage(storage, key, isSoftwareGl = false) {
+  const defaults = createFreshPlayerProfile(isSoftwareGl);
+  if (!storage || typeof storage.getItem !== "function") {
+    return { profile: defaults, recovered: false, reason: "no-storage" };
+  }
+  let raw = null;
+  try {
+    raw = storage.getItem(key);
+  } catch (_err) {
+    return { profile: defaults, recovered: true, reason: "storage-read-error" };
+  }
+  if (!raw) {
+    return { profile: defaults, recovered: false, reason: "fresh" };
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      try { storage.setItem(key, JSON.stringify(defaults)); } catch (_) {}
+      return { profile: defaults, recovered: true, reason: "invalid-root-type" };
+    }
+    const rawVer = parsed.profileSchemaVersion;
+    if (rawVer != null && (!Number.isFinite(Number(rawVer)) || Number(rawVer) < 0 || Number(rawVer) > PROFILE_SCHEMA_VERSION + 10)) {
+      try { storage.setItem(key, JSON.stringify(defaults)); } catch (_) {}
+      return { profile: defaults, recovered: true, reason: "invalid-schema-version" };
+    }
+    const migrated = migrateOrNormalizeProfile(parsed, defaults);
+    return { profile: migrated, recovered: false, reason: "ok" };
+  } catch (_parseErr) {
+    try { storage.setItem(key, JSON.stringify(defaults)); } catch (_) {}
+    return { profile: defaults, recovered: true, reason: "corrupt-json" };
+  }
+}
+
+export function resetProfileInStorage(storage, key, isSoftwareGl = false) {
+  const fresh = createFreshPlayerProfile(isSoftwareGl);
+  if (storage) {
+    try {
+      if (typeof storage.removeItem === "function") storage.removeItem(key);
+      if (typeof storage.setItem === "function") storage.setItem(key, JSON.stringify(fresh));
+    } catch (_) {
+      // Ignore private-mode / quota errors safely
+    }
+  }
+  return fresh;
 }

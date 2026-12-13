@@ -33,6 +33,7 @@ export const CAR_ROSTER = [
     accentColor: "#22d3ee",
     bodyStyle: "sport",
     physicsKey: "touge-rx",
+    audioProfile: "i4_turbo",
     glbPath: "./assets/models/dodge_dart_gt.glb",
   },
   {
@@ -62,6 +63,7 @@ export const CAR_ROSTER = [
     accentColor: "#f8fafc",
     bodyStyle: "coupe",
     physicsKey: "porsche-911",
+    audioProfile: "v10_na",
     glbPath: "./assets/models/audi_r8_v10.glb",
   },
   {
@@ -91,6 +93,7 @@ export const CAR_ROSTER = [
     accentColor: "#0f172a",
     bodyStyle: "muscle",
     physicsKey: "raiden-rally",
+    audioProfile: "v8_sc",
     glbPath: "./assets/models/corvette_c7_z06.glb",
   },
   {
@@ -120,6 +123,7 @@ export const CAR_ROSTER = [
     accentColor: "#e11d48",
     bodyStyle: "gtr",
     physicsKey: "apex-v10",
+    audioProfile: "v6_tt",
     glbPath: "./assets/models/nissan_gtr_r35.glb",
   },
   {
@@ -149,6 +153,7 @@ export const CAR_ROSTER = [
     accentColor: "#0f172a",
     bodyStyle: "gt3",
     physicsKey: "porsche-911",
+    audioProfile: "flat6_gt3",
     glbPath: "./assets/models/porsche_911_gt3_rs.glb",
   },
   {
@@ -178,6 +183,7 @@ export const CAR_ROSTER = [
     accentColor: "#22d3ee",
     bodyStyle: "hyper",
     physicsKey: "valkyrie-gt",
+    audioProfile: "v8_hybrid",
     glbPath: "./assets/models/mclaren_p1.glb",
   },
   {
@@ -207,6 +213,7 @@ export const CAR_ROSTER = [
     accentColor: "#fbbf24",
     bodyStyle: "hyper",
     physicsKey: "valkyrie-gt",
+    audioProfile: "v12_hybrid",
     glbPath: "./assets/models/ferrari_laferrari.glb",
   },
   {
@@ -236,6 +243,7 @@ export const CAR_ROSTER = [
     accentColor: "#22d3ee",
     bodyStyle: "wedge",
     physicsKey: "solaris-ev",
+    audioProfile: "v12_scream",
     glbPath: "./assets/models/lamborghini_veneno.glb",
   },
   {
@@ -265,6 +273,7 @@ export const CAR_ROSTER = [
     accentColor: "#ec36bd",
     bodyStyle: "wedge",
     physicsKey: "titan-v12",
+    audioProfile: "flat6_tt",
     glbPath: "./assets/models/fenyr_supersport.glb",
   },
   {
@@ -294,6 +303,7 @@ export const CAR_ROSTER = [
     accentColor: "#22d3ee",
     bodyStyle: "lmp",
     physicsKey: "titan-v12",
+    audioProfile: "w16_quad",
     glbPath: "./assets/models/bugatti_bolide.glb",
   },
 ];

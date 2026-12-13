@@ -3,12 +3,24 @@
   "use strict";
 
   const PROFILES = {
+    // Legacy & base archetypes
     v10: { wave1: "sawtooth", wave2: "triangle", baseHz: 52, spanHz: 235, harmonic: 1.5, filterMax: 1500 },
-    turbo: { wave1: "sawtooth", wave2: "square", baseHz: 46, spanHz: 210, harmonic: 2.0, filterMax: 1650 },
-    rotary: { wave1: "sawtooth", wave2: "sawtooth", baseHz: 68, spanHz: 295, harmonic: 1.33, filterMax: 1900 },
+    turbo: { wave1: "sawtooth", wave2: "square", baseHz: 46, spanHz: 210, harmonic: 2.0, filterMax: 1650, hasBov: true },
+    rotary: { wave1: "sawtooth", wave2: "sawtooth", baseHz: 68, spanHz: 295, harmonic: 1.33, filterMax: 1900, hasBov: true },
     ev: { wave1: "sine", wave2: "triangle", baseHz: 110, spanHz: 520, harmonic: 2.0, filterMax: 2400 },
-    rally: { wave1: "square", wave2: "sawtooth", baseHz: 42, spanHz: 190, harmonic: 1.5, filterMax: 1450 },
+    rally: { wave1: "square", wave2: "sawtooth", baseHz: 42, spanHz: 190, harmonic: 1.5, filterMax: 1450, hasBov: true },
     v12: { wave1: "sawtooth", wave2: "triangle", baseHz: 76, spanHz: 340, harmonic: 1.5, filterMax: 2300 },
+    // 10-Car Real-World Roster Engine Synth Signatures
+    i4_turbo: { wave1: "sawtooth", wave2: "square", baseHz: 48, spanHz: 195, harmonic: 2.0, filterMax: 1520, hasBov: true },
+    v10_na: { wave1: "sawtooth", wave2: "triangle", baseHz: 58, spanHz: 268, harmonic: 1.667, filterMax: 1820 },
+    v8_sc: { wave1: "square", wave2: "sawtooth", baseHz: 38, spanHz: 178, harmonic: 1.5, filterMax: 1480 },
+    v6_tt: { wave1: "sawtooth", wave2: "square", baseHz: 46, spanHz: 224, harmonic: 1.5, filterMax: 1720, hasBov: true },
+    flat6_gt3: { wave1: "sawtooth", wave2: "sawtooth", baseHz: 64, spanHz: 312, harmonic: 1.5, filterMax: 2150 },
+    v8_hybrid: { wave1: "sawtooth", wave2: "triangle", baseHz: 54, spanHz: 256, harmonic: 2.0, filterMax: 1960, hasBov: true },
+    v12_hybrid: { wave1: "sawtooth", wave2: "triangle", baseHz: 78, spanHz: 352, harmonic: 1.5, filterMax: 2380 },
+    v12_scream: { wave1: "sawtooth", wave2: "sawtooth", baseHz: 82, spanHz: 370, harmonic: 1.5, filterMax: 2480 },
+    flat6_tt: { wave1: "sawtooth", wave2: "square", baseHz: 56, spanHz: 274, harmonic: 1.5, filterMax: 2040, hasBov: true },
+    w16_quad: { wave1: "sawtooth", wave2: "square", baseHz: 40, spanHz: 245, harmonic: 2.0, filterMax: 2220, hasBov: true },
   };
 
   function createAudioEngine() {
@@ -30,6 +42,7 @@
     let tunnelReverbActive = false;
     let muted = true;
     let userExplicitMute = false;
+    let visibilitySuspended = false;
     let musicVolume = 0.85;
     let sfxVolume = 0.90;
     let activeProfile = "v10";
@@ -424,18 +437,17 @@
       }
       if (!ctx || !osc1 || !engineGain) return;
       const now = ctx.currentTime;
-      if (muted) {
+      if (muted || visibilitySuspended) {
         silenceLoops();
         prevThrottle = throttleActive;
         return;
       }
 
-      if (prevThrottle && !throttleActive && car.rpm > 6200 && (activeProfile === "turbo" || activeProfile === "rotary")) {
+      const p = PROFILES[activeProfile] || PROFILES.v10;
+      if (prevThrottle && !throttleActive && car.rpm > 6200 && p.hasBov) {
         playTone(1650, 620, 0.14, 0.035, "sine");
       }
       prevThrottle = throttleActive;
-
-      const p = PROFILES[activeProfile];
       const rpmNorm = Math.max(0, Math.min(1, (car.rpm - 900) / 8200));
       const baseFreq = p.baseHz + rpmNorm * p.spanHz;
       const limiterFlutter = car.revLimiterActive ? (Math.sin(now * 92) > 0 ? 1.0 : 0.42) : 1.0;
@@ -556,11 +568,28 @@
       setTimeout(() => playTone(783.99, 1046.5, 0.22, 0.085, "sine"), 105);
     }
 
+    function suspendForVisibility() {
+      visibilitySuspended = true;
+      silenceLoops();
+      if (ctx && typeof ctx.suspend === "function" && ctx.state === "running") {
+        try { ctx.suspend().catch(() => {}); } catch (_) {}
+      }
+    }
+
+    function resumeFromVisibility() {
+      visibilitySuspended = false;
+      if (ctx && typeof ctx.resume === "function" && ctx.state === "suspended" && !muted && !userExplicitMute) {
+        try { ctx.resume().catch(() => {}); } catch (_) {}
+      }
+    }
+
     return {
       toggle,
       unlockFromGesture,
       update,
       silenceLoops,
+      suspendForVisibility,
+      resumeFromVisibility,
       setMusicVolume,
       setSfxVolume,
       setMuted,
@@ -598,9 +627,12 @@
       playEliminatorVictory,
       playPerkUnlock,
       isMuted: () => muted,
+      isVisibilitySuspended: () => visibilitySuspended,
       isTunnelReverbActive: () => tunnelReverbActive,
+      getActiveProfile: () => activeProfile,
+      getProfiles: () => Object.keys(PROFILES),
     };
   }
 
-  window.ApexAudio = { createAudioEngine };
+  window.ApexAudio = { createAudioEngine, PROFILES };
 })();

@@ -10,6 +10,9 @@ import {
   xpForLevel,
   createFreshPlayerProfile,
   migrateOrNormalizeProfile,
+  safeLoadProfileFromStorage,
+  resetProfileInStorage,
+  PROFILE_SCHEMA_VERSION,
   applyCurrencyAndXp,
 } from "/js/profilePfp.js";
 import {
@@ -525,16 +528,11 @@ import {
     },
   ];
 
+  let profileRecoveredFromCorruption = false;
   function loadProfile() {
-    const defaults = createFreshPlayerProfile(engine.isSoftwareGl);
-    try {
-      const raw = localStorage.getItem(PROFILE_KEY);
-      if (!raw) return defaults;
-      const parsed = JSON.parse(raw);
-      return migrateOrNormalizeProfile(parsed, defaults);
-    } catch {
-      return defaults;
-    }
+    const res = safeLoadProfileFromStorage(localStorage, PROFILE_KEY, engine.isSoftwareGl);
+    profileRecoveredFromCorruption = Boolean(res && res.recovered);
+    return res && res.profile ? res.profile : createFreshPlayerProfile(engine.isSoftwareGl);
   }
 
   const profile = loadProfile();
@@ -702,6 +700,13 @@ import {
     return cust;
   }
 
+  function syncPlayerRosterAudioProfile(carId) {
+    const car = getCarById(carId || selectedRosterCarId || DEFAULT_STARTER_CAR_ID);
+    if (player && player.spec && car && car.audioProfile) {
+      player.spec.audioProfile = car.audioProfile;
+    }
+  }
+
   let selectedRosterCarId = getCarById(profile.selectedCarId || DEFAULT_STARTER_CAR_ID).id;
   let equippedOwnedCarId = isRosterCarOwned(selectedRosterCarId) ? selectedRosterCarId : DEFAULT_STARTER_CAR_ID;
   {
@@ -709,6 +714,7 @@ import {
     selectedVehicle = resolvePhysicsVehicleKey(initCar.id, carModels);
     selectedLivery = initCar.defaultLivery || selectedLivery;
     window.ApexPhysics.setVehicleSpec(player, carModels, selectedVehicle, tuningModels, selectedTuning);
+    syncPlayerRosterAudioProfile(initCar.id);
     applyCarCustomization(initCar.id, null, { save: false });
   }
 
@@ -2835,6 +2841,7 @@ import {
     const kit = SHOWROOM_BODY_KITS.find((k) => k.id === cust.aeroKit) || SHOWROOM_BODY_KITS[0];
     selectedTuning = (kit && kit.tuning) || tuningModels.defaultPreset || "balanced";
     window.ApexPhysics.setVehicleSpec(player, carModels, selectedVehicle, tuningModels, selectedTuning);
+    syncPlayerRosterAudioProfile(car.id);
     window.ApexPhysics.setUpgrades(player, carUpg);
     applyCarCustomization(car.id, null, { save: false });
 
@@ -6708,7 +6715,7 @@ import {
       const nextUnit = btn.dataset.setUnit === "mph" ? "mph" : "kmh";
       applyUiSettings({ units: nextUnit }, { persist: true });
       syncHubGarageMetrics();
-      renderGarageSelectorScreen();
+      renderGarageCollectionScreen();
       renderShowroomDetailScreen();
     });
   });
@@ -6783,7 +6790,7 @@ import {
       setGraphicsPreset("medium");
       refreshTransmissionUi();
       syncHubGarageMetrics();
-      renderGarageSelectorScreen();
+      renderGarageCollectionScreen();
       renderShowroomDetailScreen();
       showProfileToast("SETTINGS", "DEFAULTS RESTORED");
     });
@@ -6794,6 +6801,74 @@ import {
       applyUiSettings(getUiSettings(), { persist: true });
       showProfileToast("SETTINGS APPLIED", `${(engine.getQuality() || "medium").toUpperCase()} GRAPHICS · ${getSpeedUnitLabel(false)} · SAVED`);
       setMenuScreen(previousMenuScreen && previousMenuScreen !== "settings" ? previousMenuScreen : "hub");
+    });
+  }
+
+  // Session 20 — Safe Two-Step Save Data Reset (Zero window.confirm)
+  const btnSetResetSave = document.getElementById("btn-set-reset-save");
+  const setResetConfirmGroup = document.getElementById("set-reset-confirm-group");
+  const btnSetResetConfirm = document.getElementById("btn-set-reset-confirm");
+  const btnSetResetCancel = document.getElementById("btn-set-reset-cancel");
+  const setSaveStorageVal = document.getElementById("set-save-storage-val");
+  if (setSaveStorageVal) {
+    setSaveStorageVal.textContent = `SCHEMA v${PROFILE_SCHEMA_VERSION} · ${profileRecoveredFromCorruption ? "RECOVERED" : "LOCAL READY"}`;
+  }
+
+  function disarmResetSaveUi() {
+    if (btnSetResetSave) btnSetResetSave.classList.remove("hidden");
+    if (setResetConfirmGroup) setResetConfirmGroup.classList.add("hidden");
+  }
+
+  function performFullSaveDataReset() {
+    const fresh = resetProfileInStorage(localStorage, PROFILE_KEY, engine.isSoftwareGl);
+    for (const k of Object.keys(profile)) {
+      delete profile[k];
+    }
+    Object.assign(profile, fresh);
+    selectedCareerSeasonNum = 1;
+    selectedCareerEventId = "";
+    activeCareerRun = null;
+    pendingCareerEvent = null;
+    showRacingLine = false;
+    tiltSteerAxis = 0;
+    selectedRosterCarId = DEFAULT_STARTER_CAR_ID;
+    equippedOwnedCarId = DEFAULT_STARTER_CAR_ID;
+    applyUiSettings({ ...DEFAULT_UI_SETTINGS }, { persist: false });
+    setGraphicsPreset(fresh.graphicsQuality);
+    selectRosterCar(DEFAULT_STARTER_CAR_ID);
+    window.ApexPhysics.setProTune(player, profile.proTune);
+    window.ApexPhysics.setMasteryPerks(player, profile.masteryPerks);
+    window.ApexPhysics.setTransmissionMode(player, profile.transmission);
+    saveProfile();
+    refreshProfileBadges();
+    refreshTransmissionUi();
+    syncSettingsScreenUi();
+    syncHubGarageMetrics();
+    renderGarageCollectionScreen();
+    renderShowroomDetailScreen();
+    renderCareerScreen();
+    disarmResetSaveUi();
+    if (setSaveStorageVal) {
+      setSaveStorageVal.textContent = `SCHEMA v${PROFILE_SCHEMA_VERSION} · RESET COMPLETE`;
+    }
+    showProfileToast("SAVE DATA RESET", "FRESH LEVEL 0 PROFILE · 15,000 C · DODGE DART GT");
+    return profile;
+  }
+
+  if (btnSetResetSave && setResetConfirmGroup) {
+    btnSetResetSave.addEventListener("click", () => {
+      btnSetResetSave.classList.add("hidden");
+      setResetConfirmGroup.classList.remove("hidden");
+    });
+  }
+  if (btnSetResetCancel) {
+    btnSetResetCancel.addEventListener("click", () => {
+      disarmResetSaveUi();
+    });
+  }
+  if (btnSetResetConfirm) {
+    btnSetResetConfirm.addEventListener("click", () => {
+      performFullSaveDataReset();
     });
   }
 
@@ -8054,10 +8129,27 @@ import {
     keys.clear();
     nitroDoubleTapShockwave = false;
   });
+  let visibilityPaused = false;
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
+      visibilityPaused = true;
       keys.clear();
       nitroDoubleTapShockwave = false;
+      if (engine && typeof engine.cancelPendingFrame === "function") {
+        engine.cancelPendingFrame();
+      }
+      if (audio && typeof audio.suspendForVisibility === "function") {
+        audio.suspendForVisibility();
+      }
+    } else if (visibilityPaused) {
+      visibilityPaused = false;
+      lastTs = performance.now();
+      if (audio && typeof audio.resumeFromVisibility === "function") {
+        audio.resumeFromVisibility();
+      }
+      if (typeof scheduleNext === "function") {
+        scheduleNext();
+      }
     }
   });
 
@@ -8973,11 +9065,12 @@ import {
 
   let testFreezeLoop = false;
   function scheduleNext() {
-    if (testFreezeLoop) return;
+    if (testFreezeLoop || visibilityPaused) return;
     engine.afterDraw(loop);
   }
 
   function loop(now) {
+    if (visibilityPaused) return;
     try {
       const tsNow = (typeof now === "number" && Number.isFinite(now)) ? now : performance.now();
       const frameRawDt = Math.min(MAX_FRAME_DT, Math.max(0.001, (tsNow - lastTs) / 1000));
@@ -9795,6 +9888,7 @@ import {
       }
 
       ghostPose = window.ApexPhysics.sampleGhostPose(player);
+      syncPlayerRosterAudioProfile(selectedRosterCarId);
       audio.update(player, input.throttle, weather);
 
       netAccum += dt;
@@ -9833,11 +9927,15 @@ import {
     getMode: () => mode,
     getTrackKey: () => (track ? track.key : ""),
     getRenderStats: () => (engine && typeof engine.getRenderStats === "function" ? engine.getRenderStats() : null),
+    getMemoryInfo: () => (engine && typeof engine.getMemoryInfo === "function" ? engine.getMemoryInfo() : null),
+    isVisibilityPaused: () => visibilityPaused,
+    getAudioProfile: () => (player && player.spec ? player.spec.audioProfile : ""),
+    resetSaveDataForTest: () => performFullSaveDataReset(),
     setTestFreeze: (flag) => {
       const next = Boolean(flag);
       const wasFrozen = testFreezeLoop;
       testFreezeLoop = next;
-      if (wasFrozen && !next) scheduleNext();
+      if (wasFrozen && !next && !visibilityPaused) scheduleNext();
       return testFreezeLoop;
     },
     getProfile: () => profile,
