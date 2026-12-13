@@ -197,11 +197,11 @@ test("3. Rigid-Body Chassis, Weight Transfer, Aero Drag (384 km/h Shockwave) & D
   assert.ok(Math.abs(wtLat.dfzLat - expectedLat) < 1e-4, "dFz_lat must equal (m * a_lat * h_cg) / W");
   assert.ok(wtLat.rightN > wtLat.leftN, "Cornering must transfer load laterally");
 
-  // Verify full Shockwave Nitro reaches ~246 km/h (strictly < 250 km/h) and aero downforce increases wheel Fz
+  // Verify apex-v10 stock (298 km/h) + flat +30 km/h Nitro hits ~328 km/h and aero downforce increases wheel Fz
   const track = ApexTrack.createCircuitTrack(worldModel, "tokyo");
   const car = ApexPhysics.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   const staticFzSum = car.massKg * 9.81;
-  for (let i = 0; i < 120 * 20; i++) {
+  for (let i = 0; i < 120 * 24; i++) {
     car.nitro = 100;
     const pr = track.projectPoint(car.x, car.z);
     car.x = pr.sample.x;
@@ -218,8 +218,8 @@ test("3. Rigid-Body Chassis, Weight Transfer, Aero Drag (384 km/h Shockwave) & D
     );
   }
   assert.ok(
-    car.speedKmh >= 242 && car.speedKmh < 250,
-    `Full Shockwave Nitro must stay strictly under 250 km/h (got ${car.speedKmh.toFixed(1)} km/h)`
+    car.speedKmh >= 322 && car.speedKmh <= 330.5,
+    `Full Nitro on apex-v10 (298 base + 30 nitro) must hit ~328 km/h (got ${car.speedKmh.toFixed(1)} km/h)`
   );
   assert.ok(car.aeroDownforceN > 2400, `High-speed aero downforce must be substantial (got ${car.aeroDownforceN.toFixed(0)} N)`);
   const fzSum = car.suspension.normalLoadN.reduce((a, b) => a + b, 0);

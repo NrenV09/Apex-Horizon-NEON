@@ -395,6 +395,7 @@
         totalLength += Math.hypot(curr.x - prev.x, curr.z - prev.z);
       }
       curr.dist = totalLength;
+      curr.u = i / count;
     }
     totalLength += Math.hypot(samples[0].x - samples[count - 1].x, samples[0].z - samples[count - 1].z);
 
@@ -470,6 +471,7 @@
     const RAIL_LIMIT = isArena ? arenaRadius - 6.0 : RAIL_OFFSET - RAIL_CAR_HALF_WIDTH;
 
     function isUInSpan(u, startU, endU) {
+      if (!Number.isFinite(u) || !Number.isFinite(startU) || !Number.isFinite(endU)) return false;
       const wu = ((u % 1) + 1) % 1;
       const s = ((startU % 1) + 1) % 1;
       const e = ((endU % 1) + 1) % 1;
@@ -511,6 +513,14 @@
       const segs = 56;
       const pts = [];
 
+      let throatYMargin = 0.22;
+      const clearWidth = ROAD_HALF_WIDTH + scRoadW + 1.5;
+      if (Math.abs(lateralPeak) > clearWidth) {
+        const reqBell = clearWidth / Math.abs(lateralPeak);
+        const reqSin = Math.sqrt(Math.max(0, Math.min(1, reqBell)));
+        throatYMargin = Math.max(0.19, Math.min(0.25, Math.asin(reqSin) / Math.PI));
+      }
+
       for (let i = 0; i <= segs; i++) {
         const frac = i / segs;
         const uMain = (startU + frac * spanU) % 1;
@@ -518,11 +528,19 @@
         // C1-smooth bell profile: bell(0)=0, bell'(0)=0, bell(1)=0, bell'(1)=0
         const sinP = Math.sin(Math.PI * frac);
         const bell = sinP * sinP;
+        let yBell = 0;
+        if (frac > throatYMargin && frac < 1 - throatYMargin) {
+          const yT = (frac - throatYMargin) / (1 - 2 * throatYMargin);
+          const ySin = Math.sin(Math.PI * yT);
+          yBell = ySin * ySin;
+        }
         const lat = lateralPeak * bell;
+        const bankAngle = (base.bankAngle || 0) * (1 - yBell);
+        const throatBankLift = Math.sin(base.bankAngle || 0) * lat * (1 - yBell);
         const px = base.x + base.rx * lat;
-        const py = base.y + yDelta * bell;
+        const py = base.y + throatBankLift + yDelta * yBell;
         const pz = base.z + base.rz * lat;
-        pts.push({ x: px, y: py, z: pz, uMain, frac });
+        pts.push({ x: px, y: py, z: pz, uMain, frac, bankAngle });
         if (px < minX) minX = px;
         if (px > maxX) maxX = px;
         if (pz < minZ) minZ = pz;
@@ -558,7 +576,7 @@
           rx,
           rz,
           curv: 0,
-          bankAngle: 0,
+          bankAngle: pCur.bankAngle || 0,
           u: pCur.uMain,
           uMain: pCur.uMain,
           frac: pCur.frac,
@@ -568,6 +586,76 @@
 
       const entrySample = scSamples[0];
       const exitSample = scSamples[scSamples.length - 1];
+
+      // Compute exact geometric intersection spans where the shortcut roadbed & inner rail overlap the main highway corridor.
+      // Main highway rail stands at RAIL_OFFSET * side; shortcut inner rail stands at scRailOffset * (-side) around shortcut center.
+      const totalRailClearance = RAIL_OFFSET + scRailOffset + 0.65;
+      const sampleSteps = 240;
+      let goreEntryFrac = 0.22;
+      let goreExitFrac = 0.78;
+      let foundGoreEntry = false;
+      for (let k = 0; k <= sampleSteps; k++) {
+        const frac = k / sampleSteps;
+        const sinP = Math.sin(Math.PI * frac);
+        const bell = sinP * sinP;
+        const latMag = Math.abs(lateralPeak * bell);
+        const dyMag = Math.abs(yDelta * bell);
+        const uMain = (startU + frac * spanU) % 1;
+        const ms = sampleAtProgress(uMain);
+        const bx = ms.x + ms.rx * (lateralPeak * bell);
+        const bz = ms.z + ms.rz * (lateralPeak * bell);
+        // Nearest branch inner-rail point relative to main highway centerline
+        const pInnerX = bx + ms.rx * (scRailOffset * (-side));
+        const pInnerZ = bz + ms.rz * (scRailOffset * (-side));
+        const innerLatFromMain = (pInnerX - ms.x) * ms.rx + (pInnerZ - ms.z) * ms.rz;
+        const innerClearsMainRail = (innerLatFromMain * side >= RAIL_OFFSET + 0.35) || dyMag >= 4.5;
+        const branchCenterClearsMain = (latMag >= totalRailClearance) || dyMag >= 4.5;
+        const isClear = innerClearsMainRail && branchCenterClearsMain;
+        if (!foundGoreEntry && frac > 0.04 && frac <= 0.49 && isClear) {
+          goreEntryFrac = frac;
+          foundGoreEntry = true;
+        }
+        if (frac >= 0.51 && frac < 0.96 && isClear) {
+          goreExitFrac = frac;
+        }
+      }
+      // Keep minimum safe opening window & clamp cleanly into split halves
+      goreEntryFrac = Number(Math.max(0.16, Math.min(0.46, goreEntryFrac + 0.012)).toFixed(4));
+      goreExitFrac = Number(Math.min(0.84, Math.max(0.54, goreExitFrac - 0.012)).toFixed(4));
+
+      let outerEntryFrac = 0.06;
+      let outerExitFrac = 0.94;
+      let foundOuterEntry = false;
+      for (let k = 0; k <= sampleSteps; k++) {
+        const frac = k / sampleSteps;
+        const sinP = Math.sin(Math.PI * frac);
+        const bell = sinP * sinP;
+        const uMain = (startU + frac * spanU) % 1;
+        const ms = sampleAtProgress(uMain);
+        const bx = ms.x + ms.rx * (lateralPeak * bell);
+        const bz = ms.z + ms.rz * (lateralPeak * bell);
+        const pOuterX = bx + ms.rx * (scRailOffset * side);
+        const pOuterZ = bz + ms.rz * (scRailOffset * side);
+        const outerLatFromMain = (pOuterX - ms.x) * ms.rx + (pOuterZ - ms.z) * ms.rz;
+        const outerClearsMain = outerLatFromMain * side >= RAIL_OFFSET + 1.25;
+        if (!foundOuterEntry && frac > 0.01 && frac <= 0.45 && outerClearsMain) {
+          outerEntryFrac = frac;
+          foundOuterEntry = true;
+        }
+        if (frac >= 0.55 && frac < 0.99 && outerClearsMain) {
+          outerExitFrac = frac;
+        }
+      }
+      outerEntryFrac = Number(Math.max(0.03, Math.min(goreEntryFrac - 0.03, outerEntryFrac)).toFixed(4));
+      outerExitFrac = Number(Math.min(0.97, Math.max(goreExitFrac + 0.03, outerExitFrac)).toFixed(4));
+
+      const preLeadU = 0.012;
+      const postLeadU = 0.012;
+      const entryOpenStartU = ((startU - preLeadU) % 1 + 1) % 1;
+      const entryOpenEndU = ((startU + goreEntryFrac * spanU) % 1 + 1) % 1;
+      const exitOpenStartU = ((startU + goreExitFrac * spanU) % 1 + 1) % 1;
+      const exitOpenEndU = ((endU + postLeadU) % 1 + 1) % 1;
+
       const branch = {
         id: scDef.id || `shortcut-${si + 1}`,
         label: scDef.label || "SPLIT SHORTCUT",
@@ -585,26 +673,34 @@
         samples: scSamples,
         entrySample,
         exitSample,
-        innerOpenEntryFrac: 0.16,
-        innerOpenExitFrac: 0.84,
+        innerOpenEntryFrac: goreEntryFrac,
+        innerOpenExitFrac: goreExitFrac,
+        outerOpenEntryFrac: outerEntryFrac,
+        outerOpenExitFrac: outerExitFrac,
+        entryOpenStartU,
+        entryOpenEndU,
+        exitOpenStartU,
+        exitOpenEndU,
       };
       shortcuts.push(branch);
       shortcutMap[branch.id] = branch;
 
-      // Open main-track guardrail throats at diverge & merge junctions so cars transition cleanly
+      // Open main-track guardrail throats precisely across diverge & merge intersection intervals
       railOpenings.push({
         branchId: branch.id,
         kind: "entry",
         side,
-        startU: ((startU - 0.012) % 1 + 1) % 1,
-        endU: ((startU + 0.038) % 1 + 1) % 1,
+        startU: entryOpenStartU,
+        endU: entryOpenEndU,
+        throatFrac: goreEntryFrac,
       });
       railOpenings.push({
         branchId: branch.id,
         kind: "exit",
         side,
-        startU: ((endU - 0.038) % 1 + 1) % 1,
-        endU: ((endU + 0.012) % 1 + 1) % 1,
+        startU: exitOpenStartU,
+        endU: exitOpenEndU,
+        throatFrac: goreExitFrac,
       });
     }
 
@@ -641,7 +737,7 @@
         rx: -tz / tl,
         rz: tx / tl,
         curv: 0,
-        bankAngle: 0,
+        bankAngle: (a.bankAngle || 0) + ((b.bankAngle || 0) - (a.bankAngle || 0)) * f,
         u: a.uMain + (b.uMain - a.uMain) * f,
         uMain: a.uMain + (b.uMain - a.uMain) * f,
         frac: cf,
@@ -901,11 +997,13 @@
           activeBranchFrac = segFrac;
           activeRailLimit = br.RAIL_LIMIT;
           activeRoadHalfWidth = br.ROAD_HALF_WIDTH;
-          // Inner side facing main track is open near diverge & merge throats
-          const nearThroat = segFrac <= br.innerOpenEntryFrac || segFrac >= br.innerOpenExitFrac;
+          // Inner side facing main track is open across diverge & merge throats; outer side stays open while inside main shoulder
+          const nearInnerThroat = segFrac <= br.innerOpenEntryFrac || segFrac >= br.innerOpenExitFrac;
+          const nearOuterThroat = segFrac <= (br.outerOpenEntryFrac || 0) || segFrac >= (br.outerOpenExitFrac || 1);
           const innerSide = -br.side;
-          railOpenLeft = nearThroat && innerSide === -1;
-          railOpenRight = nearThroat && innerSide === 1;
+          const outerSide = br.side;
+          railOpenLeft = (nearInnerThroat && innerSide === -1) || (nearOuterThroat && outerSide === -1);
+          railOpenRight = (nearInnerThroat && innerSide === 1) || (nearOuterThroat && outerSide === 1);
         }
       }
 

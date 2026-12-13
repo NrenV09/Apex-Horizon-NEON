@@ -340,12 +340,27 @@ test("Mobile HUD & Physics — Realistic progressive Nitro speed increase (zero 
   assert.ok(car.speedKmh > spdAtStart + 25 && car.speedKmh < spdAtStart + 115, `Realistic 2s Nitro gain: ${spdAtStart.toFixed(1)} -> ${car.speedKmh.toFixed(1)} km/h`);
   assert.ok(maxSingleStepDelta < 1.5, `Zero jitter velocity spikes during Nitro (max step=${maxSingleStepDelta.toFixed(3)} km/h)`);
 
-  // Verify realistic top speed ceiling (+14%, not +24% arcade warp)
+  // Verify flat +30 km/h Nitro boost while on throttle
   const spec = carModels.vehicles["porsche-911"];
   const baseCap = physicsMod.computeRealWorldLongitudinal(spec, { vf: 80, nitroSpool: 0 }, { throttle: 1, brake: 0, nitro: false }, { dt: 1 / 60 }).maxSpeedMps;
   const fullNitroCap = physicsMod.computeRealWorldLongitudinal(spec, { vf: 80, nitroSpool: 1 }, { throttle: 1, brake: 0, nitro: true }, { dt: 1 / 60 }).maxSpeedMps;
-  const ratio = fullNitroCap / baseCap;
-  assert.ok(ratio >= 1.11 && ratio <= 1.17, `Realistic Nitro top-speed ratio expected ~1.14, got ${ratio.toFixed(3)}`);
+  const boostKmh = (fullNitroCap - baseCap) * 3.6;
+  assert.ok(Math.abs(boostKmh - 30) < 0.5, `Flat Nitro boost expected +30 km/h, got +${boostKmh.toFixed(2)} km/h`);
+
+  // Releasing throttle while holding nitro must smoothly decay nitroSpool instead of holding full boost
+  const prevSpool = car.nitroSpool;
+  for (let i = 0; i < 30; i++) {
+    physicsMod.stepPlayerVehicle(
+      car,
+      { throttle: false, brake: false, left: false, right: false, handbrake: false, nitro: true },
+      iceland,
+      dt,
+      "clear",
+      false,
+      []
+    );
+  }
+  assert.ok(car.nitroSpool < prevSpool - 0.15, `Releasing throttle smoothly drops nitroSpool (${prevSpool.toFixed(2)} -> ${car.nitroSpool.toFixed(2)})`);
 });
 
 test("Mobile HUD & Physics — Improved collisions, NPC wrecks & Player wreck/auto-recovery", () => {

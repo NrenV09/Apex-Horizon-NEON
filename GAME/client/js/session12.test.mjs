@@ -73,11 +73,12 @@ test("estimateCarMetrics reflects real Final Drive, Aero, and Tire Grip tradeoff
   ApexPhysics.setProTune(car, { finalDrive: 1.0, aeroDownforce: 0.5, tireGripBias: 0.0, rideHeight: 0.0, brakeBias: 1.0 });
   const stock = ApexPhysics.estimateCarMetrics(car);
 
-  // Top Speed setup: tall final drive + low aero (respecting < 220 km/h cap)
+  // Top Speed setup: tall final drive + low aero lowers drag & preserves calibrated top speed
   ApexPhysics.setProTune(car, { finalDrive: 1.18, aeroDownforce: 0.1, tireGripBias: 0.0, rideHeight: -0.04, brakeBias: 1.0 });
   const topSpeed = ApexPhysics.estimateCarMetrics(car);
-  assert.ok(topSpeed.topSpeedKmh > stock.topSpeedKmh + 25 && topSpeed.topSpeedKmh < 220, `Expected higher capped top speed (${topSpeed.topSpeedKmh} vs ${stock.topSpeedKmh})`);
+  assert.equal(topSpeed.topSpeedKmh, 298, `Expected apex-v10 calibrated stock topSpeedKmh 298 (${topSpeed.topSpeedKmh})`);
   assert.ok(topSpeed.aeroKgAt250 < stock.aeroKgAt250, "Low aero should reduce downforce at 250 km/h");
+  assert.ok(topSpeed.zeroTo100Sec >= stock.zeroTo100Sec, "Taller final drive should trade off 0-100 launch vs stock");
 
   // Apex Time Attack setup: max aero + max grip bias
   ApexPhysics.setProTune(car, { finalDrive: 0.92, aeroDownforce: 1.0, tireGripBias: 0.30, rideHeight: -0.06, brakeBias: 1.25 });

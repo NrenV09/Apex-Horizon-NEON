@@ -192,12 +192,14 @@ test("Multiplayer lobby removes Recent/LAN Rooms panel cleanly with zero backdro
   assert.equal(/backdrop-filter\s*:\s*blur/i.test(hudCss), false, "hud.css remains free of backdrop-filter blur");
 });
 
-test("Career Mode hides car class/name on AI bot rival tags while keeping Multiplayer rival tags intact", () => {
+test("Career Mode hides car class/name on AI bot rival tags while Multiplayer renders player name only", () => {
   const mainJs = fs.readFileSync(path.join(clientDir, "js", "main.js"), "utf8");
   const themeCss = fs.readFileSync(path.join(clientDir, "css", "apex-theme.css"), "utf8");
 
   assert.ok(mainJs.includes('tag.el.classList.toggle("is-career-bot", isCareerBot)'), "main.js toggles is-career-bot on floating rival tags");
-  assert.ok(mainJs.includes('tag.classEl.classList.toggle("hidden", isCareerBot)'), "main.js hides car class badge on Career Mode bots");
-  assert.ok(mainJs.includes('activeSessionKind !== "mp"'), "Multiplayer/LAN mode preserves full rival tag badges");
+  assert.ok(mainJs.includes('tag.el.classList.toggle("is-mp-name-only", isMpNameOnly)'), "main.js toggles is-mp-name-only on Multiplayer floating rival tags");
+  assert.ok(mainJs.includes('tag.classEl.classList.toggle("hidden", isMpNameOnly || isCareerBot)'), "main.js hides car class badge on Career bots and MP name-only tags");
+  assert.ok(mainJs.includes('const isMpNameOnly = activeSessionKind === "mp";'), "Multiplayer/LAN mode renders player name only");
   assert.ok(themeCss.includes(".ah-rival-tag.is-career-bot .ah-rtag-class"), "apex-theme.css hides .ah-rtag-class for Career Mode bots");
+  assert.ok(themeCss.includes(".ah-rival-tag.is-mp-name-only .ah-rtag-dist"), "apex-theme.css hides metadata badges for Multiplayer name-only tags");
 });

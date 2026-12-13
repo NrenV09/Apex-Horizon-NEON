@@ -11,13 +11,35 @@
   const WHEEL_RADIUS_M = 0.34;
   const AIR_GRAVITY_MPS2 = 14.5;
   const AIR_DENSITY_RHO = 1.225;
-  const MAX_NORMAL_TOP_KMH = 219.0;
-  const MAX_NORMAL_TOP_MPS = MAX_NORMAL_TOP_KMH / 3.6; // 60.8333 m/s (< 220 km/h without Nitro)
-  const MAX_NITRO_TOP_KMH = 249.0;
-  const MAX_NITRO_TOP_MPS = MAX_NITRO_TOP_KMH / 3.6; // 69.1667 m/s (< 250 km/h with Nitro)
-  const TARGET_SHOCKWAVE_TOP_KMH = 246.0;
-  const TARGET_SHOCKWAVE_TOP_MPS = TARGET_SHOCKWAVE_TOP_KMH / 3.6; // 68.3333 m/s
-  const GEARBOX_SPEED_SCALE = 384.0 / TARGET_SHOCKWAVE_TOP_KMH;
+  const NITRO_FLAT_BOOST_KMH = 30.0;
+  const NITRO_FLAT_BOOST_MPS = NITRO_FLAT_BOOST_KMH / 3.6;
+  const MAX_NORMAL_TOP_KMH = 400.0;
+  const MAX_NORMAL_TOP_MPS = MAX_NORMAL_TOP_KMH / 3.6;
+  const MAX_NITRO_TOP_KMH = 430.0;
+  const MAX_NITRO_TOP_MPS = MAX_NITRO_TOP_KMH / 3.6;
+  const TARGET_SHOCKWAVE_TOP_KMH = 430.0;
+  const TARGET_SHOCKWAVE_TOP_MPS = TARGET_SHOCKWAVE_TOP_KMH / 3.6;
+  const GEARBOX_SPEED_SCALE = 384.0 / 246.0;
+
+  const ROSTER_SPEED_LADDER = {
+    "dodge-dart-gt": { baseKmh: 205, maxKmh: 245 },
+    "audi-r8-v10": { baseKmh: 250, maxKmh: 295 },
+    "corvette-c7-z06": { baseKmh: 275, maxKmh: 318 },
+    "porsche-911-gt3rs": { baseKmh: 282, maxKmh: 325 },
+    "nissan-gtr-r35": { baseKmh: 298, maxKmh: 342 },
+    "mclaren-p1": { baseKmh: 322, maxKmh: 366 },
+    "ferrari-laferrari": { baseKmh: 330, maxKmh: 374 },
+    "lamborghini-veneno": { baseKmh: 338, maxKmh: 382 },
+    "fenyr-supersport": { baseKmh: 346, maxKmh: 391 },
+    "bugatti-bolide": { baseKmh: 355, maxKmh: 400 },
+    "touge-rx": { baseKmh: 205, maxKmh: 245 },
+    "raiden-rally": { baseKmh: 275, maxKmh: 318 },
+    "porsche-911": { baseKmh: 282, maxKmh: 325 },
+    "apex-v10": { baseKmh: 298, maxKmh: 342 },
+    "valkyrie-gt": { baseKmh: 322, maxKmh: 366 },
+    "solaris-ev": { baseKmh: 338, maxKmh: 382 },
+    "titan-v12": { baseKmh: 355, maxKmh: 400 },
+  };
 
   // 7-Speed Sequential Gearbox & Piecewise Torque Curve Constants
   const GEAR_RATIOS = [3.60, 2.45, 1.82, 1.42, 1.15, 0.96, 0.82];
@@ -92,7 +114,7 @@
     longEnv: {
       dt: FIXED_DT, isRain: false, slopeSin: 0, engScale: 1, effGearRatio: 1,
       aeroTopScale: 1, aeroDragScale: 1, tireTractionBonus: 1, brakeScale: 1,
-      nitroUpgScale: 1, nitroPower: 1,
+      nitroUpgScale: 1, nitroPower: 1, effectiveMaxMps: 298 / 3.6, accelNorm: 0,
     },
     longOut: { vf: 0, driveAcc: 0, brakeAcc: 0, dragAcc: 0, downforceN: 0, maxSpeedMps: 0 },
   };
@@ -236,11 +258,14 @@
     return sampleEngineTorqueNmInto(spec, rpm, { torqueNm: 0, revLimited: false });
   }
 
-  // 7-Speed Sequential Gearbox RPM Calculator (geared to < 250 km/h top speed envelope)
-  function computeEngineRpmForGear(speedMps, gearIndex1To7, effGearRatio) {
+  // 7-Speed Sequential Gearbox RPM Calculator (dynamically geared to each car's Vmax + 30 km/h Nitro envelope)
+  function computeEngineRpmForGear(speedMps, gearIndex1To7, effGearRatio, refTopMps) {
     const gIdx = Math.max(0, Math.min(GEAR_RATIOS.length - 1, (gearIndex1To7 || 1) - 1));
     const ratio = GEAR_RATIOS[gIdx] * FINAL_DRIVE * (effGearRatio || 1.0);
-    const wheelRpm = ((Math.abs(speedMps || 0) * GEARBOX_SPEED_SCALE) / (2 * Math.PI * WHEEL_RADIUS_M)) * 60.0;
+    const scale = refTopMps && refTopMps > 30
+      ? (106.6666667 / refTopMps)
+      : GEARBOX_SPEED_SCALE;
+    const wheelRpm = ((Math.abs(speedMps || 0) * scale) / (2 * Math.PI * WHEEL_RADIUS_M)) * 60.0;
     return Math.max(RPM_IDLE, Math.min(RPM_REDLINE, wheelRpm * ratio));
   }
 
@@ -329,8 +354,12 @@
     const key = vehicleKey || carModels.defaultVehicle || "porsche-911";
     const spec = resolveSpec(carModels, key);
     const tuning = resolveTuning(tuningModels, tuningKey);
+    const ladder = ROSTER_SPEED_LADDER[key] || { baseKmh: 282, maxKmh: 325 };
     return {
       vehicleKey: key,
+      rosterCarId: null,
+      rosterBaseTopKmh: ladder.baseKmh,
+      rosterMaxTopKmh: ladder.maxKmh,
       spec,
       massKg: spec.massKg || DEFAULT_CHASSIS_MASS_KG,
       cgHeightM: CG_HEIGHT_M,
@@ -652,12 +681,61 @@
       car.vehicleKey = vehicleKey;
       car.spec = resolveSpec(carModels, vehicleKey);
       car.massKg = (car.spec && car.spec.massKg) || 1565;
+      const ladder = ROSTER_SPEED_LADDER[vehicleKey];
+      if (ladder && !car.rosterCarId) {
+        car.rosterBaseTopKmh = ladder.baseKmh;
+        car.rosterMaxTopKmh = ladder.maxKmh;
+      }
     }
     if (tuningModels) {
       const t = resolveTuning(tuningModels, tuningKey || car.tuningKey);
       car.tuningKey = t.key;
       car.tuning = t;
     }
+  }
+
+  function setRosterCarStats(car, rosterCar) {
+    if (!car || !rosterCar) return;
+    car.rosterCarId = rosterCar.id || null;
+    if (typeof rosterCar.baseSpeedKmh === "number" && typeof rosterCar.maxSpeedKmh === "number") {
+      car.rosterBaseTopKmh = rosterCar.baseSpeedKmh;
+      car.rosterMaxTopKmh = rosterCar.maxSpeedKmh;
+    } else if (rosterCar.id && ROSTER_SPEED_LADDER[rosterCar.id]) {
+      car.rosterBaseTopKmh = ROSTER_SPEED_LADDER[rosterCar.id].baseKmh;
+      car.rosterMaxTopKmh = ROSTER_SPEED_LADDER[rosterCar.id].maxKmh;
+    }
+  }
+
+  function resolveCarSpeedLadder(car) {
+    if (
+      car &&
+      typeof car.rosterBaseTopKmh === "number" &&
+      typeof car.rosterMaxTopKmh === "number" &&
+      car.rosterMaxTopKmh >= car.rosterBaseTopKmh
+    ) {
+      return { baseKmh: car.rosterBaseTopKmh, maxKmh: car.rosterMaxTopKmh };
+    }
+    if (car && car.rosterCarId && ROSTER_SPEED_LADDER[car.rosterCarId]) {
+      return ROSTER_SPEED_LADDER[car.rosterCarId];
+    }
+    if (car && car.vehicleKey && ROSTER_SPEED_LADDER[car.vehicleKey]) {
+      return ROSTER_SPEED_LADDER[car.vehicleKey];
+    }
+    const spec = (car && car.spec) || car || {};
+    if (spec.id && ROSTER_SPEED_LADDER[spec.id]) return ROSTER_SPEED_LADDER[spec.id];
+    const fallbackBase = Math.max(205, Math.round((spec.maxSpeedMps || 62) * 3.6));
+    return { baseKmh: fallbackBase, maxKmh: fallbackBase + 42 };
+  }
+
+  function computeEffectiveMaxSpeedKmh(car) {
+    const ladder = resolveCarSpeedLadder(car);
+    const upg = (car && car.upgrades) || { engine: 0, tires: 0, brakes: 0, nitro: 0 };
+    const denom = getUpgradeNormFactor(upg);
+    const topSpeedNorm = Math.max(0, Math.min(1, (Number(upg.engine) || 0) / denom));
+    const engineNorm = Math.max(0, Math.min(1, (Number(upg.brakes) || 0) / denom));
+    const speedBonus = Math.max(0, ladder.maxKmh - ladder.baseKmh);
+    const boosterBonus = (car && car.boosterTuningKit) ? 4.0 : 0.0;
+    return ladder.baseKmh + 0.70 * speedBonus * topSpeedNorm + 0.30 * speedBonus * engineNorm + boosterBonus;
   }
 
   function triggerPlayerWreck(car, deflectX, deflectZ, impactKmh) {
@@ -1009,9 +1087,7 @@
     const accelNorm = Math.max(0, Math.min(1, (upg.brakes || 0) / denom));
     const engScale = 1.0 + engNorm * 0.135;
     const effGear = (tuning.gearRatio || 1.0) * pt.finalDrive;
-    const aeroTopPenalty = 1.0 + (0.5 - pt.aeroDownforce) * 0.06;
-    const rawTopKmh = Math.round(Math.min(MAX_NORMAL_TOP_MPS, spec.maxSpeedMps || 56) * Math.pow(engScale, 0.85) * effGear * aeroTopPenalty * 3.6);
-    const topSpeedKmh = Math.min(Math.round(MAX_NORMAL_TOP_KMH), rawTopKmh);
+    const topSpeedKmh = Math.round(computeEffectiveMaxSpeedKmh(car));
     const massKg = (spec.massKg || 1480) * 1.08;
     const isEv = spec.audioProfile === "ev";
     const powerW = (spec.powerKw || 380) * 1000 * (isEv ? 0.90 : 0.83) * engScale * (1.0 + accelNorm * 0.14);
@@ -1031,7 +1107,7 @@
     const vf = Number(state && state.vf) || 0;
     const throttle = Math.max(0, Math.min(1, Number(controls && controls.throttle) || 0));
     const brake = Math.max(0, Math.min(1, Number(controls && controls.brake) || 0));
-    const nitro = Boolean(controls && controls.nitro);
+    const nitro = Boolean(controls && controls.nitro) && throttle > 0.05;
     const nitroShockwave = Boolean((controls && controls.nitroShockwave) || (state && state.nitroTier === 2));
     const airborne = Boolean(state && state.airborne);
     const launchArmed = Boolean(state && state.launchArmed);
@@ -1040,8 +1116,8 @@
     const shiftCutScale = (state && state.shiftCutTimer > 0) ? 0.18 : 1.0;
 
     const engScale = (env && env.engScale) || 1.0;
+    const accelNorm = (env && typeof env.accelNorm === "number") ? env.accelNorm : 0;
     const effGearRatio = (env && env.effGearRatio) || 1.0;
-    const aeroTopScale = (env && env.aeroTopScale) || 1.0;
     const aeroDragScale = (env && env.aeroDragScale) || 1.0;
     const tireTractionBonus = (env && env.tireTractionBonus) || 1.0;
     const brakeScale = (env && env.brakeScale) || 1.0;
@@ -1053,6 +1129,11 @@
       : (isRain ? SURFACE_MU.WET_ASPHALT : SURFACE_MU.DRY_ASPHALT);
     const surfaceGripScale = Math.max(0.55, Math.min(1.12, surfaceMu / SURFACE_MU.DRY_ASPHALT));
 
+    const fallbackMaxMps = resolveCarSpeedLadder(spec).baseKmh / 3.6;
+    const effectiveMaxMps = (env && typeof env.effectiveMaxMps === "number" && env.effectiveMaxMps > 20)
+      ? env.effectiveMaxMps
+      : fallbackMaxMps;
+
     const isEv = spec.audioProfile === "ev";
     const massKg = spec.massKg || DEFAULT_CHASSIS_MASS_KG;
     const rotInertiaFactor = isEv ? 1.03 : (1.02 + 0.07 * Math.max(0, 1.0 - Math.abs(vf) / 55.0));
@@ -1060,18 +1141,22 @@
     const basePowerKw = spec.powerKw || ((spec.driveForce || 34) * 10.5);
     const drivetrainEff = isEv ? 0.90 : 0.86;
 
-    const curKmh = Math.max(0, vf) * 3.6;
     const rpmFracBand = Math.max(0, Math.min(1, (((state && state.rpm) || 2200) - RPM_IDLE) / (RPM_REDLINE - RPM_IDLE)));
     const powerBand = isEv
-      ? (1.02 - Math.min(0.16, (curKmh / 225) * 0.16))
-      : (0.82 + 0.20 * Math.sin(Math.min(1, rpmFracBand) * Math.PI * 0.82));
+      ? (1.02 - Math.min(0.14, (Math.max(0, vf) / Math.max(60, effectiveMaxMps)) * 0.14))
+      : (0.84 + 0.18 * Math.sin(Math.min(1, rpmFracBand) * Math.PI * 0.82));
 
     const spoolScale = isEv ? 1.0 : (0.82 + 0.18 * Math.min(1.0, Math.max(0, vf) / 6.5));
+
+    // Progressive Nitrous spool: 0 = Off, 1 = Full +30 km/h on gas
+    const nitroSpool = typeof (state && state.nitroSpool) === "number"
+      ? Math.max(0, Math.min(1, state.nitroSpool))
+      : (nitro ? 1.0 : 0.0);
 
     let manualGearScale = 1.0;
     if (state && state.transmission === "manual" && vf >= -0.25) {
       const mg = Math.max(1, Math.min(7, state.manualGear || 1));
-      const gRpm = computeEngineRpmForGear(vf, mg, effGearRatio);
+      const gRpm = computeEngineRpmForGear(vf, mg, effGearRatio, effectiveMaxMps + NITRO_FLAT_BOOST_MPS);
       if (gRpm >= RPM_REDLINE * 0.995) {
         manualGearScale = 0.08;
       } else if (gRpm < 2400 && mg > 1) {
@@ -1085,33 +1170,34 @@
     const draftBoost = 1.0 + draftFactor * 0.16;
     const driftExitMult = (state && state.driftExitBoost > 0) ? 1.16 : 1.0;
 
-    // Progressive Nitrous spool: 1.0x normal, 1.28x standard Nitro, 1.55x Shockwave Nitro
-    const nitroSpool = typeof (state && state.nitroSpool) === "number"
-      ? Math.max(0, Math.min(1, state.nitroSpool))
-      : (nitro ? 1.0 : 0.0);
     const targetNitroTorqueMult = nitroShockwave ? NITRO_MULT.SHOCKWAVE : NITRO_MULT.STANDARD;
     const nitroTorqueBoost = (targetNitroTorqueMult - 1.0) * Math.pow(nitroUpgScale, 0.45) * nitroPower;
     const nitroPowerMult = 1.0 + nitroTorqueBoost * nitroSpool;
 
     // Aerodynamic Drag (-0.5 * rho * CdA * |v| * v) & Downforce (0.5 * rho * ClA * |v|^2)
     const dragAreaBase = (spec.dragArea || 0.62) * aeroDragScale;
-    const dragArea = dragAreaBase * (1.0 - (nitroShockwave ? 0.18 : 0.05) * nitroSpool) * (1.0 - draftFactor * 0.30);
+    const dragArea = dragAreaBase * (1.0 - (nitroShockwave ? 0.18 : 0.06) * nitroSpool) * (1.0 - draftFactor * 0.30);
     const clA = 0.88 * ((spec.gripPeak || 25) / 26.0);
     const aero = computeAeroForces(vf, dragArea, clA, AIR_DENSITY_RHO, SCRATCH.aeroOut);
     const downforceN = Math.max(0, aero.downforceN);
 
-    const wheelPowerW = basePowerKw * 1000 * drivetrainEff * engScale * powerBand * nitroPowerMult * draftBoost * driftExitMult * manualGearScale;
-    // Downforce directly increases vertical tire normal load Fz and available traction!
+    const activeTargetMps = effectiveMaxMps + NITRO_FLAT_BOOST_MPS * nitroSpool;
+    const dragAtTopN = 0.5 * AIR_DENSITY_RHO * dragArea * activeTargetMps * activeTargetMps + massKg * 0.013 * 9.81;
+    const minVmaxWheelPowerW = dragAtTopN * activeTargetMps * (nitroSpool > 0.05 ? 1.32 : 1.24);
+    const baseWheelPowerW = basePowerKw * 1000 * drivetrainEff * engScale * (1.0 + accelNorm * 0.14);
+    const highSpeedBlend = Math.max(0, Math.min(1, (vf - 32.0) / Math.max(24.0, activeTargetMps - 32.0)));
+    const blendedBasePowerW = baseWheelPowerW + Math.max(0, minVmaxWheelPowerW - baseWheelPowerW) * highSpeedBlend * highSpeedBlend;
+
+    const wheelPowerW = blendedBasePowerW * powerBand * nitroPowerMult * draftBoost * driftExitMult * manualGearScale;
     const totalNormalN = massKg * 9.81 + downforceN * 0.45;
-    const peakTractionForceN = totalNormalN * (spec.peakTractionG || 1.15) * surfaceGripScale * tireTractionBonus * launchBoost * driftExitMult * (1.0 + (nitroShockwave ? 0.24 : 0.12) * nitroSpool) * accelScale;
+    const peakTractionForceN = totalNormalN * (spec.peakTractionG || 1.15) * surfaceGripScale * tireTractionBonus * launchBoost * driftExitMult * (1.0 + (nitroShockwave ? 0.24 : 0.14) * nitroSpool) * accelScale;
     const powerLimitedForceN = wheelPowerW / Math.max(9.6, Math.abs(vf));
-    // Shockwave Nitro additional thrust balances aero drag right at 384 km/h (106.67 m/s)
-    const shockwaveThrustN = (!airborne && !launchArmed && nitroShockwave && nitroSpool > 0.02)
-      ? throttle * (massKg * 4.2) * nitroSpool
+    const nitroThrustN = (!airborne && !launchArmed && nitro && nitroSpool > 0.02)
+      ? throttle * (massKg * (nitroShockwave ? 4.4 : 2.9)) * nitroSpool
       : 0;
     const driveForceN = (airborne || launchArmed)
       ? 0
-      : throttle * (Math.min(peakTractionForceN, powerLimitedForceN) * spoolScale * shiftCutScale + shockwaveThrustN);
+      : throttle * (Math.min(peakTractionForceN, powerLimitedForceN) * spoolScale * shiftCutScale + nitroThrustN);
 
     const realBrakeBase = (spec.brakeForce || 13.2) > 25 ? (spec.brakeForce * 0.25) : (spec.brakeForce || 13.2);
     const brakeForceN = (airborne || launchArmed)
@@ -1128,22 +1214,7 @@
     const dragAcc = dragForceN / effMassKg;
     const gradeAcc = gradeForceN / effMassKg;
 
-    const rawBaseMax = Math.min(MAX_NORMAL_TOP_MPS, spec.maxSpeedMps || 56.0);
-    const stdNitroCapGain = 0.14 * Math.pow(nitroUpgScale, 0.28) * Math.pow(nitroPower, 0.35);
-    const tunedNormalMax = Math.min(
-      MAX_NORMAL_TOP_MPS,
-      rawBaseMax * Math.pow(engScale, 0.85) * effGearRatio * aeroTopScale * (1.0 + draftFactor * 0.09)
-    );
-    const hardCeilingMps = MAX_NORMAL_TOP_MPS + (MAX_NITRO_TOP_MPS - MAX_NORMAL_TOP_MPS) * nitroSpool;
-    const baseMaxMps = nitroShockwave
-      ? Math.max(tunedNormalMax * (1.0 + stdNitroCapGain * nitroSpool), rawBaseMax + (TARGET_SHOCKWAVE_TOP_MPS - rawBaseMax) * nitroSpool)
-      : tunedNormalMax * (1.0 + stdNitroCapGain * nitroSpool);
-    const maxSpeedMps = Math.min(
-      hardCeilingMps,
-      nitroShockwave
-        ? baseMaxMps * Math.max(1.0, Math.pow(engScale, 0.2)) * (1.0 + draftFactor * 0.03)
-        : baseMaxMps
-    );
+    const maxSpeedMps = effectiveMaxMps + NITRO_FLAT_BOOST_MPS * nitroSpool;
 
     const nextVf = Math.max(-20.0, Math.min(maxSpeedMps, vf + (driveAcc - brakeAcc - dragAcc - gradeAcc) * dt));
     const dst = out || { vf: 0, driveAcc: 0, brakeAcc: 0, dragAcc: 0, downforceN: 0, maxSpeedMps: 0 };
@@ -1557,11 +1628,11 @@
       : 0;
     const steerIn = Math.max(-1, Math.min(1, digitalSteer + analogSteer));
     const handbrake = !!input.handbrake;
-    const nitro = !!input.nitro && car.nitro > 2 && (throttle > 0 || preStepSpeedMps > 6.0);
+    const nitro = !!input.nitro && car.nitro > 2 && throttle > 0.05;
     const nitroJustFired = nitro && !car.wasNitroActive;
     car.wasNitroActive = nitro;
     car.nitroActive = nitro;
-    // Nitro Tiers: 0 = Normal (1.0x), 1 = Standard Nitro (1.28x), 2 = Shockwave Nitro (1.55x -> 384 km/h)
+    // Nitro Tiers: 0 = Normal, 1 = Standard Nitro (+30 km/h), 2 = Shockwave Nitro (+30 km/h + faster spool)
     if (!nitro) {
       car.nitroShockwaveActive = false;
       car.nitroTier = 0;
@@ -1571,11 +1642,11 @@
       }
       car.nitroTier = car.nitroShockwaveActive ? 2 : 1;
     }
-    // Smooth progressive Nitrous spool (no violent 1-frame snap or jitter)
+    // Smooth progressive Nitrous spool (+ smooth coast-down when releasing throttle or Nitro)
     if (nitro) {
       car.nitroSpool = Math.min(1.0, (car.nitroSpool || 0) + dt / (car.nitroShockwaveActive ? 0.55 : 0.65));
     } else {
-      car.nitroSpool = Math.max(0.0, (car.nitroSpool || 0) - dt / 0.45);
+      car.nitroSpool = Math.max(0.0, (car.nitroSpool || 0) - dt / 1.35);
     }
     if (nitroJustFired) {
       car.nitroShockwave = car.nitroShockwaveActive ? 1.0 : 0.55;
@@ -1754,8 +1825,10 @@
     ls.manualGear = car.manualGear;
     ls.surfaceMu = surfaceMu;
 
+    const effectiveMaxMps = computeEffectiveMaxSpeedKmh(car) / 3.6;
+
     const lc = SCRATCH.longCtrl;
-    lc.throttle = nitro ? Math.max(0.85, throttle) : throttle;
+    lc.throttle = throttle;
     // When handbraking into a steering drift, apply light trail-braking so weight shifts forward without stalling
     lc.brake = handbrake ? (isSteering ? Math.min(brake, 0.22) : Math.max(brake, 0.55)) : brake;
     lc.nitro = nitro;
@@ -1773,6 +1846,8 @@
     le.brakeScale = brakeScale * brakeBiasScale;
     le.nitroUpgScale = nitroUpgScale;
     le.nitroPower = tuning.nitroPower || 1.0;
+    le.effectiveMaxMps = effectiveMaxMps;
+    le.accelNorm = brakeNorm;
 
     const longRes = computeRealWorldLongitudinal(spec, ls, lc, le, SCRATCH.longOut);
     const longNetAcc = (longRes.vf - vf) / Math.max(1e-4, dt);
@@ -2298,7 +2373,8 @@
             const boostAdd = bp.impulseMps || 16;
             car.vx += bfx * boostAdd;
             car.vz += bfz * boostAdd;
-            const padCapMps = car.nitroActive ? MAX_NITRO_TOP_MPS : MAX_NORMAL_TOP_MPS;
+            const padBaseMps = computeEffectiveMaxSpeedKmh(car) / 3.6;
+            const padCapMps = car.nitroActive ? (padBaseMps + NITRO_FLAT_BOOST_MPS) : padBaseMps;
             const padSpd = Math.hypot(car.vx, car.vz);
             if (padSpd > padCapMps && padSpd > 1e-4) {
               car.vx *= padCapMps / padSpd;
@@ -2721,8 +2797,8 @@
       if (car.rewindBuffer.length > 120) car.rewindBuffer.shift();
     }
 
-    const activeTopLimitMps = MAX_NORMAL_TOP_MPS + (MAX_NITRO_TOP_MPS - MAX_NORMAL_TOP_MPS) * (car.nitroSpool || 0);
-    const hardLimitMps = (car.nitroActive || (car.nitroSpool || 0) > 0.01) ? Math.min(MAX_NITRO_TOP_MPS, activeTopLimitMps) : MAX_NORMAL_TOP_MPS;
+    const activeTopLimitMps = effectiveMaxMps + NITRO_FLAT_BOOST_MPS * (car.nitroSpool || 0);
+    const hardLimitMps = activeTopLimitMps;
     let speedMps = Math.hypot(car.vx, car.vz);
     if (speedMps > hardLimitMps && speedMps > 1e-4) {
       const capScale = hardLimitMps / speedMps;
@@ -2740,8 +2816,9 @@
     }
 
     // 7-Speed Sequential Gearbox: ratios [3.60, 2.45, 1.82, 1.42, 1.15, 0.96, 0.82], final drive 3.45
-    // Auto upshift at 8,450 RPM, auto downshift at 4,200 RPM
+    // Auto upshift at 8,450 RPM, auto downshift at 4,200 RPM (geared per car's Vmax + 30 km/h Nitro)
     const prevGear = car.gear;
+    const gearboxRefTopMps = effectiveMaxMps + NITRO_FLAT_BOOST_MPS;
     if (car.launchArmed) {
       car.gear = 1;
       const nowPulse = typeof performance !== "undefined" ? performance.now() : Date.now();
@@ -2752,18 +2829,18 @@
     } else if (car.transmission === "manual") {
       const g = Math.max(1, Math.min(7, car.manualGear || 1));
       car.gear = g;
-      car.rpm = computeEngineRpmForGear(speedMps, g, effGearRatio);
+      car.rpm = computeEngineRpmForGear(speedMps, g, effGearRatio, gearboxRefTopMps);
     } else {
       let g = Math.max(1, Math.min(7, prevGear > 0 ? prevGear : 1));
-      let curRpm = computeEngineRpmForGear(speedMps, g, effGearRatio);
+      let curRpm = computeEngineRpmForGear(speedMps, g, effGearRatio, gearboxRefTopMps);
       if (car.shiftCooldown <= 0) {
         while (g < 7 && curRpm >= RPM_UPSHIFT) {
           g += 1;
-          curRpm = computeEngineRpmForGear(speedMps, g, effGearRatio);
+          curRpm = computeEngineRpmForGear(speedMps, g, effGearRatio, gearboxRefTopMps);
         }
         while (g > 1 && curRpm <= RPM_DOWNSHIFT) {
           g -= 1;
-          curRpm = computeEngineRpmForGear(speedMps, g, effGearRatio);
+          curRpm = computeEngineRpmForGear(speedMps, g, effGearRatio, gearboxRefTopMps);
         }
       }
       car.gear = g;
@@ -3009,12 +3086,14 @@
       const cornerSeverity = Math.max(0, Math.min(1, (1.0 - turnDot) * 9.5));
 
       const gap = player.raceProgress - bot.progress;
-      const rubberBand = Math.max(-9, Math.min(13, gap * 95));
-      const cornerCap = Math.min(MAX_NORMAL_TOP_MPS, spec.maxSpeedMps || 56) * (1.0 - cornerSeverity * 0.42);
-      const targetSpeed = Math.max(24, Math.min(cornerCap, bot.baseSpeed + rubberBand));
+      const botSpecMaxMps = Math.max(spec.maxSpeedMps || 64, resolveCarSpeedLadder(spec).baseKmh / 3.6);
+      const rubberBand = Math.max(-10, Math.min(22, gap * 115));
+      const botPaceBase = Math.max(bot.baseSpeed, Math.min(botSpecMaxMps * 0.82, bot.baseSpeed * 1.15));
+      const cornerCap = Math.min(MAX_NORMAL_TOP_MPS, botSpecMaxMps) * (1.0 - cornerSeverity * 0.38);
+      const targetSpeed = Math.max(26, Math.min(cornerCap, botPaceBase + rubberBand));
 
       const speedDelta = targetSpeed - bot.speedMps;
-      const aiThrottle = speedDelta > 0.3 ? Math.min(1.0, 0.25 + speedDelta * 0.18) : 0;
+      const aiThrottle = speedDelta > 0.3 ? Math.min(1.0, 0.32 + speedDelta * 0.22) : 0;
       const aiBrake = speedDelta < -1.8 ? Math.min(1.0, (-speedDelta - 1.2) * 0.14) : 0;
 
       const longRes = computeRealWorldLongitudinal(
@@ -3035,6 +3114,7 @@
           slopeSin: sNow.ty || 0,
           engScale: 1.0,
           effGearRatio: 1.0,
+          effectiveMaxMps: botSpecMaxMps,
           aeroTopScale: 1.0,
           aeroDragScale: 1.0,
           tireTractionBonus: 1.0,
@@ -3943,6 +4023,9 @@
     RPM_DOWNSHIFT,
     NITRO_MULT,
     SURFACE_MU,
+    NITRO_FLAT_BOOST_KMH,
+    NITRO_FLAT_BOOST_MPS,
+    ROSTER_SPEED_LADDER,
     MAX_NORMAL_TOP_KMH,
     MAX_NORMAL_TOP_MPS,
     MAX_NITRO_TOP_KMH,
@@ -3956,6 +4039,7 @@
     computeAeroForces,
     computePacejkaFrictionCircle,
     computeEngineRpmForGear,
+    computeEffectiveMaxSpeedKmh,
     pacejkaLateral,
     pacejkaMagic,
     sampleEngineTorqueNm,
@@ -3963,6 +4047,7 @@
     computeRealWorldLongitudinal,
     createPlayerVehicle,
     setVehicleSpec,
+    setRosterCarStats,
     placeCarAtSpawnPad,
     resetCarToSafeNode,
     teleportToPoint,

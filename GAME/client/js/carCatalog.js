@@ -18,14 +18,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 980,
     maxRank: 1260,
-    baseSpeedKmh: 180,
-    maxSpeedKmh: 212,
+    baseSpeedKmh: 205,
+    maxSpeedKmh: 245,
     baseAccelSec: 5.4,
     maxAccelSec: 4.15,
     baseHandlingG: 1.06,
     maxHandlingG: 1.24,
-    baseNitroKmh: 25,
-    maxNitroKmh: 38,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 0,
     priceTokens: 0,
     starter: true,
@@ -48,14 +48,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1180,
     maxRank: 1450,
-    baseSpeedKmh: 192,
-    maxSpeedKmh: 224,
+    baseSpeedKmh: 250,
+    maxSpeedKmh: 295,
     baseAccelSec: 4.4,
     maxAccelSec: 3.35,
     baseHandlingG: 1.15,
     maxHandlingG: 1.32,
-    baseNitroKmh: 28,
-    maxNitroKmh: 40,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 45000,
     priceTokens: 180,
     starter: false,
@@ -78,14 +78,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1320,
     maxRank: 1590,
-    baseSpeedKmh: 202,
-    maxSpeedKmh: 234,
+    baseSpeedKmh: 275,
+    maxSpeedKmh: 318,
     baseAccelSec: 3.85,
     maxAccelSec: 2.95,
     baseHandlingG: 1.2,
     maxHandlingG: 1.38,
     baseNitroKmh: 30,
-    maxNitroKmh: 42,
+    maxNitroKmh: 30,
     priceCredits: 95000,
     priceTokens: 350,
     starter: false,
@@ -108,14 +108,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1490,
     maxRank: 1760,
-    baseSpeedKmh: 212,
-    maxSpeedKmh: 246,
+    baseSpeedKmh: 298,
+    maxSpeedKmh: 342,
     baseAccelSec: 3.35,
     maxAccelSec: 2.55,
     baseHandlingG: 1.26,
     maxHandlingG: 1.44,
-    baseNitroKmh: 32,
-    maxNitroKmh: 44,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 180000,
     priceTokens: 620,
     starter: false,
@@ -138,14 +138,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1545,
     maxRank: 1810,
-    baseSpeedKmh: 216,
-    maxSpeedKmh: 250,
+    baseSpeedKmh: 282,
+    maxSpeedKmh: 325,
     baseAccelSec: 3.2,
     maxAccelSec: 2.42,
     baseHandlingG: 1.32,
     maxHandlingG: 1.5,
-    baseNitroKmh: 32,
-    maxNitroKmh: 45,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 240000,
     priceTokens: 780,
     starter: false,
@@ -168,14 +168,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1640,
     maxRank: 1880,
-    baseSpeedKmh: 224,
-    maxSpeedKmh: 262,
+    baseSpeedKmh: 322,
+    maxSpeedKmh: 366,
     baseAccelSec: 2.85,
     maxAccelSec: 2.2,
     baseHandlingG: 1.36,
     maxHandlingG: 1.54,
-    baseNitroKmh: 34,
-    maxNitroKmh: 47,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 420000,
     priceTokens: 1250,
     starter: false,
@@ -198,14 +198,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1685,
     maxRank: 1920,
-    baseSpeedKmh: 228,
-    maxSpeedKmh: 268,
+    baseSpeedKmh: 330,
+    maxSpeedKmh: 374,
     baseAccelSec: 2.7,
     maxAccelSec: 2.08,
     baseHandlingG: 1.38,
     maxHandlingG: 1.56,
-    baseNitroKmh: 35,
-    maxNitroKmh: 48,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 560000,
     priceTokens: 1600,
     starter: false,
@@ -228,14 +228,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1720,
     maxRank: 1960,
-    baseSpeedKmh: 234,
-    maxSpeedKmh: 274,
+    baseSpeedKmh: 338,
+    maxSpeedKmh: 382,
     baseAccelSec: 2.55,
     maxAccelSec: 1.98,
     baseHandlingG: 1.4,
     maxHandlingG: 1.58,
-    baseNitroKmh: 36,
-    maxNitroKmh: 49,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 750000,
     priceTokens: 2100,
     starter: false,
@@ -258,14 +258,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1770,
     maxRank: 2010,
-    baseSpeedKmh: 238,
-    maxSpeedKmh: 278,
+    baseSpeedKmh: 346,
+    maxSpeedKmh: 391,
     baseAccelSec: 2.45,
     maxAccelSec: 1.92,
     baseHandlingG: 1.42,
     maxHandlingG: 1.6,
-    baseNitroKmh: 37,
-    maxNitroKmh: 50,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 920000,
     priceTokens: 2500,
     starter: false,
@@ -288,14 +288,14 @@ export const CAR_ROSTER = [
     maxLevel: 5,
     baseRank: 1820,
     maxRank: 2080,
-    baseSpeedKmh: 240,
-    maxSpeedKmh: 280,
+    baseSpeedKmh: 355,
+    maxSpeedKmh: 400,
     baseAccelSec: 2.35,
     maxAccelSec: 1.85,
     baseHandlingG: 1.45,
     maxHandlingG: 1.64,
-    baseNitroKmh: 38,
-    maxNitroKmh: 52,
+    baseNitroKmh: 30,
+    maxNitroKmh: 30,
     priceCredits: 1250000,
     priceTokens: 3200,
     starter: false,
@@ -419,16 +419,16 @@ export const UPGRADE_CATEGORIES = [
   {
     key: "engine",
     label: "TOP SPEED",
-    subtitle: "Twin-Turbo ECU & Final Drive",
+    subtitle: "Twin-Turbo ECU & Final Drive (+70% Vmax)",
     unit: "km/h",
     proStage5Note: "Stage 5 Pro Vmax Calibration",
   },
   {
     key: "brakes",
     label: "ACCELERATION",
-    subtitle: "Launch Control & Lightweight Flywheel",
+    subtitle: "Engine Power, Launch & +30% Vmax",
     unit: "s",
-    proStage5Note: "Stage 5 Pro Launch Mapping",
+    proStage5Note: "Stage 5 Pro Engine & Launch Mapping",
   },
   {
     key: "tires",
@@ -440,7 +440,7 @@ export const UPGRADE_CATEGORIES = [
   {
     key: "nitro",
     label: "NITRO",
-    subtitle: "Plasma N2O Injectors & Drift Charge",
+    subtitle: "Flat +30 km/h Plasma Boost & Drift Charge",
     unit: "km/h",
     proStage5Note: "Stage 5 Pro Shockwave Boost",
   },
@@ -543,17 +543,21 @@ export function computeCarStats(carOrId, upgrades) {
   const nit = Math.max(0, Math.min(denom, Number(u.nitro) || 0)) / denom;
   const avg = (eng + tir + brk + nit) * 0.25;
 
-  const topSpeedKmh = Math.min(car.maxSpeedKmh, Math.min(280, Math.round(car.baseSpeedKmh + (car.maxSpeedKmh - car.baseSpeedKmh) * eng)));
+  const topSpeedGain = Math.max(0, (car.maxSpeedKmh || 0) - (car.baseSpeedKmh || 0));
+  const topSpeedKmh = Math.min(
+    car.maxSpeedKmh,
+    Math.round(car.baseSpeedKmh + topSpeedGain * (0.70 * eng + 0.30 * brk))
+  );
   const accelFactor = fiveStage ? (brk * 0.78 + eng * 0.22) : (eng * 0.65 + brk * 0.35);
   const accelSec = Number((car.baseAccelSec - (car.baseAccelSec - car.maxAccelSec) * accelFactor).toFixed(2));
   const handlingFactor = fiveStage ? tir : (tir * 0.7 + brk * 0.3);
   const handlingG = Number((car.baseHandlingG + (car.maxHandlingG - car.baseHandlingG) * handlingFactor).toFixed(2));
-  const nitroBonusKmh = Math.round(car.baseNitroKmh + (car.maxNitroKmh - car.baseNitroKmh) * nit);
+  const nitroBonusKmh = 30;
   const currentRank = Math.round(car.baseRank + (car.maxRank - car.baseRank) * avg);
   const stageInfo = computeCarStage(u);
 
-  const speedPct = Math.round(clamp01((topSpeedKmh - 120) / 165) * 100);
-  const maxSpeedPct = Math.round(clamp01((car.maxSpeedKmh - 120) / 165) * 100);
+  const speedPct = Math.round(clamp01((topSpeedKmh - 170) / 235) * 100);
+  const maxSpeedPct = Math.round(clamp01((car.maxSpeedKmh - 170) / 235) * 100);
 
   const accelPct = Math.round(clamp01((7.2 - accelSec) / 5.4) * 100);
   const maxAccelPct = Math.round(clamp01((7.2 - car.maxAccelSec) / 5.4) * 100);
@@ -561,8 +565,8 @@ export function computeCarStats(carOrId, upgrades) {
   const handlingPct = Math.round(clamp01((handlingG - 0.72) / 0.94) * 100);
   const maxHandlingPct = Math.round(clamp01((car.maxHandlingG - 0.72) / 0.94) * 100);
 
-  const nitroPct = Math.round(clamp01((nitroBonusKmh - 6) / 48) * 100);
-  const maxNitroPct = Math.round(clamp01((car.maxNitroKmh - 6) / 48) * 100);
+  const nitroPct = Math.round(clamp01((nitroBonusKmh - 6) / 36) * 100);
+  const maxNitroPct = Math.round(clamp01((30 - 6) / 36) * 100);
 
   const rankPct = Math.round(clamp01((currentRank - 850) / (car.maxRank - 850 + 1e-6)) * 100);
 

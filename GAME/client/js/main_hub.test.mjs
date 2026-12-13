@@ -15,21 +15,22 @@ import {
 
 const ROOT = path.resolve(import.meta.dirname, "..");
 
-test("10-car real-world roster satisfies speed band (180..240 stock -> <=280 max) and dual pricing", () => {
+test("10-car real-world roster satisfies speed band (205..355 stock -> <=400 max) and dual pricing", () => {
   assert.equal(CAR_ROSTER.length, 10);
   const starter = getCarById(DEFAULT_STARTER_CAR_ID);
   assert.equal(starter.id, "dodge-dart-gt");
-  assert.equal(starter.baseSpeedKmh, 180);
+  assert.equal(starter.baseSpeedKmh, 205);
+  assert.equal(starter.maxSpeedKmh, 245);
   assert.equal(starter.starter, true);
 
   const topCar = CAR_ROSTER[CAR_ROSTER.length - 1];
   assert.equal(topCar.id, "bugatti-bolide");
-  assert.equal(topCar.baseSpeedKmh, 240);
-  assert.equal(topCar.maxSpeedKmh, 280);
+  assert.equal(topCar.baseSpeedKmh, 355);
+  assert.equal(topCar.maxSpeedKmh, 400);
 
   for (const car of CAR_ROSTER) {
-    assert.ok(car.baseSpeedKmh >= 180 && car.baseSpeedKmh <= 240, `${car.id} baseSpeed out of range`);
-    assert.ok(car.maxSpeedKmh <= 280 && car.maxSpeedKmh > car.baseSpeedKmh, `${car.id} maxSpeed out of range`);
+    assert.ok(car.baseSpeedKmh >= 205 && car.baseSpeedKmh <= 355, `${car.id} baseSpeed out of range`);
+    assert.ok(car.maxSpeedKmh <= 400 && car.maxSpeedKmh > car.baseSpeedKmh, `${car.id} maxSpeed out of range`);
     if (!car.starter) {
       assert.ok(car.priceCredits > 0, `${car.id} must have Credit price`);
       assert.ok(car.priceTokens > 0, `${car.id} must have Rare Token price`);
@@ -40,11 +41,16 @@ test("10-car real-world roster satisfies speed band (180..240 stock -> <=280 max
   }
 });
 
-test("computeCarStats scales smoothly from stock to max upgrades without exceeding 280 km/h", () => {
-  const stock = computeCarStats("bugatti-bolide", { engine: 0, tires: 0, brakes: 0, nitro: 0 });
-  const maxed = computeCarStats("bugatti-bolide", { engine: 3, tires: 3, brakes: 3, nitro: 3 });
-  assert.equal(stock.topSpeedKmh, 240);
-  assert.equal(maxed.topSpeedKmh, 280);
+test("computeCarStats scales smoothly from stock to max upgrades up to 400 km/h with 70/30 TopSpeed+Engine blend", () => {
+  const stock = computeCarStats("bugatti-bolide", { engine: 0, tires: 0, brakes: 0, nitro: 0, stageVersion: 5 });
+  const onlyTopSpeed = computeCarStats("bugatti-bolide", { engine: 5, tires: 0, brakes: 0, nitro: 0, stageVersion: 5 });
+  const onlyEngine = computeCarStats("bugatti-bolide", { engine: 0, tires: 0, brakes: 5, nitro: 0, stageVersion: 5 });
+  const maxed = computeCarStats("bugatti-bolide", { engine: 5, tires: 5, brakes: 5, nitro: 5, stageVersion: 5 });
+  assert.equal(stock.topSpeedKmh, 355);
+  assert.ok(onlyTopSpeed.topSpeedKmh > stock.topSpeedKmh && onlyTopSpeed.topSpeedKmh < 400);
+  assert.ok(onlyEngine.topSpeedKmh > stock.topSpeedKmh && onlyEngine.topSpeedKmh < onlyTopSpeed.topSpeedKmh);
+  assert.equal(maxed.topSpeedKmh, 400);
+  assert.equal(maxed.nitroBonusKmh, 30);
   assert.ok(maxed.currentRank > stock.currentRank);
   assert.equal(maxed.currentRank, maxed.maxRank);
   assert.ok(maxed.accelSec < stock.accelSec);

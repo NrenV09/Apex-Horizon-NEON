@@ -200,17 +200,17 @@ test("Session 13 — Real-world acceleration (Porsche 911 default 0-100 in ~3.4s
   assert.ok(steerCar.steer < -0.35, `Positive analog steerAxis turns right cleanly (steer=${steerCar.steer.toFixed(3)})`);
   assert.ok(steerCar.yaw < initialYaw - 0.02, "Vehicle yaw rotates clockwise under positive touch steerAxis");
 
-  // Top-speed equilibrium (< 220 normal, < 250 with Nitro) & real-world 0-100 km/h across ALL 7 vehicles
+  // Top-speed equilibrium (205..355 stock -> 245..400 max, +30 km/h Nitro) & real-world 0-100 km/h across ALL 7 vehicles
   const expectedRanges = {
-    "porsche-911": [2.9, 4.1, 195, 220],
-    "apex-v10": [2.4, 3.6, 200, 220],
-    "valkyrie-gt": [2.3, 3.5, 198, 220],
-    "touge-rx": [2.9, 4.5, 185, 220],
-    "solaris-ev": [1.8, 2.7, 204, 220],
-    "raiden-rally": [2.4, 3.6, 190, 220],
-    "titan-v12": [2.1, 3.3, 208, 220],
+    "porsche-911": [2.9, 4.3, 279, 283, 325],
+    "apex-v10": [2.2, 3.6, 295, 299, 342],
+    "valkyrie-gt": [2.1, 3.5, 319, 323, 366],
+    "touge-rx": [2.9, 4.7, 202, 206, 245],
+    "solaris-ev": [1.8, 2.9, 335, 339, 382],
+    "raiden-rally": [2.4, 3.9, 272, 276, 318],
+    "titan-v12": [2.0, 3.5, 352, 356, 400],
   };
-  for (const [vKey, [minSec, maxSec, minTopKmh, maxNormalLimitKmh]] of Object.entries(expectedRanges)) {
+  for (const [vKey, [minSec, maxSec, minTopKmh, maxStockLimitKmh, targetMaxKmh]] of Object.entries(expectedRanges)) {
     const vCar = physicsMod.createPlayerVehicle(straightTrack, carModels, vKey, tuningModels, "balanced");
     let vT100 = null;
     for (let i = 1; i <= 2400; i++) {
@@ -222,24 +222,22 @@ test("Session 13 — Real-world acceleration (Porsche 911 default 0-100 in ~3.4s
       `${vKey} 0-100 km/h should be within [${minSec}, ${maxSec}]s (got ${vT100}s)`
     );
     assert.ok(
-      vCar.speedKmh >= minTopKmh && vCar.speedKmh < maxNormalLimitKmh,
-      `${vKey} normal top speed must sit in [${minTopKmh}, ${maxNormalLimitKmh}) km/h (got ${vCar.speedKmh.toFixed(1)})`
+      vCar.speedKmh >= minTopKmh && vCar.speedKmh <= maxStockLimitKmh,
+      `${vKey} normal stock top speed must sit in [${minTopKmh}, ${maxStockLimitKmh}] km/h (got ${vCar.speedKmh.toFixed(1)})`
     );
 
-    // Also verify full upgrades + Top Speed tune + Shockwave Nitro never reaches 220 (normal) or 250 (nitro)
+    // Also verify full upgrades reach exact maxKmh (<= 400) on gas and maxKmh + 30 (<= 430) with Nitro
     const vMaxNormal = physicsMod.createPlayerVehicle(straightTrack, carModels, vKey, tuningModels, "topspeed");
-    physicsMod.setUpgrades(vMaxNormal, { engine: 3, tires: 3, brakes: 3, nitro: 3 });
-    physicsMod.setProTune(vMaxNormal, { finalDrive: 1.18, aeroDownforce: 0.0 });
+    physicsMod.setUpgrades(vMaxNormal, { engine: 5, tires: 5, brakes: 5, nitro: 5, stageVersion: 5 });
     const vMaxNitro = physicsMod.createPlayerVehicle(straightTrack, carModels, vKey, tuningModels, "topspeed");
-    physicsMod.setUpgrades(vMaxNitro, { engine: 3, tires: 3, brakes: 3, nitro: 3 });
-    physicsMod.setProTune(vMaxNitro, { finalDrive: 1.18, aeroDownforce: 0.0 });
+    physicsMod.setUpgrades(vMaxNitro, { engine: 5, tires: 5, brakes: 5, nitro: 5, stageVersion: 5 });
     for (let i = 0; i < 1800; i++) {
       vMaxNitro.nitro = 100;
       physicsMod.stepPlayerVehicle(vMaxNormal, { throttle: 1 }, straightTrack, 0.02, "clear", false, []);
       physicsMod.stepPlayerVehicle(vMaxNitro, { throttle: 1, nitro: true, nitroShockwave: true }, straightTrack, 0.02, "clear", false, []);
     }
-    assert.ok(vMaxNormal.speedKmh < 220, `${vKey} maxed normal top speed must stay < 220 km/h (got ${vMaxNormal.speedKmh.toFixed(2)})`);
-    assert.ok(vMaxNitro.speedKmh < 250, `${vKey} maxed Nitro top speed must stay < 250 km/h (got ${vMaxNitro.speedKmh.toFixed(2)})`);
+    assert.ok(Math.abs(vMaxNormal.speedKmh - targetMaxKmh) < 2.5 && vMaxNormal.speedKmh <= 400.5, `${vKey} maxed normal top speed must hit ~${targetMaxKmh} km/h (got ${vMaxNormal.speedKmh.toFixed(2)})`);
+    assert.ok(Math.abs(vMaxNitro.speedKmh - (targetMaxKmh + 30)) < 2.5 && vMaxNitro.speedKmh <= 430.5, `${vKey} maxed Nitro top speed must hit ~${targetMaxKmh + 30} km/h (got ${vMaxNitro.speedKmh.toFixed(2)})`);
   }
 
   // Verify AI rivals accelerate realistically from 0 m/s using their real vehicle specs
@@ -470,7 +468,7 @@ test("Drift telemetry, steering self-centering & fixed-timestep 120Hz stability 
     );
   }
   assert.ok(Number.isFinite(fastCar.x) && Number.isFinite(fastCar.y) && Number.isFinite(fastCar.z), "Positions stay finite at max Nitro speed");
-  assert.ok(fastCar.speedKmh > 225 && fastCar.speedKmh < 250, `Car sustains Nitro pace strictly < 250 km/h under 120Hz fixed steps (got ${fastCar.speedKmh.toFixed(1)} km/h)`);
+  assert.ok(fastCar.speedKmh > 260 && fastCar.speedKmh <= 385.5, `Car sustains Nitro pace smoothly <= 385 km/h under 120Hz fixed steps (got ${fastCar.speedKmh.toFixed(1)} km/h)`);
   assert.ok(Math.abs(fastCar.lateralOffset) <= track.RAIL_LIMIT + 0.05, "No barrier tunneling at high speed");
 });
 

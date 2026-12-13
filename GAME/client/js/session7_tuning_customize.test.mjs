@@ -45,7 +45,7 @@ test("Session 7 — 5-stage upgrade catalog scales Rank & Top Speed cleanly up t
 
     assert.equal(maxed.stage, 5, `${car.id} maxed should be Stage 5`);
     assert.equal(maxed.currentRank, car.maxRank);
-    assert.equal(maxed.topSpeedKmh, Math.min(280, car.maxSpeedKmh));
+    assert.equal(maxed.topSpeedKmh, car.maxSpeedKmh);
     assert.equal(maxed.accelSec, car.maxAccelSec);
     assert.equal(maxed.handlingG, car.maxHandlingG);
     assert.equal(maxed.nitroBonusKmh, car.maxNitroKmh);

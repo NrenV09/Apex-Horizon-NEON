@@ -1506,35 +1506,115 @@ input:focus-visible {
 
 .mp-loading-banner {
   position: fixed;
-  top: 40%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  width: min(440px, 88vw);
-  padding: 18px 22px;
-  background: rgba(7, 16, 36, 0.88);
-  border: 1px solid rgba(125, 211, 252, 0.28);
-  border-radius: 12px;
-  text-align: center;
-  z-index: 32;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(10, 28, 66, 0.86) 0%, rgba(4, 10, 26, 0.95) 68%, rgba(2, 6, 16, 0.98) 100%),
+    repeating-linear-gradient(-22deg, rgba(255, 255, 255, 0.018) 0 10px, transparent 10px 26px);
+  z-index: 55;
   pointer-events: none;
-  box-shadow: 0 18px 42px rgba(2, 6, 18, 0.38);
+}
+
+.mp-loading-card {
+  width: min(620px, 92vw);
+  padding: 26px 32px;
+  background: linear-gradient(135deg, rgba(7, 19, 44, 0.96) 0%, rgba(12, 28, 60, 0.92) 60%, rgba(20, 14, 44, 0.95) 100%);
+  border: 1.5px solid rgba(56, 189, 248, 0.44);
+  border-left: 5px solid #22d3ee;
+  border-right: 4px solid #f43f5e;
+  border-radius: 6px;
+  transform: skewX(-8deg);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 36px rgba(34, 211, 238, 0.16);
+}
+
+.mp-loading-unskew {
+  transform: skewX(8deg);
+  text-align: left;
+}
+
+.mp-loading-head-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .mp-loading-kicker {
   font-family: var(--font-display);
   font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.22em;
-  color: #7dd3fc;
+  font-weight: 800;
+  letter-spacing: 0.24em;
+  color: #38bdf8;
   text-transform: uppercase;
-  margin-bottom: 4px;
+}
+
+.mp-loading-len-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 3px;
+  background: rgba(34, 211, 238, 0.16);
+  border: 1px solid rgba(103, 232, 249, 0.5);
+  font-family: var(--font-display);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: #a5f3fc;
+}
+
+.mp-loading-track-name {
+  font-family: var(--font-display);
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 800;
+  line-height: 1.08;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-transform: uppercase;
+  text-shadow: 0 3px 16px rgba(0, 0, 0, 0.55);
+}
+
+.mp-loading-track-sub {
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  color: rgba(186, 230, 253, 0.85);
+  text-transform: uppercase;
+}
+
+.mp-loading-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.mp-loading-spinner {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(56, 189, 248, 0.24);
+  border-top-color: #22d3ee;
+  border-right-color: #f43f5e;
+  animation: mpSpin 0.8s linear infinite;
+}
+
+@keyframes mpSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .mp-loading-title {
   font-family: var(--font-display);
-  font-size: 20px;
+  font-size: 15px;
   font-weight: 700;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.1em;
   color: #f8fafc;
   text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
   text-transform: uppercase;
@@ -1542,34 +1622,41 @@ input:focus-visible {
 
 .mp-loading-sub {
   margin-top: 4px;
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  color: rgba(226, 232, 240, 0.85);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: rgba(226, 232, 240, 0.82);
   text-transform: uppercase;
 }
 
 .mp-loading-bar {
-  margin: 12px auto 10px;
-  height: 5px;
+  margin: 12px 0 10px;
+  height: 7px;
   width: 100%;
-  border-radius: 999px;
+  border-radius: 2px;
   background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(125, 211, 252, 0.18);
   overflow: hidden;
 }
 
 .mp-loading-bar-fill {
   height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, #38bdf8, #22d3ee);
-  transition: width 180ms ease-out;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #0ea5e9 0%, #22d3ee 65%, #f43f5e 100%);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.55);
+  transition: width 160ms ease-out;
 }
 
 .mp-loading-players {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 6px;
+  margin-top: 8px;
+}
+
+.mp-loading-players.hidden {
+  display: none;
 }
 
 .mp-load-chip {
@@ -1577,7 +1664,7 @@ input:focus-visible {
   align-items: center;
   gap: 6px;
   padding: 4px 10px;
-  border-radius: 999px;
+  border-radius: 3px;
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.06em;

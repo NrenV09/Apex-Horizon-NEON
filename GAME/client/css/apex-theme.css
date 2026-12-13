@@ -6449,6 +6449,18 @@ body.gfx-dodo .ah-set-screen {
   display: none;
 }
 
+.ah-rival-tag.is-mp-name-only {
+  gap: 0;
+  padding: 4px 12px;
+}
+
+.ah-rival-tag.is-mp-name-only .ah-rtag-pos,
+.ah-rival-tag.is-mp-name-only .ah-rtag-lvl,
+.ah-rival-tag.is-mp-name-only .ah-rtag-class,
+.ah-rival-tag.is-mp-name-only .ah-rtag-dist {
+  display: none;
+}
+
 body[data-gfx-preset="dodo"] .ah-rival-tag,
 body[data-gfx-preset="low"] .ah-rival-tag {
   box-shadow: none;

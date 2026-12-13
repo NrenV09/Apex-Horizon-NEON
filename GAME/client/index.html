@@ -206,13 +206,25 @@
 
       <div id="countdown-banner" class="countdown-banner hidden" aria-live="assertive">3</div>
       <div id="mp-loading-banner" class="mp-loading-banner hidden" role="status" aria-live="polite">
-        <div class="mp-loading-kicker">MULTIPLAYER SYNC</div>
-        <div id="mp-loading-title" class="mp-loading-title">WAITING FOR PLAYERS TO LOAD MAP</div>
-        <div id="mp-loading-sub" class="mp-loading-sub">SYNCING TRACK · 0 / 0 READY</div>
-        <div class="mp-loading-bar">
-          <div id="mp-loading-bar-fill" class="mp-loading-bar-fill" style="width: 0%"></div>
+        <div class="mp-loading-card">
+          <div class="mp-loading-unskew">
+            <div class="mp-loading-head-row">
+              <span id="mp-loading-kicker" class="mp-loading-kicker">MULTIPLAYER SYNC</span>
+              <span id="mp-loading-track-len" class="mp-loading-len-pill">5.0 KM</span>
+            </div>
+            <div id="mp-loading-track-name" class="mp-loading-track-name">ICELANDIC VOLCANIC GLACIER CIRCUIT</div>
+            <div id="mp-loading-track-sub" class="mp-loading-track-sub">HARBOR · GEOTHERMAL PLANT · LAVA CHASM · GLACIER CAVERN</div>
+            <div class="mp-loading-status-row">
+              <span class="mp-loading-spinner" aria-hidden="true"></span>
+              <div id="mp-loading-title" class="mp-loading-title">WAITING FOR PLAYERS TO LOAD MAP</div>
+            </div>
+            <div id="mp-loading-sub" class="mp-loading-sub">GENERATING TRACK &amp; TEXTURES...</div>
+            <div class="mp-loading-bar">
+              <div id="mp-loading-bar-fill" class="mp-loading-bar-fill" style="width: 0%"></div>
+            </div>
+            <div id="mp-loading-players" class="mp-loading-players"></div>
+          </div>
         </div>
-        <div id="mp-loading-players" class="mp-loading-players"></div>
       </div>
       <div id="wreck-banner" class="wreck-banner hidden" aria-live="assertive">WRECKED</div>
 

@@ -1290,7 +1290,7 @@ function createSculptedTerrainGeometry(width, depth, centerX, centerZ, baseTopY,
   return geo;
 }
 
-function buildShoulderEmbankmentGeometry(samples, roadHalfW, side, checkPts, mlTopY, mlDef, heightfield) {
+function buildShoulderEmbankmentGeometry(samples, roadHalfW, side, checkPts, mlTopY, mlDef, heightfield, skipSegmentFn = null) {
   const nS = samples.length;
   const positions = [];
   const uvs = [];
@@ -1333,6 +1333,7 @@ function buildShoulderEmbankmentGeometry(samples, roadHalfW, side, checkPts, mlT
   }
 
   for (let i = 0; i < nS; i++) {
+    if (skipSegmentFn && (skipSegmentFn(samples[i % nS], i) || skipSegmentFn(samples[(i + 1) % nS], (i + 1) % nS))) continue;
     const r0 = i * 3;
     const r1 = (i + 1) * 3;
     indices.push(r0, r0 + 1, r1, r0 + 1, r1 + 1, r1);
@@ -2374,7 +2375,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     }
 
     for (let i = 0; i < nS; i++) {
-      if (skipSegmentFn && skipSegmentFn(samples[i % nS], i)) continue;
+      if (skipSegmentFn && (skipSegmentFn(samples[i % nS], i) || skipSegmentFn(samples[(i + 1) % nS], (i + 1) % nS))) continue;
       const a = i * 2;
       const b = a + 1;
       const c = a + 2;
@@ -2448,7 +2449,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     }
 
     for (let i = 0; i < nS - 1; i++) {
-      if (skipSegmentFn && skipSegmentFn(samples[i], i)) continue;
+      if (skipSegmentFn && (skipSegmentFn(samples[i], i) || skipSegmentFn(samples[i + 1], i + 1))) continue;
       const a = i * 2;
       const b = a + 1;
       const c = a + 2;
@@ -2482,15 +2483,30 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     const faceNormals = [];
     let perimeter = 0;
     const vCoords = [0];
+    let profCenterD = 0;
+    let profCenterY = 0;
+    let profMinY = Infinity;
     for (let k = 0; k < nP; k++) {
       const p0 = profile[k];
       const p1 = profile[(k + 1) % nP];
+      profCenterD += p0[0];
+      profCenterY += p0[1];
+      if (p0[1] < profMinY) profMinY = p0[1];
       const dd = p1[0] - p0[0];
       const dy = p1[1] - p0[1];
       const segL = Math.hypot(dd, dy) || 1;
       faceNormals.push([-dy / segL, dd / segL]);
       perimeter += segL;
       vCoords.push(perimeter);
+    }
+    profCenterD /= nP || 1;
+    profCenterY /= nP || 1;
+
+    const segKept = new Array(segCount);
+    for (let i = 0; i < segCount; i++) {
+      const sA = samples[i % nS];
+      const sB = samples[(i + 1) % nS];
+      segKept[i] = !(skipSegmentFn && (skipSegmentFn(sA, i) || skipSegmentFn(sB, (i + 1) % nS)));
     }
 
     let vertBase = 0;
@@ -2523,7 +2539,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       }
 
       for (let i = 0; i < segCount; i++) {
-        if (skipSegmentFn && skipSegmentFn(samples[i % nS], i)) continue;
+        if (!segKept[i]) continue;
         const a = vertBase + i * 2;
         const b = a + 1;
         const c = a + 2;
@@ -2535,6 +2551,106 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         }
       }
       vertBase += vertCountPerFace * 2;
+    }
+
+    // Add smooth tapered, flared crash-cushion end-caps at every open rail boundary
+    if (nP >= 3 && segCount > 1) {
+      const hasAnySkip = segKept.some((kept) => !kept) || !closed;
+      if (hasAnySkip) {
+        const appendTaperCap = (edgeSample, dir) => {
+          const bankSin = Math.sin(edgeSample.bankAngle || 0);
+          const capLen = 1.15;
+          const flareOut = 0.42;
+          const ty = edgeSample.ty || 0;
+          const baseV = positions.length / 3;
+          const ringSteps = [
+            { t: 0.0, scale: 1.0, yDrop: 0.0 },
+            { t: 0.55, scale: 0.58, yDrop: profCenterY > 0.35 ? 0.10 : 0.0 },
+            { t: 1.0, scale: 0.16, yDrop: profCenterY > 0.35 ? 0.22 : 0.0 },
+          ];
+          // Emit 3 cross-section rings of nP vertices
+          for (let ri = 0; ri < ringSteps.length; ri++) {
+            const st = ringSteps[ri];
+            const distAlong = dir * st.t * capLen;
+            const flareD = st.t * flareOut;
+            const cx = edgeSample.x + edgeSample.tx * distAlong;
+            const cy = edgeSample.y + ty * distAlong;
+            const cz = edgeSample.z + edgeSample.tz * distAlong;
+            for (let k = 0; k < nP; k++) {
+              const p = profile[k];
+              const dLocal = profCenterD + (p[0] - profCenterD) * st.scale + flareD;
+              const yLocal = Math.max(profMinY, (profCenterY - st.yDrop) + (p[1] - profCenterY) * st.scale);
+              const lat = (railOffset + dLocal) * side;
+              const wx = cx + edgeSample.rx * lat;
+              const wy = cy + bankSin * lat + yLocal;
+              const wz = cz + edgeSample.rz * lat;
+              const [nOut, nY] = faceNormals[k];
+              const nx = edgeSample.rx * side * nOut;
+              const nz = edgeSample.rz * side * nOut;
+              positions.push(wx, wy, wz);
+              normals.push(nx, nY, nz);
+              uvs.push(st.t * 0.5, vCoords[k] / (perimeter || 1));
+            }
+          }
+          // Tip closure center vertex
+          const tipLat = (railOffset + profCenterD + flareOut) * side;
+          const tipCx = edgeSample.x + edgeSample.tx * (dir * (capLen + 0.12));
+          const tipCy = edgeSample.y + ty * (dir * (capLen + 0.12));
+          const tipCz = edgeSample.z + edgeSample.tz * (dir * (capLen + 0.12));
+          const tipIdx = positions.length / 3;
+          positions.push(
+            tipCx + edgeSample.rx * tipLat,
+            tipCy + bankSin * tipLat + Math.max(profMinY, profCenterY - (profCenterY > 0.35 ? 0.22 : 0.0)),
+            tipCz + edgeSample.rz * tipLat
+          );
+          normals.push(edgeSample.tx * dir, ty * dir, edgeSample.tz * dir);
+          uvs.push(0.5, 0.5);
+
+          // Connect rings 0->1 and 1->2
+          for (let ri = 0; ri < ringSteps.length - 1; ri++) {
+            const rA = baseV + ri * nP;
+            const rB = baseV + (ri + 1) * nP;
+            for (let k = 0; k < nP; k++) {
+              const kNext = (k + 1) % nP;
+              const a = dir > 0 ? (rA + k) : (rB + k);
+              const b = dir > 0 ? (rA + kNext) : (rB + kNext);
+              const c = dir > 0 ? (rB + k) : (rA + k);
+              const d = dir > 0 ? (rB + kNext) : (rA + kNext);
+              if (side > 0) {
+                indices.push(a, b, c, b, d, c);
+              } else {
+                indices.push(a, c, b, b, c, d);
+              }
+            }
+          }
+          // Seal final ring to tip vertex
+          const lastRing = baseV + (ringSteps.length - 1) * nP;
+          for (let k = 0; k < nP; k++) {
+            const kNext = (k + 1) % nP;
+            const pA = lastRing + k;
+            const pB = lastRing + kNext;
+            if (dir > 0) {
+              if (side > 0) indices.push(pA, pB, tipIdx);
+              else indices.push(pA, tipIdx, pB);
+            } else {
+              if (side > 0) indices.push(tipIdx, pB, pA);
+              else indices.push(tipIdx, pA, pB);
+            }
+          }
+        };
+
+        for (let i = 0; i < segCount; i++) {
+          if (!segKept[i]) continue;
+          const hasPrev = i > 0 ? segKept[i - 1] : (closed ? segKept[segCount - 1] : false);
+          const hasNext = i < segCount - 1 ? segKept[i + 1] : (closed ? segKept[0] : false);
+          if (!hasPrev) {
+            appendTaperCap(samples[i % nS], -1);
+          }
+          if (!hasNext) {
+            appendTaperCap(samples[(i + 1) % nS], 1);
+          }
+        }
+      }
     }
 
     const geo = new THREE.BufferGeometry();
@@ -3360,6 +3476,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       const halfW = (br.roadHalfWidth || track.ROAD_HALF_WIDTH) + 1.35;
       const towerH = br.towerHeight || 26;
       const towerCol = new THREE.Color(br.towerColor || "#e11d48");
+      const skipBridgeL = (!br.branchId && track.isRailOpenAt) ? (s) => track.isRailOpenAt(s.u, -1) : null;
+      const skipBridgeR = (!br.branchId && track.isRailOpenAt) ? (s) => track.isRailOpenAt(s.u, 1) : null;
 
       // Structural underside box-girder deck so elevated bridges & spiral overpasses look solid from below
       const deckUnderGeo = buildOpenRibbonGeometry(bSamples, halfW, -0.58, 0.35, 0);
@@ -3540,8 +3658,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
             [0.10, -0.22],
             [0.10, -0.58],
           ];
-          const rbEdgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW + 0.25, -1, rbEdgeProfile, 0.4, false), rbCyanMat);
-          const rbEdgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW + 0.25, 1, rbEdgeProfile, 0.4, false), rbGoldMat);
+          const rbEdgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW + 0.25, -1, rbEdgeProfile, 0.4, false, skipBridgeL), rbCyanMat);
+          const rbEdgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW + 0.25, 1, rbEdgeProfile, 0.4, false, skipBridgeR), rbGoldMat);
           rbEdgeL.userData.disposeGeo = true;
           rbEdgeL.userData.disposeMat = true;
           rbEdgeR.userData.disposeGeo = true;
@@ -3563,7 +3681,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
               _m1.compose(_v1, _q1, _v2);
               rbTrussMatrices.push(_m1.clone());
 
-              if (i % 4 === 1) {
+              if (i % 4 === 1 && !(!br.branchId && track.isRailOpenAt && track.isRailOpenAt(s.u, side))) {
                 const pLat = (halfW - 0.15) * side;
                 const px = s.x + s.rx * pLat;
                 const pz = s.z + s.rz * pLat;
@@ -3756,8 +3874,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           [0.12, -0.18],
           [0.12, -0.62],
         ];
-        const edgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, underEdgeProfile, 0.4, false), lavaGlowEdgeMat);
-        const edgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, underEdgeProfile, 0.4, false), lavaGlowEdgeMat);
+        const edgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, underEdgeProfile, 0.4, false, skipBridgeL), lavaGlowEdgeMat);
+        const edgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, underEdgeProfile, 0.4, false, skipBridgeR), lavaGlowEdgeMat);
         edgeL.userData.disposeGeo = true;
         edgeL.userData.disposeMat = true;
         edgeR.userData.disposeGeo = true;
@@ -3964,6 +4082,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           const yaw = Math.atan2(s.tx, s.tz);
           _q1.setFromAxisAngle(_up, yaw);
           for (const side of [-1, 1]) {
+            if (!br.branchId && track.isRailOpenAt && track.isRailOpenAt(s.u, side)) continue;
             const lat = (halfW - 0.15) * side;
             const px = s.x + s.rx * lat;
             const pz = s.z + s.rz * lat;
@@ -4006,8 +4125,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           [0.08, -0.18],
           [0.08, -0.52],
         ];
-        const edgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, deckEdgeProfile, 0.4, false), stayCableMat);
-        const edgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, deckEdgeProfile, 0.4, false), stayCableMat);
+        const edgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, deckEdgeProfile, 0.4, false, skipBridgeL), stayCableMat);
+        const edgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, deckEdgeProfile, 0.4, false, skipBridgeR), stayCableMat);
         edgeL.userData.disposeGeo = true;
         edgeR.userData.disposeGeo = true;
         worldGroup.add(edgeL, edgeR);
@@ -4125,7 +4244,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
             _m1.compose(_v1, _q1, _v2);
             strutMats.push(_m1.clone());
 
-            if (i % 4 === 1) {
+            if (i % 4 === 1 && !(!br.branchId && track.isRailOpenAt && track.isRailOpenAt(s.u, side))) {
               const pLat = (halfW - 0.15) * side;
               const px = s.x + s.rx * pLat;
               const pz = s.z + s.rz * pLat;
@@ -4188,8 +4307,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           [0.08, -0.22],
           [0.08, -0.56],
         ];
-        const ddL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, ddEdgeProfile, 0.4, false), coolLedMat);
-        const ddR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, ddEdgeProfile, 0.4, false), sodiumLampMat);
+        const ddL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, ddEdgeProfile, 0.4, false, skipBridgeL), coolLedMat);
+        const ddR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, ddEdgeProfile, 0.4, false, skipBridgeR), sodiumLampMat);
         ddL.userData.disposeGeo = true;
         ddR.userData.disposeGeo = true;
         worldGroup.add(ddL, ddR);
@@ -4338,8 +4457,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           [0.08, -0.22],
           [0.08, -0.56],
         ];
-        const aeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, archEdgeProfile, 0.4, false), bridgeBeaconMat);
-        const aeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, archEdgeProfile, 0.4, false), bridgeBeaconMat);
+        const aeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, archEdgeProfile, 0.4, false, skipBridgeL), bridgeBeaconMat);
+        const aeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, archEdgeProfile, 0.4, false, skipBridgeR), bridgeBeaconMat);
         aeL.userData.disposeGeo = true;
         aeR.userData.disposeGeo = true;
         worldGroup.add(aeL, aeR);
@@ -4367,8 +4486,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           [0.12, -0.18],
           [0.12, -0.62],
         ];
-        const ceL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, crestEdgeProfile, 0.4, false), damCyanMat);
-        const ceR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, crestEdgeProfile, 0.4, false), damLampMat);
+        const ceL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, crestEdgeProfile, 0.4, false, skipBridgeL), damCyanMat);
+        const ceR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, crestEdgeProfile, 0.4, false, skipBridgeR), damLampMat);
         ceL.userData.disposeGeo = true;
         ceL.userData.disposeMat = true;
         ceR.userData.disposeGeo = true;
@@ -4382,8 +4501,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           [0.08, -0.22],
           [0.08, -0.58],
         ];
-        const edgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, edgeProfile, 0.4, false), accentMat);
-        const edgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, edgeProfile, 0.4, false), accentMat);
+        const edgeL = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, -1, edgeProfile, 0.4, false, skipBridgeL), accentMat);
+        const edgeR = new THREE.Mesh(buildGuardrailGeometry(bSamples, halfW, 1, edgeProfile, 0.4, false, skipBridgeR), accentMat);
         edgeL.userData.disposeGeo = true;
         edgeL.userData.disposeMat = true;
         edgeR.userData.disposeGeo = true;
@@ -4418,6 +4537,45 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     scRoadMat.polygonOffsetFactor = -1;
     scRoadMat.polygonOffsetUnits = -1;
 
+    const throatPostGeo = new THREE.BoxGeometry(0.24, 1.75, 0.24);
+    const throatCapGeo = new THREE.BoxGeometry(0.32, 0.28, 0.32);
+    const throatChevGeo = new THREE.ConeGeometry(0.28, 0.56, 3);
+    let throatGeoTagged = false;
+
+    const addThroatChevronPost = (sample, latOffset, isEntry, yawSpin = 0) => {
+      if (!sample) return;
+      const bankSin = Math.sin(sample.bankAngle || 0);
+      const px = sample.x + sample.rx * latOffset;
+      const py = sample.y + bankSin * latOffset;
+      const pz = sample.z + sample.rz * latOffset;
+      const yaw = Math.atan2(sample.tx, sample.tz) + yawSpin;
+      const matGlow = isEntry ? splitChevCyanMat : splitChevAmberMat;
+
+      const postGrp = new THREE.Group();
+      const post = new THREE.Mesh(throatPostGeo, railPostMat);
+      post.position.set(0, 0.875, 0);
+      const cap = new THREE.Mesh(throatCapGeo, matGlow);
+      cap.position.set(0, 1.82, 0);
+      const chevLow = new THREE.Mesh(throatChevGeo, matGlow);
+      chevLow.position.set(0, 1.05, 0);
+      chevLow.rotation.set(Math.PI * 0.5, 0, 0);
+      const chevHigh = new THREE.Mesh(throatChevGeo, matGlow);
+      chevHigh.position.set(0, 1.46, 0);
+      chevHigh.rotation.set(Math.PI * 0.5, 0, 0);
+      if (!throatGeoTagged) {
+        post.userData.disposeGeo = true;
+        cap.userData.disposeGeo = true;
+        chevLow.userData.disposeGeo = true;
+        throatGeoTagged = true;
+      }
+      postGrp.add(post, cap, chevLow, chevHigh);
+      postGrp.position.set(px, py, pz);
+      postGrp.rotation.y = yaw;
+      worldGroup.add(postGrp);
+    };
+
+    const mainRailOff = typeof track.RAIL_OFFSET === "number" ? track.RAIL_OFFSET : ((track.ROAD_HALF_WIDTH || 10.0) + 2.15);
+
     let disposedScRoadMat = false;
     for (let si = 0; si < shortcuts.length; si++) {
       const sc = shortcuts[si];
@@ -4426,9 +4584,14 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       const scRoadW = sc.ROAD_HALF_WIDTH || 7.4;
       const scRailOffset = sc.RAIL_OFFSET || (scRoadW + 1.65);
       const innerSide = -sc.side;
+      const outerSide = sc.side;
       const skipInnerThroat = (s) => (s.frac <= sc.innerOpenEntryFrac || s.frac >= sc.innerOpenExitFrac);
+      const skipOuterThroat = (s) => (
+        s.frac <= (sc.outerOpenEntryFrac || 0) ||
+        s.frac >= (sc.outerOpenExitFrac || 1)
+      );
 
-      // 1. Shortcut Asphalt Ribbon & Curbs (polygonOffset prevents road seam z-fighting; inner curb opens cleanly at throats)
+      // 1. Shortcut Asphalt Ribbon & Curbs (polygonOffset prevents road seam z-fighting; inner & outer curbs open cleanly at throats)
       const scRoadMesh = new THREE.Mesh(buildOpenRibbonGeometry(scSamples, scRoadW, 0.018, 0.42, 0), scRoadMat);
       scRoadMesh.receiveShadow = true;
       scRoadMesh.userData.disposeGeo = true;
@@ -4439,20 +4602,34 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       worldGroup.add(scRoadMesh);
 
       const scCurbL = new THREE.Mesh(
-        buildOpenRibbonGeometry(scSamples, scRoadW, 0.024, 0.42, -1, innerSide === -1 ? skipInnerThroat : null),
+        buildOpenRibbonGeometry(
+          scSamples,
+          scRoadW,
+          0.024,
+          0.42,
+          -1,
+          innerSide === -1 ? skipInnerThroat : skipOuterThroat
+        ),
         sharedCurbMat
       );
       const scCurbR = new THREE.Mesh(
-        buildOpenRibbonGeometry(scSamples, scRoadW, 0.024, 0.42, 1, innerSide === 1 ? skipInnerThroat : null),
+        buildOpenRibbonGeometry(
+          scSamples,
+          scRoadW,
+          0.024,
+          0.42,
+          1,
+          innerSide === 1 ? skipInnerThroat : skipOuterThroat
+        ),
         sharedCurbMat
       );
       scCurbL.userData.disposeGeo = true;
       scCurbR.userData.disposeGeo = true;
       worldGroup.add(scCurbL, scCurbR);
 
-      // 2. Shortcut Guardrails & Neon Strips (open on inner side at entry/exit diverge/merge throats!)
+      // 2. Shortcut Guardrails & Neon Strips (open on inner & overlapping outer shoulders at diverge/merge throats!)
       for (const side of [-1, 1]) {
-        const skipFn = (side === innerSide) ? skipInnerThroat : null;
+        const skipFn = (side === innerSide) ? skipInnerThroat : skipOuterThroat;
         const beam = new THREE.Mesh(buildGuardrailGeometry(scSamples, scRailOffset, side, wBeamProfile, 0.45, false, skipFn), railBeamMat);
         const topBar = new THREE.Mesh(buildGuardrailGeometry(scSamples, scRailOffset, side, topBarProfile, 0.45, false, skipFn), railPostMat);
         const strip = new THREE.Mesh(
@@ -4464,6 +4641,24 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         strip.userData.disposeGeo = true;
         worldGroup.add(beam, topBar, strip);
       }
+
+      // 2b. Illuminated Cyan (Diverge Entry) & Amber (Merge Exit) Chevron Posts framing every guardrail opening throat
+      if (typeof sc.entryOpenStartU === "number") {
+        addThroatChevronPost(track.sampleAtProgress(sc.entryOpenStartU), (mainRailOff + 0.35) * outerSide, true, 0);
+        addThroatChevronPost(track.sampleAtProgress(sc.entryOpenEndU), (mainRailOff + 0.35) * outerSide, true, 0);
+      }
+      if (typeof sc.exitOpenStartU === "number") {
+        addThroatChevronPost(track.sampleAtProgress(sc.exitOpenStartU), (mainRailOff + 0.35) * outerSide, false, Math.PI);
+        addThroatChevronPost(track.sampleAtProgress(sc.exitOpenEndU), (mainRailOff + 0.35) * outerSide, false, Math.PI);
+      }
+      const scEntryInnerPt = track.sampleBranchAtFrac ? track.sampleBranchAtFrac(sc, sc.innerOpenEntryFrac) : null;
+      const scExitInnerPt = track.sampleBranchAtFrac ? track.sampleBranchAtFrac(sc, sc.innerOpenExitFrac) : null;
+      const scEntryOuterPt = track.sampleBranchAtFrac && sc.outerOpenEntryFrac ? track.sampleBranchAtFrac(sc, sc.outerOpenEntryFrac) : null;
+      const scExitOuterPt = track.sampleBranchAtFrac && sc.outerOpenExitFrac ? track.sampleBranchAtFrac(sc, sc.outerOpenExitFrac) : null;
+      if (scEntryInnerPt) addThroatChevronPost(scEntryInnerPt, (scRailOffset + 0.35) * innerSide, true, 0);
+      if (scEntryOuterPt) addThroatChevronPost(scEntryOuterPt, (scRailOffset + 0.35) * outerSide, true, 0);
+      if (scExitInnerPt) addThroatChevronPost(scExitInnerPt, (scRailOffset + 0.35) * innerSide, false, Math.PI);
+      if (scExitOuterPt) addThroatChevronPost(scExitOuterPt, (scRailOffset + 0.35) * outerSide, false, Math.PI);
 
       // 3. Illuminated Cyan/Amber Directional Split-Chevron Gateways placed ONLY once both poles clear the main highway
       const spanW = scRoadW + 1.2;
@@ -5200,16 +5395,18 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         }
 
         // Cantilevered concrete viaduct brackets & glowing amber hazard beacons overlooking the harbor (+rx)
-        const harborLat = roadW + 2.2;
-        _v1.set(s.x + s.rx * harborLat, s.y - 4.2, s.z + s.rz * harborLat);
-        _v2.set(2.4, 8.8, 1.35);
-        _m1.compose(_v1, _q1, _v2);
-        bracketMatrices.push(_m1.clone());
+        if (!(track.isRailOpenAt && track.isRailOpenAt(s.u, 1))) {
+          const harborLat = roadW + 2.2;
+          _v1.set(s.x + s.rx * harborLat, s.y - 4.2, s.z + s.rz * harborLat);
+          _v2.set(2.4, 8.8, 1.35);
+          _m1.compose(_v1, _q1, _v2);
+          bracketMatrices.push(_m1.clone());
 
-        _v1.set(s.x + s.rx * (roadW + 2.45), s.y + 1.42, s.z + s.rz * (roadW + 2.45));
-        _v2.set(0.42, 0.42, 0.42);
-        _m1.compose(_v1, _q1, _v2);
-        beaconMatrices.push(_m1.clone());
+          _v1.set(s.x + s.rx * (roadW + 2.45), s.y + 1.42, s.z + s.rz * (roadW + 2.45));
+          _v2.set(0.42, 0.42, 0.42);
+          _m1.compose(_v1, _q1, _v2);
+          beaconMatrices.push(_m1.clone());
+        }
       }
 
       // Sculpted tapered & stratified sandstone mesa buttress geometry (reused across cliff viaduct & switchbacks)
@@ -5914,11 +6111,14 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         _q1.setFromAxisAngle(_up, yaw);
 
         // Right (+rx) side leads into Lower Yamate Underground Tunnel (Cyan), Left (-rx) stays on Upper Shuto Viaduct (Amber)
-        const latCyan = roadW + 1.85;
-        _v1.set(s.x + s.rx * latCyan, s.y + 2.4, s.z + s.rz * latCyan);
-        _v2.set(0.22, 1.35, 2.2);
-        _m1.compose(_v1, _q1, _v2);
-        chevCyanMats.push(_m1.clone());
+        const rightOpen = Boolean(track.isRailOpenAt && track.isRailOpenAt(s.u, 1));
+        if (!rightOpen) {
+          const latCyan = roadW + 1.85;
+          _v1.set(s.x + s.rx * latCyan, s.y + 2.4, s.z + s.rz * latCyan);
+          _v2.set(0.22, 1.35, 2.2);
+          _m1.compose(_v1, _q1, _v2);
+          chevCyanMats.push(_m1.clone());
+        }
 
         const latAmber = -(roadW + 1.85);
         _v1.set(s.x + s.rx * latAmber, s.y + 2.4, s.z + s.rz * latAmber);
@@ -5927,6 +6127,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         chevAmberMats.push(_m1.clone());
 
         for (const side of [-1, 1]) {
+          if (side === 1 && rightOpen) continue;
           const pLat = (roadW + 2.1) * side;
           _v1.set(s.x + s.rx * pLat, s.y + 1.4, s.z + s.rz * pLat);
           _v2.set(0.28, 2.8, 0.28);
@@ -7067,8 +7268,10 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       metalness: 0.03,
       side: THREE.DoubleSide,
     });
-    const shoulderGeoL = buildShoulderEmbankmentGeometry(samples, roadW, -1, terrainCheckPts, mlTopY, mlDef, terrainHeightfield);
-    const shoulderGeoR = buildShoulderEmbankmentGeometry(samples, roadW, 1, terrainCheckPts, mlTopY, mlDef, terrainHeightfield);
+    const skipCurbL = track.isRailOpenAt ? (s) => track.isRailOpenAt(s.u, -1) : null;
+    const skipCurbR = track.isRailOpenAt ? (s) => track.isRailOpenAt(s.u, 1) : null;
+    const shoulderGeoL = buildShoulderEmbankmentGeometry(samples, roadW, -1, terrainCheckPts, mlTopY, mlDef, terrainHeightfield, skipCurbL);
+    const shoulderGeoR = buildShoulderEmbankmentGeometry(samples, roadW, 1, terrainCheckPts, mlTopY, mlDef, terrainHeightfield, skipCurbR);
     const shoulderL = new THREE.Mesh(shoulderGeoL, shoulderMat);
     const shoulderR = new THREE.Mesh(shoulderGeoR, shoulderMat);
     shoulderL.receiveShadow = true;
@@ -7088,8 +7291,6 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       metalness: 0.06,
       side: THREE.DoubleSide,
     });
-    const skipCurbL = track.isRailOpenAt ? (s) => track.isRailOpenAt(s.u, -1) : null;
-    const skipCurbR = track.isRailOpenAt ? (s) => track.isRailOpenAt(s.u, 1) : null;
     const curbL = new THREE.Mesh(buildRibbonGeometry(samples, roadW, 0.0, 0.42, -1, skipCurbL), curbMat);
     const curbR = new THREE.Mesh(buildRibbonGeometry(samples, roadW, 0.0, 0.42, 1, skipCurbR), curbMat);
     curbL.receiveShadow = true;
@@ -7479,25 +7680,27 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
 
       if (i % 8 === 0) {
         const side = i % 16 === 0 ? 1 : -1;
-        const poleLat = (roadW + 2.7) * side;
-        const poleBaseY = s.y + bankSin * poleLat;
-        const px = s.x + s.rx * poleLat;
-        const pz = s.z + s.rz * poleLat;
-        const yaw = Math.atan2(s.rx * side, s.rz * side);
-        _v1.set(px, poleBaseY - 0.1, pz);
-        _q1.setFromAxisAngle(_up, yaw);
-        _v2.set(1, 1, 1);
-        _m1.compose(_v1, _q1, _v2);
-        poleMatrices.push(_m1.clone());
+        if (!(track.isRailOpenAt && track.isRailOpenAt(s.u, side))) {
+          const poleLat = (roadW + 2.7) * side;
+          const poleBaseY = s.y + bankSin * poleLat;
+          const px = s.x + s.rx * poleLat;
+          const pz = s.z + s.rz * poleLat;
+          const yaw = Math.atan2(s.rx * side, s.rz * side);
+          _v1.set(px, poleBaseY - 0.1, pz);
+          _q1.setFromAxisAngle(_up, yaw);
+          _v2.set(1, 1, 1);
+          _m1.compose(_v1, _q1, _v2);
+          poleMatrices.push(_m1.clone());
 
-        const hx = px - s.rx * side * 1.05;
-        const hy = poleBaseY + 7.65;
-        const hz = pz - s.rz * side * 1.05;
-        _v1.set(hx, hy, hz);
-        _q1.setFromAxisAngle(_up, Math.atan2(s.tx, s.tz));
-        _m1.compose(_v1, _q1, _v2);
-        headMatrices.push(_m1.clone());
-        streetLampPositions.push({ x: hx, y: hy - 0.4, z: hz });
+          const hx = px - s.rx * side * 1.05;
+          const hy = poleBaseY + 7.65;
+          const hz = pz - s.rz * side * 1.05;
+          _v1.set(hx, hy, hz);
+          _q1.setFromAxisAngle(_up, Math.atan2(s.tx, s.tz));
+          _m1.compose(_v1, _q1, _v2);
+          headMatrices.push(_m1.clone());
+          streetLampPositions.push({ x: hx, y: hy - 0.4, z: hz });
+        }
       }
 
       if (!isTokyoBiome) {
