@@ -64,7 +64,7 @@ test("Session 17 Net Engine — 30 Hz telemetry constants, 6-frame ring buffer, 
 });
 
 test("Session 17 Boosters — Nitro Starter, Tuning Kit, and Extra Tank modify physics meaningfully", () => {
-  const track = globalThis.window.ApexTrack.createCircuitTrack(worldModel, "coastal");
+  const track = globalThis.window.ApexTrack.createCircuitTrack(worldModel, "iceland");
   const baseCar = globalThis.window.ApexPhysics.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   const boostedCar = globalThis.window.ApexPhysics.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
 
@@ -104,8 +104,8 @@ test("Session 17 Lobby DOM, CSS & Engine Wiring — exact 8-Player LAN Lobby, Bo
 
   assert.match(mainText, /Icelandic Volcanic Glacier/);
   assert.match(mainText, /Neon Canyon & Coastal City/);
-  assert.match(mainText, /Tokyo Neon Streets/);
-  assert.match(mainText, /Nevada Desert Highway/);
+  assert.match(mainText, /Tokyo Rain-Slicked Expressway/);
+  assert.doesNotMatch(mainText, /Nevada Desert Highway/);
   assert.match(mainText, /netAccum >= \(1 \/ 30\)/);
   assert.match(engineText, /setLobbyPreviewFraming/);
 

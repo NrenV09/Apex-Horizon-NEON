@@ -782,7 +782,7 @@
         vehicle: vehicle || "apex-v10",
         livery: livery || "",
         tuning: tuning || "balanced",
-        circuit: circuit || "coastal",
+        circuit: circuit || "iceland",
         mp_mode: mpMode || "custom_race",
       };
       if (meta.pfpId) payload.pfp_id = meta.pfpId;

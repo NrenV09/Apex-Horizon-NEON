@@ -24,6 +24,10 @@
     let screechGain = null;
     let scrapeGain = null;
     let rainGain = null;
+    let tunnelConvolver = null;
+    let tunnelReverbSend = null;
+    let tunnelReverbWet = null;
+    let tunnelReverbActive = false;
     let muted = true;
     let userExplicitMute = false;
     let musicVolume = 0.85;
@@ -132,6 +136,42 @@
       scrapeFilter.connect(scrapeGain);
       scrapeGain.connect(ctx.destination);
       scrapeSrc.start();
+
+      // Session 13 — Procedural Stereo Tunnel/Cavern ConvolverNode Reverb Bus
+      if (typeof ctx.createConvolver === "function") {
+        const sr = ctx.sampleRate || 44100;
+        const irLen = Math.max(1024, Math.floor(sr * 1.15));
+        const irBuf = ctx.createBuffer(2, irLen, sr);
+        for (let ch = 0; ch < 2; ch++) {
+          const chData = irBuf.getChannelData(ch);
+          let seed = ch === 0 ? 1337 : 7919;
+          for (let i = 0; i < irLen; i++) {
+            seed = (seed * 1664525 + 1013904223) >>> 0;
+            const white = (seed / 0xffffffff) * 2 - 1;
+            const t = i / irLen;
+            const decay = Math.pow(1 - t, 2.75);
+            // Early basalt/ice cavern slapback echoes at 32ms, 68ms, 118ms
+            const slap =
+              (Math.abs(i - Math.floor(sr * (0.032 + ch * 0.004))) < 24 ? 0.55 : 0) +
+              (Math.abs(i - Math.floor(sr * (0.068 + ch * 0.006))) < 28 ? 0.35 : 0) +
+              (Math.abs(i - Math.floor(sr * (0.118 + ch * 0.005))) < 32 ? 0.22 : 0);
+            chData[i] = (white * decay * 0.65) + slap * (white >= 0 ? 1 : -1) * 0.32;
+          }
+        }
+        tunnelConvolver = ctx.createConvolver();
+        tunnelConvolver.buffer = irBuf;
+        tunnelReverbSend = ctx.createGain();
+        tunnelReverbSend.gain.value = 0.85;
+        tunnelReverbWet = ctx.createGain();
+        tunnelReverbWet.gain.value = 0.0;
+
+        engineGain.connect(tunnelReverbSend);
+        exhaustGain.connect(tunnelReverbSend);
+        screechGain.connect(tunnelReverbSend);
+        tunnelReverbSend.connect(tunnelConvolver);
+        tunnelConvolver.connect(tunnelReverbWet);
+        tunnelReverbWet.connect(ctx.destination);
+      }
 
       applyProfile(activeProfile);
       return true;
@@ -351,6 +391,8 @@
       if (screechGain) screechGain.gain.setTargetAtTime(0, now, 0.03);
       if (scrapeGain) scrapeGain.gain.setTargetAtTime(0, now, 0.03);
       if (rainGain) rainGain.gain.setTargetAtTime(0, now, 0.04);
+      if (tunnelReverbWet) tunnelReverbWet.gain.setTargetAtTime(0, now, 0.05);
+      tunnelReverbActive = false;
     }
 
     function toggle() {
@@ -441,6 +483,12 @@
       }
       if (rainGain) {
         rainGain.gain.setTargetAtTime((weather === "rain" ? 0.025 : 0.0) * sfxVolume, now, 0.12);
+      }
+      if (tunnelReverbWet) {
+        const inTun = Boolean(car && car.inTunnel);
+        tunnelReverbActive = inTun;
+        const wetTarget = inTun ? (0.44 * sfxVolume) : 0.0;
+        tunnelReverbWet.gain.setTargetAtTime(wetTarget, now, inTun ? 0.08 : 0.14);
       }
       stepRadio(0.016, car.speedKmh || 0);
     }
@@ -550,6 +598,7 @@
       playEliminatorVictory,
       playPerkUnlock,
       isMuted: () => muted,
+      isTunnelReverbActive: () => tunnelReverbActive,
     };
   }
 

@@ -61,23 +61,28 @@ test("LOW preset enforces 1.0 DPR, no shadows, direct render (no composer/bloom)
   assert.equal(computeDirectionalLightIntensity("low", "dusk", 0), 1.6);
 });
 
-test("MID preset enforces max 1.5 DPR, PCFShadowMap 1024 (-0.0005 bias), 1.8 key light, and subtle bloom (0.85 / 0.45 / 0.4)", () => {
+test("MID preset enforces max 1.5 DPR, PCFSoftShadowMap 1024 (-0.0004 bias, 30m frustum), 1.35 key light, 0.95 exposure, and selective bloom (0.92 / 0.35 / 0.25)", () => {
   const mid = getGraphicsPresetConfig("mid");
   assert.equal(mid.id, "medium");
   assert.equal(computePresetPixelRatio("mid", 3.0), 1.5);
   assert.equal(computePresetPixelRatio("mid", 1.25), 1.25);
   assert.equal(mid.shadowsEnabled, true);
-  assert.equal(mid.shadowType, "PCFShadowMap");
+  assert.equal(mid.shadowType, "PCFSoftShadowMap");
   assert.equal(mid.shadowMapSize, 1024);
-  assert.equal(mid.shadowBias, -0.0005);
-  assert.equal(mid.directionalIntensity, 1.8);
+  assert.equal(mid.shadowBias, -0.0004);
+  assert.equal(mid.shadowNormalBias, 0.025);
+  assert.equal(mid.shadowFrustumTrack, 30);
+  assert.equal(mid.toneMappingExposure, 0.95);
+  assert.equal(mid.environmentIntensity, 1.1);
+  assert.equal(mid.envMapIntensity, 1.1);
+  assert.equal(mid.directionalIntensity, 1.35);
   assert.equal(mid.composerEnabled, true);
-  assert.deepEqual(mid.bloom, { enabled: true, threshold: 0.85, strength: 0.45, radius: 0.4 });
+  assert.deepEqual(mid.bloom, { enabled: true, threshold: 0.92, strength: 0.35, radius: 0.25 });
   assert.equal(mid.accentPointLights, false);
   assert.equal(mid.emissiveScale, 1.0);
 });
 
-test("HIGH preset enforces max 2.0 DPR, PCFSoftShadowMap 2048 (-0.0004 bias), 2.0 key light, accent PointLights, and rich bloom (0.82 / 0.65 / 0.55)", () => {
+test("HIGH preset enforces max 2.0 DPR, PCFSoftShadowMap 2048 (-0.0004 bias, 30m frustum), 1.35 key light, 0.95 exposure, accent PointLights, and selective bloom (0.92 / 0.35 / 0.25)", () => {
   const high = getGraphicsPresetConfig("high");
   assert.equal(high.id, "high");
   assert.equal(computePresetPixelRatio("high", 3.0), 2.0);
@@ -86,22 +91,34 @@ test("HIGH preset enforces max 2.0 DPR, PCFSoftShadowMap 2048 (-0.0004 bias), 2.
   assert.equal(high.shadowType, "PCFSoftShadowMap");
   assert.equal(high.shadowMapSize, 2048);
   assert.equal(high.shadowBias, -0.0004);
-  assert.equal(high.directionalIntensity, 2.0);
+  assert.equal(high.shadowNormalBias, 0.025);
+  assert.equal(high.shadowFrustumTrack, 30);
+  assert.equal(high.toneMappingExposure, 0.95);
+  assert.equal(high.environmentIntensity, 1.4);
+  assert.equal(high.envMapIntensity, 1.4);
+  assert.equal(high.directionalIntensity, 1.35);
   assert.equal(high.composerEnabled, true);
-  assert.deepEqual(high.bloom, { enabled: true, threshold: 0.82, strength: 0.65, radius: 0.55 });
+  assert.deepEqual(high.bloom, { enabled: true, threshold: 0.92, strength: 0.35, radius: 0.25 });
   assert.equal(high.accentPointLights, true);
   assert.equal(high.emissiveScale, 1.0);
 });
 
-test("ULTRA preset enforces max 2.0 DPR, PCFSoftShadowMap 2048, refined showcase lighting, and 5 total presets", () => {
+test("ULTRA preset enforces max 2.0 DPR, PCFSoftShadowMap 2048, 30m frustum, 0.95 exposure, selective bloom (0.92 / 0.45 / 0.25), and 5 total presets", () => {
   const ultra = getGraphicsPresetConfig("ultra");
   assert.equal(ultra.id, "ultra");
   assert.equal(computePresetPixelRatio("ultra", 3.0), 2.0);
   assert.equal(ultra.shadowsEnabled, true);
   assert.equal(ultra.shadowType, "PCFSoftShadowMap");
   assert.equal(ultra.shadowMapSize, 2048);
+  assert.equal(ultra.shadowBias, -0.0004);
+  assert.equal(ultra.shadowNormalBias, 0.025);
+  assert.equal(ultra.shadowFrustumTrack, 30);
+  assert.equal(ultra.toneMappingExposure, 0.95);
+  assert.equal(ultra.environmentIntensity, 1.6);
+  assert.equal(ultra.envMapIntensity, 1.6);
+  assert.equal(ultra.directionalIntensity, 1.35);
   assert.equal(ultra.composerEnabled, true);
-  assert.equal(ultra.bloom.enabled, true);
+  assert.deepEqual(ultra.bloom, { enabled: true, threshold: 0.92, strength: 0.45, radius: 0.25 });
   assert.equal(ultra.accentPointLights, true);
   assert.equal(ultra.fogEnabled, true);
   assert.equal(ultra.particlesEnabled, true);

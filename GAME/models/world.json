@@ -1,348 +1,560 @@
 {
-  "defaultCircuit": "coastal",
+  "defaultCircuit": "iceland",
   "circuits": {
-    "coastal": {
-      "name": "Coastal Metropolis Loop",
-      "subtitle": "High-Speed Oceanfront Boulevard",
-      "roadHalfWidth": 9.8,
-      "subdivisions": 26,
+    "iceland": {
+      "name": "Icelandic Volcanic Glacier Circuit",
+      "subtitle": "5.0 km Harbor, Geothermal Plant, Lava Chasm & Glacier Cavern",
+      "theme": "iceland",
+      "roadHalfWidth": 10.0,
+      "subdivisions": 22,
       "controlPoints": [
-        [0, 0.0, 0],
-        [0, 0.4, 130],
-        [48, 2.8, 255],
-        [168, 6.2, 310],
-        [292, 8.2, 245],
-        [350, 4.4, 115],
-        [310, 1.6, -60],
-        [195, 3.0, -172],
-        [60, 1.5, -162],
-        [-12, 0.3, -90]
+        [0, 1.6, 0],
+        [0, 1.8, 255],
+        [62, 4.0, 485],
+        [250, 7.6, 622],
+        [485, 12.2, 648],
+        [728, 16.5, 584],
+        [935, 17.5, 456],
+        [1088, 15.0, 285],
+        [1156, 12.2, 62],
+        [1128, 10.5, -192],
+        [1014, 11.2, -432],
+        [832, 13.5, -618],
+        [590, 14.8, -688],
+        [330, 15.2, -664],
+        [98, 13.5, -575],
+        [-108, 18.0, -508],
+        [-260, 24.0, -618],
+        [-382, 22.0, -455],
+        [-210, 14.5, -315],
+        [-258, 7.2, -162],
+        [-105, 2.8, -225],
+        [0, 1.7, -145]
       ],
-      "speedTrapU": 0.14,
-      "speedZone": { "name": "Marina Bay Speed Zone", "startU": 0.72, "endU": 0.88, "targets": [125, 165, 198] },
-      "driftZone": { "name": "Harbor Sweep Drift Zone", "startU": 0.42, "endU": 0.62, "targets": [900, 2200, 4000] },
+      "speedTrapU": 0.94,
+      "speedZone": { "name": "Final Coastal Nitro Stretch", "startU": 0.87, "endU": 0.99, "targets": [145, 185, 220] },
+      "driftZone": { "name": "Snowy Ridge Hairpins", "startU": 0.68, "endU": 0.84, "targets": [1300, 3000, 5200] },
       "shortcuts": [
-        { "id": "marina-tunnel-cut", "label": "MARINA TUNNEL SHORTCUT", "startU": 0.21, "endU": 0.36, "lateralPeak": -32.0, "yDelta": -1.6, "roadHalfWidth": 7.4, "style": "tunnel" },
-        { "id": "harbor-overpass-cut", "label": "HARBOR SPIRAL OVERPASS", "startU": 0.56, "endU": 0.71, "lateralPeak": -30.0, "yDelta": 5.8, "roadHalfWidth": 7.4, "style": "overpass" }
+        {
+          "id": "iceland-glacier-bypass",
+          "label": "GLACIER ICE CAVERN BYPASS",
+          "startU": 0.365,
+          "endU": 0.485,
+          "lateralPeak": -46.0,
+          "yDelta": -1.8,
+          "roadHalfWidth": 7.8,
+          "style": "ice-tunnel"
+        }
       ],
       "tunnels": [
-        { "id": "coastal-main-tunnel", "name": "OCEANFRONT EXPRESS TUNNEL", "startU": 0.44, "endU": 0.52, "material": "concrete", "archHeight": 7.8, "lightColor": "#00f0ff" },
-        { "id": "coastal-shortcut-tunnel", "name": "MARINA UNDERPASS BORE", "branchId": "marina-tunnel-cut", "startFrac": 0.18, "endFrac": 0.82, "material": "concrete", "archHeight": 7.2, "lightColor": "#38bdf8" }
+        {
+          "id": "iceland-basalt-tunnel",
+          "name": "BASALT TUNNEL SHORTCUT",
+          "startU": 0.388,
+          "endU": 0.462,
+          "material": "rock",
+          "archHeight": 8.0,
+          "lightColor": "#f59e0b"
+        },
+        {
+          "id": "iceland-ice-cavern",
+          "name": "GLACIER ICE CAVERN",
+          "branchId": "iceland-glacier-bypass",
+          "startFrac": 0.16,
+          "endFrac": 0.84,
+          "material": "ice",
+          "archHeight": 8.2,
+          "lightColor": "#38bdf8"
+        }
       ],
       "bridges": [
-        { "id": "coastal-bay-bridge", "name": "APEX BAY SUSPENSION BRIDGE", "startU": 0.08, "endU": 0.19, "style": "suspension", "towerHeight": 28, "towerColor": "#e11d48" },
-        { "id": "coastal-spiral-overpass", "name": "HARBOR ELEVATED OVERPASS", "branchId": "harbor-overpass-cut", "startFrac": 0.12, "endFrac": 0.88, "style": "overpass", "towerColor": "#00e5ff" }
+        {
+          "id": "iceland-lava-bridge",
+          "name": "VOLCANIC LAVA CHASM STEEL BRIDGE",
+          "startU": 0.225,
+          "endU": 0.320,
+          "style": "lava-truss",
+          "towerHeight": 14,
+          "towerColor": "#f97316"
+        },
+        {
+          "id": "iceland-fjord-bridge",
+          "name": "FJORD SUSPENSION BRIDGE",
+          "startU": 0.545,
+          "endU": 0.640,
+          "style": "suspension",
+          "towerHeight": 34,
+          "towerColor": "#cbd5e1"
+        }
       ],
-      "barnFind": { "id": "bf-coastal", "name": "Marina Boatyard Barn", "relic": "1968 Coastal GT Prototype", "u": 0.33, "lateral": 13.5, "rewardCr": 4000 },
+      "barnFind": {
+        "id": "bf-iceland",
+        "name": "Nordic Fjord Boathouse",
+        "relic": "1979 Arctic Group-4 Rally Quattro",
+        "u": 0.51,
+        "lateral": 14.5,
+        "rewardCr": 6000
+      },
       "bonusBoards": [
-        { "id": "c1", "u": 0.028, "lateral": -5.8, "xp": 1500 },
-        { "id": "c2", "u": 0.24, "lateral": 6.4, "xp": 2000 },
-        { "id": "c3", "u": 0.48, "lateral": -6.2, "xp": 2500 },
-        { "id": "c4", "u": 0.72, "lateral": 6.0, "xp": 3000 },
-        { "id": "c5", "u": 0.90, "lateral": -5.5, "xp": 5000 }
+        { "id": "ic1", "u": 0.04, "lateral": -6.2, "xp": 1500 },
+        { "id": "ic2", "u": 0.17, "lateral": 6.4, "xp": 2000 },
+        { "id": "ic3", "u": 0.35, "lateral": -6.0, "xp": 2500 },
+        { "id": "ic4", "u": 0.67, "lateral": 6.2, "xp": 3500 },
+        { "id": "ic5", "u": 0.93, "lateral": -5.8, "xp": 5000 }
       ],
       "ground": {
-        "ocean": { "center": [170, -4.6, 60], "size": [1800, 1.0, 1800], "color": [0.06, 0.14, 0.25] },
-        "mainland": { "center": [170, -3.2, 60], "size": [640, 1.2, 640], "color": [0.10, 0.17, 0.15] }
+        "ocean": { "center": [380, -6.2, 0], "size": [4800, 1.2, 4800], "color": [0.03, 0.08, 0.14] },
+        "mainland": { "center": [400, -4.6, 0], "size": [2400, 1.4, 2200], "color": [0.14, 0.17, 0.22] }
       },
-      "skylineTowers": [
-        { "x": 110, "z": 395, "w": 28, "h": 128 },
-        { "x": 162, "z": 420, "w": 34, "h": 168 },
-        { "x": 220, "z": 405, "w": 26, "h": 112 },
-        { "x": 62, "z": 382, "w": 24, "h": 92 },
-        { "x": 415, "z": 160, "w": 30, "h": 138 },
-        { "x": 430, "z": 82, "w": 26, "h": 102 },
-        { "x": 390, "z": -105, "w": 28, "h": 118 },
-        { "x": -92, "z": 195, "w": 26, "h": 98 },
-        { "x": -78, "z": 270, "w": 24, "h": 136 }
-      ],
+      "skylineTowers": [],
       "mountainPeaks": [
-        { "x": -220, "z": -120, "w": 140, "h": 68 },
-        { "x": 490, "z": -190, "w": 160, "h": 76 }
+        { "x": -480, "z": 360, "w": 240, "h": 155 },
+        { "x": 190, "z": 960, "w": 280, "h": 182 },
+        { "x": 860, "z": 920, "w": 260, "h": 170 },
+        { "x": 1460, "z": 480, "w": 250, "h": 165 },
+        { "x": 1500, "z": -180, "w": 270, "h": 190 },
+        { "x": 1340, "z": -790, "w": 260, "h": 176 },
+        { "x": 640, "z": -1040, "w": 290, "h": 195 },
+        { "x": 50, "z": -980, "w": 250, "h": 168 },
+        { "x": -620, "z": -660, "w": 280, "h": 192 },
+        { "x": -640, "z": -140, "w": 240, "h": 152 }
       ]
     },
-    "touge": {
-      "name": "Kurogane Mountain Touge",
-      "subtitle": "Alpine Switchbacks & Drift Hairpins",
-      "roadHalfWidth": 8.6,
-      "subdivisions": 28,
+    "neon_canyon": {
+      "name": "Neon Canyon & Coastal City",
+      "subtitle": "5.0 KM Twilight Metropolis, Bay Bridge & Red-Rock Gorge",
+      "roadHalfWidth": 10.4,
+      "subdivisions": 22,
       "controlPoints": [
-        [0, 0.0, 0],
-        [4, 2.5, 115],
-        [68, 9.5, 205],
-        [15, 16.5, 290],
-        [135, 23.0, 345],
-        [255, 26.0, 270],
-        [210, 18.0, 155],
-        [295, 12.0, 40],
-        [225, 6.0, -95],
-        [95, 2.5, -140],
-        [-22, 0.8, -80]
+        [0, 2.2, 0],
+        [0, 2.2, 230],
+        [-12, 3.4, 440],
+        [-75, 9.5, 635],
+        [-175, 14.5, 815],
+        [-285, 11.5, 965],
+        [-415, 12.5, 1055],
+        [-585, 16.0, 1050],
+        [-760, 19.5, 965],
+        [-895, 21.0, 800],
+        [-950, 18.5, 595],
+        [-925, 14.5, 385],
+        [-865, 13.0, 185],
+        [-715, 14.5, 40],
+        [-780, 16.5, -165],
+        [-640, 15.5, -355],
+        [-455, 14.0, -455],
+        [-330, 15.5, -625],
+        [-135, 14.5, -775],
+        [105, 15.5, -790],
+        [280, 16.0, -675],
+        [305, 13.5, -500],
+        [175, 9.5, -375],
+        [32, 5.0, -310],
+        [0, 2.4, -175]
       ],
-      "speedTrapU": 0.44,
-      "speedZone": { "name": "Summit Ridge Speed Zone", "startU": 0.68, "endU": 0.85, "targets": [115, 150, 185] },
-      "driftZone": { "name": "Kurogane Hairpins Drift Zone", "startU": 0.16, "endU": 0.38, "targets": [1200, 2800, 5000] },
+      "flatRamps": [],
       "shortcuts": [
-        { "id": "kurogane-rock-cut", "label": "ROCK BORE SHORTCUT", "startU": 0.25, "endU": 0.41, "lateralPeak": -30.0, "yDelta": -1.4, "roadHalfWidth": 7.0, "style": "tunnel" }
+        {
+          "id": "neon-canyon-subway-bypass",
+          "name": "Downtown Neon Subway Tunnel",
+          "startU": 0.275,
+          "endU": 0.425,
+          "lateralPeak": 58,
+          "yDelta": -4.2,
+          "roadHalfWidth": 8.6,
+          "aiChance": 0.42,
+          "style": "subway-tunnel"
+        }
       ],
       "tunnels": [
-        { "id": "touge-summit-rock", "name": "KUROGANE ROCK TUNNEL", "startU": 0.50, "endU": 0.59, "material": "rock", "archHeight": 7.4, "lightColor": "#f59e0b" },
-        { "id": "touge-shortcut-rock", "name": "KUROGANE BORE CUT", "branchId": "kurogane-rock-cut", "startFrac": 0.16, "endFrac": 0.84, "material": "rock", "archHeight": 7.0, "lightColor": "#fbbf24" }
+        {
+          "id": "neon-canyon-subway-tunnel",
+          "name": "Downtown Neon Subway Tunnel",
+          "branchId": "neon-canyon-subway-bypass",
+          "startFrac": 0.12,
+          "endFrac": 0.88,
+          "archHeight": 7.4,
+          "material": "subway",
+          "lightColor": "#00f0ff"
+        },
+        {
+          "id": "neon-canyon-rock-tunnel",
+          "name": "Red-Rock Canyon Tunnel",
+          "startU": 0.555,
+          "endU": 0.605,
+          "archHeight": 8.0,
+          "material": "rock",
+          "lightColor": "#f59e0b"
+        }
       ],
       "bridges": [
-        { "id": "touge-gorge-bridge", "name": "KUROGANE GORGE SUSPENSION", "startU": 0.74, "endU": 0.86, "style": "suspension", "towerHeight": 24, "towerColor": "#f97316" }
+        {
+          "id": "neon-canyon-bay-bridge",
+          "name": "Bay Cable-Stayed Bridge",
+          "startU": 0.095,
+          "endU": 0.215,
+          "style": "cable-stayed",
+          "towerHeight": 36,
+          "towerColor": "#00f0ff"
+        },
+        {
+          "id": "neon-canyon-expressway-interchange",
+          "name": "Neon Expressway Interchange",
+          "startU": 0.72,
+          "endU": 0.88,
+          "style": "overpass",
+          "towerHeight": 16,
+          "towerColor": "#ff0055"
+        }
       ],
-      "barnFind": { "id": "bf-touge", "name": "Kurogane Timber Shed", "relic": "1986 Touge Group-B Chassis", "u": 0.62, "lateral": -12.8, "rewardCr": 4500 },
+      "speedTrapU": 0.155,
+      "speedZone": {
+        "name": "Harborfront Skyline Sprint",
+        "startU": 0.91,
+        "endU": 0.07,
+        "targetKmh": 238
+      },
+      "driftZone": {
+        "name": "Red-Rock Canyon Switchbacks",
+        "startU": 0.47,
+        "endU": 0.55,
+        "targetScore": 4400
+      },
+      "barnFind": {
+        "u": 0.65,
+        "lateral": 24,
+        "name": "Red-Rock Canyon Neon Garage",
+        "rewardCar": "nissan-gtr-r35",
+        "rewardCredits": 16000
+      },
       "bonusBoards": [
-        { "id": "t1", "u": 0.05, "lateral": 5.2, "xp": 1500 },
-        { "id": "t2", "u": 0.22, "lateral": -5.4, "xp": 2000 },
-        { "id": "t3", "u": 0.47, "lateral": 5.4, "xp": 2500 },
-        { "id": "t4", "u": 0.70, "lateral": -5.2, "xp": 3000 },
-        { "id": "t5", "u": 0.88, "lateral": 5.0, "xp": 5000 }
+        { "u": 0.04, "lateral": -11.5, "type": "xp", "value": 1500 },
+        { "u": 0.15, "lateral": 9.8, "type": "credits", "value": 3000 },
+        { "u": 0.34, "lateral": -11.2, "type": "xp", "value": 2500 },
+        { "u": 0.51, "lateral": 11.4, "type": "credits", "value": 4000 },
+        { "u": 0.68, "lateral": -11.0, "type": "xp", "value": 2500 },
+        { "u": 0.81, "lateral": 10.6, "type": "credits", "value": 4500 },
+        { "u": 0.94, "lateral": -11.2, "type": "xp", "value": 2000 }
       ],
       "ground": {
-        "ocean": { "center": [150, -6.5, 80], "size": [1900, 1.0, 1900], "color": [0.05, 0.10, 0.16] },
-        "mainland": { "center": [140, -4.2, 90], "size": [760, 1.4, 760], "color": [0.09, 0.14, 0.12] }
+        "ocean": { "center": [-260, -1.6, 220], "size": [3800, 2.5, 3800], "color": [0.03, 0.08, 0.16] },
+        "mainland": { "center": [-320, -1.4, 80], "size": [2750, 2.0, 2750], "color": [0.18, 0.14, 0.13] }
       },
       "skylineTowers": [
-        { "x": 145, "z": 450, "w": 24, "h": 92 },
-        { "x": 205, "z": 460, "w": 28, "h": 116 }
+        { "x": 86, "z": -160, "w": 36, "h": 148 },
+        { "x": 92, "z": -45, "w": 42, "h": 192 },
+        { "x": 88, "z": 78, "w": 44, "h": 218 },
+        { "x": 94, "z": 215, "w": 40, "h": 176 },
+        { "x": 82, "z": 345, "w": 38, "h": 162 },
+        { "x": 168, "z": -110, "w": 46, "h": 236 },
+        { "x": 175, "z": 35, "w": 48, "h": 265 },
+        { "x": 166, "z": 185, "w": 42, "h": 208 },
+        { "x": 158, "z": 325, "w": 44, "h": 184 },
+        { "x": 245, "z": -55, "w": 44, "h": 196 },
+        { "x": 250, "z": 120, "w": 46, "h": 224 },
+        { "x": 385, "z": -640, "w": 42, "h": 175 },
+        { "x": 420, "z": -480, "w": 46, "h": 210 },
+        { "x": 395, "z": -330, "w": 40, "h": 168 },
+        { "x": 220, "z": -850, "w": 44, "h": 182 },
+        { "x": 65, "z": -890, "w": 42, "h": 165 }
       ],
       "mountainPeaks": [
-        { "x": -110, "z": 180, "w": 110, "h": 95 },
-        { "x": 85, "z": 430, "w": 150, "h": 122 },
-        { "x": 380, "z": 240, "w": 135, "h": 112 },
-        { "x": 365, "z": -60, "w": 120, "h": 88 },
-        { "x": -115, "z": -155, "w": 130, "h": 92 }
+        { "x": -1160, "z": 860, "w": 260, "h": 148 },
+        { "x": -1190, "z": 480, "w": 280, "h": 162 },
+        { "x": -1140, "z": 80, "w": 270, "h": 156 },
+        { "x": -1080, "z": -310, "w": 290, "h": 174 },
+        { "x": -820, "z": -660, "w": 280, "h": 168 },
+        { "x": -540, "z": -890, "w": 270, "h": 158 },
+        { "x": -220, "z": -1010, "w": 260, "h": 146 },
+        { "x": -620, "z": 1260, "w": 280, "h": 154 },
+        { "x": -960, "z": 1180, "w": 260, "h": 160 }
       ]
     },
-    "neon-city": {
-      "name": "Neo-Tokyo Bay Highway",
-      "subtitle": "Expressway Loops & Neon Megatowers",
-      "roadHalfWidth": 11.2,
-      "subdivisions": 24,
+    "tokyo": {
+      "name": "Tokyo Rain-Slicked Expressway & Shibuya Loop",
+      "subtitle": "5.0 km Midnight Shuto C1 · Rainbow Bridge · Yamate Tunnel",
+      "biome": "tokyo",
+      "defaultTod": "night",
+      "defaultWeather": "rain",
+      "roadHalfWidth": 10.6,
+      "subdivisions": 20,
+      "hasSlantedBarrelRollRamps": false,
+      "hasAnyRamps": false,
+      "flatRamps": [],
+      "dangerSign": null,
       "controlPoints": [
         [0, 1.5, 0],
-        [0, 2.2, 180],
-        [32, 4.0, 340],
-        [170, 5.5, 395],
-        [330, 4.5, 340],
-        [395, 2.8, 175],
-        [375, 2.0, -40],
-        [240, 2.4, -175],
-        [75, 2.0, -165],
-        [-10, 1.6, -75]
+        [0, 1.5, 200],
+        [0, 2.2, 405],
+        [-40, 7.6, 595],
+        [-145, 13.8, 755],
+        [-305, 15.2, 850],
+        [-480, 14.8, 860],
+        [-640, 13.6, 765],
+        [-750, 14.0, 585],
+        [-785, 14.4, 365],
+        [-745, 14.0, 135],
+        [-645, 12.2, -80],
+        [-510, 10.4, -265],
+        [-340, 11.0, -400],
+        [-125, 11.4, -465],
+        [100, 10.2, -455],
+        [300, 8.2, -370],
+        [450, 5.4, -225],
+        [500, 3.8, -35],
+        [445, 3.4, 155],
+        [325, 4.0, 260],
+        [195, 3.4, 195],
+        [165, 2.4, 10],
+        [135, 1.8, -170],
+        [35, 1.5, -215]
       ],
-      "speedTrapU": 0.12,
-      "speedZone": { "name": "Skyline Express Speed Zone", "startU": 0.24, "endU": 0.42, "targets": [140, 178, 212] },
-      "driftZone": { "name": "Bayfront Interchange Drift Zone", "startU": 0.50, "endU": 0.72, "targets": [1000, 2400, 4400] },
       "shortcuts": [
-        { "id": "wangan-spiral-overpass", "label": "WANGAN SPIRAL OVERPASS", "startU": 0.16, "endU": 0.34, "lateralPeak": -36.0, "yDelta": 7.4, "roadHalfWidth": 8.0, "style": "overpass" },
-        { "id": "metro-subway-cut", "label": "METRO CONCRETE TUNNEL", "startU": 0.60, "endU": 0.75, "lateralPeak": -32.0, "yDelta": -2.8, "roadHalfWidth": 7.6, "style": "tunnel" }
+        {
+          "id": "tokyo-yamate-bypass",
+          "name": "Lower Yamate Underground Tunnel",
+          "startU": 0.285,
+          "endU": 0.445,
+          "lateralPeak": 52,
+          "yDelta": -4.8,
+          "roadHalfWidth": 8.8,
+          "style": "acoustic-tunnel"
+        }
       ],
       "tunnels": [
-        { "id": "neon-express-tunnel", "name": "SHUTO EXPRESS TUNNEL", "startU": 0.42, "endU": 0.51, "material": "concrete", "archHeight": 8.2, "lightColor": "#00f0ff" },
-        { "id": "neon-metro-tunnel", "name": "METRO SUBWAY SHORTCUT", "branchId": "metro-subway-cut", "startFrac": 0.16, "endFrac": 0.84, "material": "concrete", "archHeight": 7.4, "lightColor": "#ff0055" }
+        {
+          "id": "tokyo-yamate-tunnel",
+          "name": "Lower Yamate Underground Tunnel",
+          "branchId": "tokyo-yamate-bypass",
+          "startFrac": 0.12,
+          "endFrac": 0.88,
+          "archHeight": 7.4,
+          "material": "acoustic",
+          "lightColor": "#38bdf8"
+        },
+        {
+          "id": "tokyo-shuto-covered-deck",
+          "name": "Shuto Ginza Covered Deck",
+          "startU": 0.565,
+          "endU": 0.618,
+          "archHeight": 7.5,
+          "material": "acoustic",
+          "lightColor": "#f59e0b"
+        }
       ],
       "bridges": [
-        { "id": "neon-rainbow-bridge", "name": "NEO-TOKYO SUSPENSION BRIDGE", "startU": 0.80, "endU": 0.93, "style": "suspension", "towerHeight": 32, "towerColor": "#00e5ff" },
-        { "id": "neon-spiral-viaduct", "name": "WANGAN ELEVATED SPIRAL", "branchId": "wangan-spiral-overpass", "startFrac": 0.10, "endFrac": 0.90, "style": "overpass", "towerColor": "#ff0055" }
+        {
+          "id": "tokyo-rainbow-bridge",
+          "name": "Rainbow Bay Suspension Bridge",
+          "startU": 0.115,
+          "endU": 0.255,
+          "style": "suspension",
+          "towerHeight": 40,
+          "towerColor": "#f1f5f9"
+        },
+        {
+          "id": "tokyo-shuto-viaduct",
+          "name": "Upper Shuto Bayshore Viaduct",
+          "startU": 0.285,
+          "endU": 0.445,
+          "style": "double-deck",
+          "towerHeight": 16,
+          "towerColor": "#38bdf8"
+        }
       ],
-      "barnFind": { "id": "bf-neon", "name": "Dockyard Container Vault", "relic": "1994 Wangan Twin-Turbo Spec", "u": 0.82, "lateral": 15.0, "rewardCr": 4500 },
+      "speedTrapU": 0.185,
+      "speedZone": {
+        "name": "Shibuya Neon Canyon Sprint",
+        "startU": 0.94,
+        "endU": 0.09,
+        "targetKmh": 252
+      },
+      "driftZone": {
+        "name": "Daikoku Spiral Harbor Sweepers",
+        "startU": 0.72,
+        "endU": 0.86,
+        "targetScore": 5200
+      },
+      "barnFind": {
+        "u": 0.81,
+        "lateral": 24,
+        "name": "Daikoku PA Midnight Tuner Bay",
+        "rewardCar": "nissan-gtr-r35",
+        "rewardCredits": 18000
+      },
       "bonusBoards": [
-        { "id": "n1", "u": 0.03, "lateral": 6.8, "xp": 1500 },
-        { "id": "n2", "u": 0.26, "lateral": -7.2, "xp": 2000 },
-        { "id": "n3", "u": 0.52, "lateral": 7.0, "xp": 2500 },
-        { "id": "n4", "u": 0.76, "lateral": -6.8, "xp": 3000 },
-        { "id": "n5", "u": 0.91, "lateral": 6.5, "xp": 5000 }
+        { "u": 0.05, "lateral": -11.4, "type": "xp", "value": 2000 },
+        { "u": 0.18, "lateral": 9.6, "type": "credits", "value": 3500 },
+        { "u": 0.36, "lateral": -11.0, "type": "xp", "value": 3000 },
+        { "u": 0.53, "lateral": 11.2, "type": "credits", "value": 4500 },
+        { "u": 0.67, "lateral": -11.2, "type": "xp", "value": 3000 },
+        { "u": 0.79, "lateral": 10.8, "type": "credits", "value": 5000 },
+        { "u": 0.92, "lateral": -11.0, "type": "xp", "value": 2500 }
       ],
       "ground": {
-        "ocean": { "center": [190, -5.0, 95], "size": [2000, 1.0, 2000], "color": [0.04, 0.08, 0.16] },
-        "mainland": { "center": [190, -3.5, 95], "size": [720, 1.2, 720], "color": [0.08, 0.10, 0.14] }
+        "ocean": { "center": [-240, -1.6, 260], "size": [3800, 2.5, 3800], "color": [0.025, 0.06, 0.13] },
+        "mainland": { "center": [-140, -1.4, 120], "size": [2750, 2.0, 2750], "color": [0.09, 0.11, 0.15] }
       },
       "skylineTowers": [
-        { "x": -72, "z": 95, "w": 30, "h": 148 },
-        { "x": -76, "z": 220, "w": 34, "h": 182 },
-        { "x": 85, "z": 475, "w": 32, "h": 170 },
-        { "x": 165, "z": 490, "w": 40, "h": 215 },
-        { "x": 250, "z": 480, "w": 34, "h": 164 },
-        { "x": 472, "z": 255, "w": 36, "h": 188 },
-        { "x": 478, "z": 110, "w": 30, "h": 152 },
-        { "x": 465, "z": -70, "w": 32, "h": 142 },
-        { "x": 165, "z": 110, "w": 36, "h": 165 },
-        { "x": 230, "z": 160, "w": 30, "h": 135 }
+        { "x": -96, "z": -60, "w": 42, "h": 186 },
+        { "x": -92, "z": 95, "w": 46, "h": 228 },
+        { "x": -98, "z": 245, "w": 44, "h": 204 },
+        { "x": 86, "z": -55, "w": 44, "h": 195 },
+        { "x": 88, "z": 110, "w": 48, "h": 245 },
+        { "x": 92, "z": 275, "w": 42, "h": 190 },
+        { "x": -185, "z": -125, "w": 52, "h": 268 },
+        { "x": -275, "z": -195, "w": 48, "h": 236 },
+        { "x": -405, "z": -215, "w": 46, "h": 212 },
+        { "x": -465, "z": -615, "w": 48, "h": 220 },
+        { "x": -210, "z": -650, "w": 52, "h": 255 },
+        { "x": 245, "z": -630, "w": 46, "h": 205 },
+        { "x": 310, "z": -560, "w": 44, "h": 198 },
+        { "x": -1025, "z": 180, "w": 46, "h": 192 },
+        { "x": -1035, "z": 410, "w": 48, "h": 218 },
+        { "x": 285, "z": 430, "w": 44, "h": 178 }
       ],
       "mountainPeaks": []
     },
-    "alpine": {
-      "name": "Alpine Horizon Pass",
-      "subtitle": "Glacier Switchbacks & High-Altitude Peaks",
-      "roadHalfWidth": 9.2,
-      "subdivisions": 26,
-      "controlPoints": [
-        [0, 1.0, 0],
-        [8, 4.5, 135],
-        [95, 14.0, 235],
-        [225, 24.0, 250],
-        [325, 29.0, 145],
-        [275, 22.0, 15],
-        [340, 14.5, -110],
-        [210, 9.0, -210],
-        [75, 5.5, -180],
-        [-35, 2.5, -95]
-      ],
-      "speedTrapU": 0.22,
-      "speedZone": { "name": "Glacier Chute Speed Zone", "startU": 0.62, "endU": 0.80, "targets": [125, 162, 195] },
-      "driftZone": { "name": "Avalanche Hairpins Drift Zone", "startU": 0.34, "endU": 0.54, "targets": [1100, 2600, 4600] },
-      "shortcuts": [
-        { "id": "glacier-ice-cavern", "label": "GLACIER ICE TUNNEL", "startU": 0.24, "endU": 0.40, "lateralPeak": -32.0, "yDelta": -1.6, "roadHalfWidth": 7.2, "style": "ice-tunnel" }
-      ],
-      "tunnels": [
-        { "id": "alpine-main-ice", "name": "GLACIER ICE CAVERN", "startU": 0.55, "endU": 0.64, "material": "ice", "archHeight": 7.8, "lightColor": "#7dd3fc" },
-        { "id": "alpine-shortcut-ice", "name": "ICE BORE SHORTCUT", "branchId": "glacier-ice-cavern", "startFrac": 0.16, "endFrac": 0.84, "material": "ice", "archHeight": 7.2, "lightColor": "#38bdf8" }
-      ],
-      "bridges": [
-        { "id": "alpine-ravine-bridge", "name": "ALPINE RAVINE SUSPENSION", "startU": 0.08, "endU": 0.19, "style": "suspension", "towerHeight": 26, "towerColor": "#e2e8f0" }
-      ],
-      "barnFind": { "id": "bf-alpine", "name": "Glacier Outpost Garage", "relic": "1974 Alpine Rally Stratos", "u": 0.57, "lateral": -13.2, "rewardCr": 5000 },
-      "bonusBoards": [
-        { "id": "a1", "u": 0.035, "lateral": -5.6, "xp": 1500 },
-        { "id": "a2", "u": 0.27, "lateral": 5.8, "xp": 2000 },
-        { "id": "a3", "u": 0.49, "lateral": -5.8, "xp": 2500 },
-        { "id": "a4", "u": 0.71, "lateral": 5.6, "xp": 3000 },
-        { "id": "a5", "u": 0.90, "lateral": -5.4, "xp": 5000 }
-      ],
-      "ground": {
-        "ocean": { "center": [165, -7.0, 30], "size": [2000, 1.0, 2000], "color": [0.07, 0.14, 0.24] },
-        "mainland": { "center": [165, -4.0, 30], "size": [780, 1.4, 780], "color": [0.42, 0.48, 0.56] }
-      },
-      "skylineTowers": [
-        { "x": 165, "z": 385, "w": 24, "h": 72 },
-        { "x": 215, "z": 390, "w": 22, "h": 58 }
-      ],
-      "mountainPeaks": [
-        { "x": -145, "z": 165, "w": 150, "h": 148 },
-        { "x": 80, "z": 410, "w": 175, "h": 165 },
-        { "x": 455, "z": 240, "w": 165, "h": 152 },
-        { "x": 465, "z": -125, "w": 160, "h": 142 },
-        { "x": 135, "z": -345, "w": 180, "h": 158 },
-        { "x": -165, "z": -190, "w": 155, "h": 136 }
-      ]
-    },
-    "canyon": {
-      "name": "Sahara Red-Rock Canyon",
-      "subtitle": "Red-Rock Mesa Sweepers & Desert Switchbacks",
-      "roadHalfWidth": 9.8,
-      "subdivisions": 26,
-      "controlPoints": [
-        [0, 0.5, 0],
-        [-10, 2.0, 155],
-        [75, 6.5, 290],
-        [235, 11.0, 305],
-        [370, 9.5, 195],
-        [345, 5.0, 35],
-        [255, 8.0, -55],
-        [330, 10.5, -185],
-        [185, 6.0, -250],
-        [35, 2.5, -155]
-      ],
-      "speedTrapU": 0.16,
-      "speedZone": { "name": "Red-Rock Straight Speed Zone", "startU": 0.28, "endU": 0.45, "targets": [138, 175, 208] },
-      "driftZone": { "name": "Mesa Switchback Drift Zone", "startU": 0.58, "endU": 0.77, "targets": [1200, 2700, 4800] },
-      "shortcuts": [
-        { "id": "redrock-arch-bore", "label": "RED-ROCK BORE SHORTCUT", "startU": 0.28, "endU": 0.44, "lateralPeak": -34.0, "yDelta": -1.4, "roadHalfWidth": 7.4, "style": "tunnel" }
-      ],
-      "tunnels": [
-        { "id": "canyon-mesa-rock", "name": "MESA RED-ROCK TUNNEL", "startU": 0.62, "endU": 0.71, "material": "rock", "archHeight": 7.8, "lightColor": "#fb923c" },
-        { "id": "canyon-shortcut-rock", "name": "RED-ROCK ARCH BORE", "branchId": "redrock-arch-bore", "startFrac": 0.16, "endFrac": 0.84, "material": "rock", "archHeight": 7.2, "lightColor": "#f59e0b" }
-      ],
-      "bridges": [
-        { "id": "canyon-gorge-bridge", "name": "SAHARA GORGE SUSPENSION", "startU": 0.07, "endU": 0.18, "style": "suspension", "towerHeight": 26, "towerColor": "#d97706" }
-      ],
-      "barnFind": { "id": "bf-canyon", "name": "Red-Rock Mesa Hangar", "relic": "1969 Sahara V12 Barchetta Relic", "u": 0.51, "lateral": 13.8, "rewardCr": 5500 },
-      "bonusBoards": [
-        { "id": "c1", "u": 0.04, "lateral": 6.0, "xp": 1500 },
-        { "id": "c2", "u": 0.22, "lateral": -6.2, "xp": 2000 },
-        { "id": "c3", "u": 0.50, "lateral": 6.1, "xp": 2500 },
-        { "id": "c4", "u": 0.72, "lateral": -6.0, "xp": 3000 },
-        { "id": "c5", "u": 0.93, "lateral": 5.8, "xp": 5000 }
-      ],
-      "ground": {
-        "ocean": { "center": [175, -7.2, 35], "size": [2000, 1.0, 2000], "color": [0.44, 0.24, 0.14] },
-        "mainland": { "center": [175, -4.0, 35], "size": [860, 1.4, 860], "color": [0.64, 0.34, 0.20] }
-      },
-      "skylineTowers": [
-        { "x": 195, "z": 430, "w": 36, "h": 58 },
-        { "x": 255, "z": 420, "w": 32, "h": 46 }
-      ],
-      "mountainPeaks": [
-        { "x": -165, "z": 180, "w": 170, "h": 118 },
-        { "x": 115, "z": 455, "w": 195, "h": 132 },
-        { "x": 495, "z": 265, "w": 185, "h": 124 },
-        { "x": 485, "z": -145, "w": 175, "h": 116 },
-        { "x": 140, "z": -385, "w": 190, "h": 128 },
-        { "x": -140, "z": -220, "w": 165, "h": 112 }
-      ]
-    },
-    "proving-grounds": {
-      "name": "Apex Proving Grounds",
-      "subtitle": "800m Stadium Arena · Mega-Ramps, Drift Figure-8, Container Slalom & Banked Oval",
-      "theme": "arena",
-      "isArena": true,
-      "arenaRadius": 400,
-      "roadHalfWidth": 22.0,
+    "nevada": {
+      "name": "Nevada Desert Hydro-Dam & Solar Gorge",
+      "subtitle": "5.0 km Colorado Arch Dam · Spillway Bore Tunnel · Solar Gorge",
+      "biome": "nevada",
+      "defaultTod": "dusk",
+      "defaultWeather": "clear",
+      "roadHalfWidth": 10.6,
       "subdivisions": 20,
-      "speedTrapU": 0.25,
-      "driftZone": { "name": "Figure-8 Drift Pad", "startU": 0.44, "endU": 0.62, "targets": [1200, 3000, 5500] },
-      "speedZone": { "name": "Banked Oval High-Speed", "startU": 0.08, "endU": 0.28, "targets": [155, 195, 230] },
-      "barnFind": {
-        "id": "bf-arena",
-        "name": "Proving Grounds Test Bunker",
-        "relic": "1998 GT1 Carbon Prototype",
-        "u": 0.86,
-        "lateral": -18.0,
-        "rewardCr": 6500
-      },
+      "hasSlantedBarrelRollRamps": false,
+      "hasAnyRamps": false,
+      "flatRamps": [],
+      "dangerSign": null,
       "controlPoints": [
-        [355, 0.0, 0],
-        [328, 0.0, 136],
-        [251, 0.0, 251],
-        [136, 0.0, 328],
-        [0, 0.0, 355],
-        [-136, 0.0, 328],
-        [-251, 0.0, 251],
-        [-328, 0.0, 136],
-        [-355, 0.0, 0],
-        [-328, 0.0, -136],
-        [-251, 0.0, -251],
-        [-136, 0.0, -328],
-        [0, 0.0, -355],
-        [136, 0.0, -328],
-        [251, 0.0, -251],
-        [328, 0.0, -136]
+        [0, 2.0, 0],
+        [0, 2.0, 205],
+        [0, 2.4, 405],
+        [-42, 6.2, 595],
+        [-148, 11.4, 750],
+        [-315, 16.8, 840],
+        [-505, 21.0, 840],
+        [-675, 22.8, 745],
+        [-792, 23.0, 565],
+        [-834, 23.0, 350],
+        [-792, 23.0, 135],
+        [-678, 21.8, -58],
+        [-532, 19.6, -222],
+        [-345, 18.2, -355],
+        [-125, 17.4, -420],
+        [102, 13.8, -428],
+        [312, 9.6, -342],
+        [456, 6.8, -188],
+        [502, 5.4, 15],
+        [434, 4.8, 190],
+        [304, 4.4, 258],
+        [186, 3.6, 170],
+        [164, 2.6, -15],
+        [126, 2.2, -185],
+        [32, 2.0, -225]
       ],
+      "shortcuts": [
+        {
+          "id": "nevada-spillway-bypass",
+          "label": "SPILLWAY BEDROCK BORE TUNNEL",
+          "name": "Spillway Bedrock Bore Tunnel",
+          "startU": 0.282,
+          "endU": 0.442,
+          "lateralPeak": 56,
+          "yDelta": -4.6,
+          "roadHalfWidth": 8.6,
+          "style": "rock-tunnel"
+        }
+      ],
+      "tunnels": [
+        {
+          "id": "nevada-spillway-tunnel",
+          "name": "Spillway Bedrock Bore Tunnel",
+          "branchId": "nevada-spillway-bypass",
+          "startFrac": 0.12,
+          "endFrac": 0.88,
+          "archHeight": 7.8,
+          "material": "rock",
+          "lightColor": "#f59e0b"
+        },
+        {
+          "id": "nevada-intake-gallery",
+          "name": "Hydro-Dam Intake Gallery",
+          "startU": 0.215,
+          "endU": 0.262,
+          "archHeight": 7.6,
+          "material": "intake-gallery",
+          "lightColor": "#38bdf8"
+        }
+      ],
+      "bridges": [
+        {
+          "id": "nevada-dam-crest",
+          "name": "Monumental Hydro-Dam Crest Highway",
+          "startU": 0.285,
+          "endU": 0.438,
+          "style": "dam-crest",
+          "towerHeight": 24,
+          "towerColor": "#f59e0b"
+        },
+        {
+          "id": "nevada-gorge-arch-bridge",
+          "name": "Colorado Steel Gorge Arch Bridge",
+          "startU": 0.485,
+          "endU": 0.585,
+          "style": "steel-arch",
+          "towerHeight": 28,
+          "towerColor": "#f59e0b"
+        }
+      ],
+      "speedTrapU": 0.065,
+      "speedZone": {
+        "name": "Mojave Desert Nitro Straight",
+        "startU": 0.93,
+        "endU": 0.085,
+        "targetKmh": 258
+      },
+      "driftZone": {
+        "name": "Red-Rock Canyon Switchbacks",
+        "startU": 0.72,
+        "endU": 0.865,
+        "targetScore": 5400
+      },
+      "barnFind": {
+        "u": 0.79,
+        "lateral": 26,
+        "name": "Route 93 Desert Outpost Garage",
+        "rewardCar": "ford-gt",
+        "rewardCredits": 20000
+      },
       "bonusBoards": [
-        { "id": "pg1", "u": 0.05, "lateral": -6.0, "xp": 1500 },
-        { "id": "pg2", "u": 0.27, "lateral": 5.5, "xp": 2000 },
-        { "id": "pg3", "u": 0.50, "lateral": -5.5, "xp": 2500 },
-        { "id": "pg4", "u": 0.72, "lateral": 6.0, "xp": 3000 },
-        { "id": "pg5", "u": 0.92, "lateral": -4.0, "xp": 5000 }
+        { "u": 0.045, "lateral": -11.2, "type": "xp", "value": 2200 },
+        { "u": 0.17, "lateral": 10.4, "type": "credits", "value": 3800 },
+        { "u": 0.36, "lateral": -10.8, "type": "xp", "value": 3200 },
+        { "u": 0.535, "lateral": 10.6, "type": "credits", "value": 4500 },
+        { "u": 0.665, "lateral": -11.0, "type": "xp", "value": 3200 },
+        { "u": 0.80, "lateral": 10.8, "type": "credits", "value": 5200 },
+        { "u": 0.92, "lateral": -11.0, "type": "xp", "value": 2800 }
       ],
       "ground": {
-        "ocean": { "center": [0, -14.0, 0], "size": [2200, 1.0, 2200], "color": [0.10, 0.12, 0.16] },
-        "mainland": { "center": [0, -7.2, 0], "size": [940, 1.4, 940], "color": [0.16, 0.18, 0.22] }
+        "ocean": { "center": [-960, -14.0, 260], "size": [3800, 2.5, 3800], "color": [0.025, 0.13, 0.21] },
+        "mainland": { "center": [-140, -1.6, 120], "size": [3200, 2.0, 3200], "color": [0.46, 0.24, 0.14] }
       },
-      "skylineTowers": [
-        { "x": -460, "z": -380, "w": 42, "h": 95 },
-        { "x": 470, "z": -360, "w": 38, "h": 110 },
-        { "x": 450, "z": 390, "w": 44, "h": 88 },
-        { "x": -450, "z": 380, "w": 40, "h": 102 }
-      ],
+      "skylineTowers": [],
       "mountainPeaks": [
-        { "x": -560, "z": 0, "w": 220, "h": 115 },
-        { "x": 560, "z": 0, "w": 220, "h": 122 },
-        { "x": 0, "z": -560, "w": 240, "h": 118 },
-        { "x": 0, "z": 560, "w": 240, "h": 125 }
+        { "x": -1180, "z": 920, "w": 290, "h": 168 },
+        { "x": -1240, "z": 520, "w": 310, "h": 182 },
+        { "x": -1220, "z": 40, "w": 295, "h": 174 },
+        { "x": -1120, "z": -420, "w": 310, "h": 186 },
+        { "x": -820, "z": -760, "w": 290, "h": 164 },
+        { "x": -420, "z": -890, "w": 280, "h": 158 },
+        { "x": 85, "z": -920, "w": 290, "h": 166 },
+        { "x": 580, "z": -740, "w": 270, "h": 152 },
+        { "x": 890, "z": -280, "w": 280, "h": 160 },
+        { "x": 910, "z": 240, "w": 290, "h": 168 },
+        { "x": 560, "z": 720, "w": 285, "h": 156 },
+        { "x": -520, "z": 1240, "w": 300, "h": 172 }
       ]
     }
   },

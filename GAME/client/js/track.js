@@ -16,7 +16,7 @@
 
   function resolveCircuitDef(worldModel, circuitKey) {
     if (worldModel && worldModel.circuits) {
-      const key = circuitKey || worldModel.defaultCircuit || "coastal";
+      const key = circuitKey || worldModel.defaultCircuit || "iceland";
       return worldModel.circuits[key] || worldModel.circuits[worldModel.defaultCircuit] || Object.values(worldModel.circuits)[0];
     }
     return worldModel;
@@ -674,8 +674,46 @@
     for (let ti = 0; ti < rawTunnels.length; ti++) {
       const td = rawTunnels[ti];
       const branch = td.branchId ? shortcutMap[td.branchId] : null;
+      let startFrac = branch ? (td.startFrac ?? 0.16) : null;
+      let endFrac = branch ? (td.endFrac ?? 0.84) : null;
+      if (branch) {
+        // Guarantee shortcut tunnel walls & portal pillars never intrude onto the main race road
+        const tunHalfSpan = (branch.RAIL_OFFSET || (branch.ROAD_HALF_WIDTH + 1.65)) + 0.65;
+        const portalOuterHalf = tunHalfSpan + 1.5;
+        const minClearFromMain = ROAD_HALF_WIDTH + 1.4;
+        let safeStart = startFrac;
+        let safeEnd = endFrac;
+        const isFracClear = (f) => {
+          const pt = sampleBranchAtFrac(branch, f);
+          const ms = sampleAtProgress(pt.uMain);
+          for (const sSide of [-1, 1]) {
+            const px = pt.x + pt.rx * (sSide * portalOuterHalf);
+            const pz = pt.z + pt.rz * (sSide * portalOuterHalf);
+            const latMain = Math.abs((px - ms.x) * ms.rx + (pz - ms.z) * ms.rz);
+            const dyMain = Math.abs(pt.y - ms.y);
+            if (latMain < minClearFromMain && dyMain < 5.0) return false;
+          }
+          return true;
+        };
+        for (let f = Math.max(0.05, startFrac); f <= 0.45; f += 0.01) {
+          if (isFracClear(f)) {
+            safeStart = Number(f.toFixed(3));
+            break;
+          }
+        }
+        for (let f = Math.min(0.95, endFrac); f >= 0.55; f -= 0.01) {
+          if (isFracClear(f)) {
+            safeEnd = Number(f.toFixed(3));
+            break;
+          }
+        }
+        if (safeEnd > safeStart + 0.12) {
+          startFrac = Math.max(startFrac, safeStart);
+          endFrac = Math.min(endFrac, safeEnd);
+        }
+      }
       const tSamples = branch
-        ? sliceBranchSamples(branch, td.startFrac ?? 0.16, td.endFrac ?? 0.84)
+        ? sliceBranchSamples(branch, startFrac, endFrac)
         : sliceMainSamples(td.startU ?? 0.45, td.endU ?? 0.55);
       tunnels.push({
         id: td.id || `tunnel-${ti + 1}`,
@@ -683,8 +721,8 @@
         branchId: branch ? branch.id : null,
         startU: branch ? null : (td.startU ?? 0.45),
         endU: branch ? null : (td.endU ?? 0.55),
-        startFrac: branch ? (td.startFrac ?? 0.16) : null,
-        endFrac: branch ? (td.endFrac ?? 0.84) : null,
+        startFrac,
+        endFrac,
         material: td.material || "concrete", // "rock" | "ice" | "concrete"
         archHeight: Number(td.archHeight) || 7.6,
         roadHalfWidth: branch ? branch.ROAD_HALF_WIDTH : ROAD_HALF_WIDTH,
@@ -964,21 +1002,31 @@
     const speedTrapSample = sampleAtProgress(speedTrapU);
 
     const szRaw = def.speedZone || { name: "Speed Zone", startU: 0.72, endU: 0.88, targets: [145, 190, 235] };
+    const szDerivedTargets = Array.isArray(szRaw.targets) && szRaw.targets.length
+      ? szRaw.targets
+      : (typeof szRaw.targetKmh === "number" && szRaw.targetKmh > 0
+        ? [Math.round(szRaw.targetKmh * 0.72), Math.round(szRaw.targetKmh * 0.88), Math.round(szRaw.targetKmh)]
+        : [145, 190, 235]);
     const speedZone = {
       name: szRaw.name || "Speed Zone",
       startU: szRaw.startU,
       endU: szRaw.endU,
-      targets: szRaw.targets || [145, 190, 235],
+      targets: szDerivedTargets,
       startSample: sampleAtProgress(szRaw.startU),
       endSample: sampleAtProgress(szRaw.endU),
     };
 
     const dzRaw = def.driftZone || { name: "Drift Zone", startU: 0.42, endU: 0.62, targets: [900, 2200, 4000] };
+    const dzDerivedTargets = Array.isArray(dzRaw.targets) && dzRaw.targets.length
+      ? dzRaw.targets
+      : (typeof dzRaw.targetScore === "number" && dzRaw.targetScore > 0
+        ? [Math.round(dzRaw.targetScore * 0.35), Math.round(dzRaw.targetScore * 0.68), Math.round(dzRaw.targetScore)]
+        : [900, 2200, 4000]);
     const driftZone = {
       name: dzRaw.name || "Drift Zone",
       startU: dzRaw.startU,
       endU: dzRaw.endU,
-      targets: dzRaw.targets || [900, 2200, 4000],
+      targets: dzDerivedTargets,
       startSample: sampleAtProgress(dzRaw.startU),
       endSample: sampleAtProgress(dzRaw.endU),
     };
@@ -1011,16 +1059,18 @@
     const hasAnyRamps = false;
 
     const rawBoards = def.bonusBoards || [];
+    const maxSafeBoardLat = Math.max(2.0, RAIL_LIMIT - 0.85);
     const bonusBoards = rawBoards.map((b, idx) => {
       const s = sampleAtProgress(b.u);
-      const lat = typeof b.lateral === "number" ? b.lateral : 0;
+      const rawLat = typeof b.lateral === "number" ? b.lateral : 0;
+      const lat = isArena ? rawLat : Math.max(-maxSafeBoardLat, Math.min(maxSafeBoardLat, rawLat));
       const bx = s.x + s.rx * lat;
       const bz = s.z + s.rz * lat;
       return {
         id: b.id || `b${idx + 1}`,
         u: b.u,
         lateral: lat,
-        xp: b.xp || 1500,
+        xp: b.xp || b.value || 1500,
         x: bx,
         y: surfaceHeightAt(bx, bz),
         z: bz,
@@ -1042,7 +1092,7 @@
         relic: bf.relic || "Classic Motorsport Prototype",
         u: bf.u,
         lateral: lat,
-        rewardCr: bf.rewardCr || 4500,
+        rewardCr: bf.rewardCr || bf.rewardCredits || 4500,
         x: bx,
         y: surfaceHeightAt(bx, bz),
         z: bz,
@@ -1052,7 +1102,7 @@
     }
 
     const trackObj = {
-      key: circuitKey || worldModel.defaultCircuit || "coastal",
+      key: circuitKey || worldModel.defaultCircuit || "iceland",
       def,
       isArena,
       arenaRadius,

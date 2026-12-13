@@ -96,13 +96,13 @@ test("Session 18 — 30 Hz compact race telemetry packet schema & 60 FPS Hermite
 });
 
 test("Session 18 — 8-racer longitudinal spline position ladder & live distance/time gaps", () => {
-  const coastal = trackMod.createCircuitTrack(worldModel, "coastal");
-  const player = physicsMod.createPlayerVehicle(coastal, carModels, "apex-v10", tuningModels, "balanced");
-  const rivals = physicsMod.createAiRivals(coastal, carModels);
+  const iceland = trackMod.createCircuitTrack(worldModel, "iceland");
+  const player = physicsMod.createPlayerVehicle(iceland, carModels, "apex-v10", tuningModels, "balanced");
+  const rivals = physicsMod.createAiRivals(iceland, carModels);
   assert.equal(rivals.length, 7, "7 AI fill-in racers + 1 player = 8-car grid");
 
   // Place player on Lap 2, checkpoint 3, trackU = 0.42
-  const sPlayer = coastal.sampleAtProgress(0.42);
+  const sPlayer = iceland.sampleAtProgress(0.42);
   player.x = sPlayer.x;
   player.y = sPlayer.y;
   player.z = sPlayer.z;
@@ -113,8 +113,8 @@ test("Session 18 — 8-racer longitudinal spline position ladder & live distance
   player.speedMps = 52;
 
   // Add 2 human LAN peers (one ahead on Lap 2 u=0.46, one behind on Lap 2 u=0.38)
-  const sAhead = coastal.sampleAtProgress(0.46);
-  const sBehind = coastal.sampleAtProgress(0.38);
+  const sAhead = iceland.sampleAtProgress(0.46);
+  const sBehind = iceland.sampleAtProgress(0.38);
   const remotes = [
     {
       id: "peer-1",
@@ -148,7 +148,7 @@ test("Session 18 — 8-racer longitudinal spline position ladder & live distance
     },
   ];
 
-  const ladder = netMod.computeRaceLadder(player, remotes, rivals, coastal, { maxGrid: 8, totalCheckpoints: 8 });
+  const ladder = netMod.computeRaceLadder(player, remotes, rivals, iceland, { maxGrid: 8, totalCheckpoints: 8 });
   assert.equal(ladder.total, 8, "Grid combines 1 local + 2 remote LAN racers + 5 AI fill-ins = 8 racers");
   assert.equal(ladder.entries[0].name, "NOVA_LAN", "Peer ahead on longitudinal spline is P1");
   assert.equal(ladder.position, 2, "Local player is P2");

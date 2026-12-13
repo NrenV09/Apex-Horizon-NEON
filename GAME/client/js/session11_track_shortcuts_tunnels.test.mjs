@@ -34,8 +34,8 @@ test("Racing HUD removes PERFECT NITRO, NITRO, DRIFT MASTER, and DRIFT popups cl
   assert.doesNotMatch(mainJs, /NITRO x3/);
 });
 
-test("Session 11 circuits build C1 split-shortcut splines, rock/ice/concrete tunnels, suspension bridges & spiral overpasses with ZERO ramps", () => {
-  const circuits = ["coastal", "touge", "neon-city", "alpine", "canyon"];
+test("Session 11 circuits build C1 split-shortcut splines, rock/ice/subway/acoustic tunnels, suspension bridges & spiral overpasses with ZERO ramps", () => {
+  const circuits = ["iceland", "neon_canyon", "tokyo"];
   const seenTunnelMaterials = new Set();
   let overpassCount = 0;
   let suspensionCount = 0;
@@ -74,67 +74,67 @@ test("Session 11 circuits build C1 split-shortcut splines, rock/ice/concrete tun
 
     for (const br of tr.bridges) {
       assert.ok(br.samples.length >= 10, `${br.id} bridge must have continuous samples`);
-      if (br.style === "suspension") suspensionCount += 1;
-      if (br.style === "overpass") overpassCount += 1;
+      if (br.style === "suspension" || br.style === "cable-stayed") suspensionCount += 1;
+      if (br.style === "overpass" || br.style === "double-deck") overpassCount += 1;
     }
   }
 
   assert.ok(seenTunnelMaterials.has("rock"), "Circuits must include rock tunnels");
   assert.ok(seenTunnelMaterials.has("ice"), "Circuits must include ice tunnels");
-  assert.ok(seenTunnelMaterials.has("concrete"), "Circuits must include concrete tunnels");
-  assert.ok(suspensionCount >= 5, "All 5 circuits must feature suspension bridges");
-  assert.ok(overpassCount >= 2, "Circuits must feature multi-elevation spiral overpasses");
+  assert.ok(seenTunnelMaterials.has("subway"), "Circuits must include subway tunnels");
+  assert.ok(seenTunnelMaterials.has("acoustic"), "Circuits must include acoustic tunnels");
+  assert.ok(suspensionCount >= 3, "All 3 circuits must feature suspension / cable-stayed bridges");
+  assert.ok(overpassCount >= 2, "Circuits must feature multi-elevation overpasses / viaducts");
 });
 
 test("Session 11 projection & physics handle shortcut branch routing, elevation-aware overpasses, tunnel/bridge state & guardrail rub speed-loss on branches", () => {
-  const tr = trackMod.createCircuitTrack(worldModel, "coastal");
-  const tunnelShortcut = tr.shortcutMap["marina-tunnel-cut"];
-  const overpassShortcut = tr.shortcutMap["harbor-overpass-cut"];
-  assert.ok(tunnelShortcut && overpassShortcut);
+  const tr = trackMod.createCircuitTrack(worldModel, "tokyo");
+  const tunnelShortcut = tr.shortcutMap["tokyo-yamate-bypass"];
+  assert.ok(tunnelShortcut);
 
-  // 1. Midpoint of marina-tunnel-cut resolves to shortcut branch & inside tunnel
+  // 1. Midpoint of tokyo-yamate-bypass resolves to shortcut branch & inside tunnel
   const midTunnel = tr.sampleBranchAtFrac(tunnelShortcut, 0.5);
   const projTunnel = tr.projectPoint(midTunnel.x, midTunnel.z, midTunnel.y);
-  assert.equal(projTunnel.branchId, "marina-tunnel-cut");
+  assert.equal(projTunnel.branchId, "tokyo-yamate-bypass");
   assert.equal(projTunnel.inTunnel, true);
   assert.ok(Math.abs(projTunnel.lateral) < 0.25);
 
-  // 2. Elevated spiral overpass midpoint resolves to overpass branch & onBridge with elevation-aware yHint
-  const midOver = tr.sampleBranchAtFrac(overpassShortcut, 0.5);
-  const projOver = tr.projectPoint(midOver.x, midOver.z, midOver.y);
-  assert.equal(projOver.branchId, "harbor-overpass-cut");
+  // 2. Rainbow Bridge & Shuto Viaduct spans resolve to onBridge with elevation-aware yHint
+  const ncTr = trackMod.createCircuitTrack(worldModel, "neon_canyon");
+  const midOver = ncTr.sampleAtProgress(0.8);
+  const projOver = ncTr.projectPoint(midOver.x, midOver.z, midOver.y);
   assert.equal(projOver.onBridge, true);
-  assert.ok(Math.abs(tr.surfaceHeightAt(midOver.x, midOver.z, projOver, midOver.y) - midOver.y) < 0.15);
+  assert.ok(Math.abs(ncTr.surfaceHeightAt(midOver.x, midOver.z, projOver, midOver.y) - midOver.y) < 0.15);
 
   // 3. Guardrail rub speed-loss works smoothly on split-shortcut branches
   const car = physMod.createPlayerVehicle(tr, carModels, "porsche-911", tuningModels, "balanced");
   const rubPt = tr.sampleBranchAtFrac(tunnelShortcut, 0.45);
-  car.x = rubPt.x - rubPt.rx * (tunnelShortcut.RAIL_LIMIT + 0.5);
+  car.x = rubPt.x + rubPt.rx * (tunnelShortcut.RAIL_LIMIT + 0.5);
   car.y = rubPt.y;
-  car.z = rubPt.z - rubPt.rz * (tunnelShortcut.RAIL_LIMIT + 0.5);
+  car.z = rubPt.z + rubPt.rz * (tunnelShortcut.RAIL_LIMIT + 0.5);
   car.yaw = Math.atan2(rubPt.tx, rubPt.tz);
-  car.vx = rubPt.tx * 45 - rubPt.rx * 4;
-  car.vz = rubPt.tz * 45 - rubPt.rz * 4;
+  car.vx = rubPt.tx * 45 + rubPt.rx * 4;
+  car.vz = rubPt.tz * 45 + rubPt.rz * 4;
   car.speedKmh = Math.hypot(car.vx, car.vz) * 3.6;
 
   const beforeSpd = car.speedKmh;
   for (let s = 0; s < 45; s++) {
-    physMod.stepPlayerVehicle(car, { throttle: 1, brake: 0, left: true, right: false, handbrake: false, nitro: false }, tr, 1 / 120, "clear", false);
+    physMod.stepPlayerVehicle(car, { throttle: 1, brake: 0, left: false, right: true, handbrake: false, nitro: false }, tr, 1 / 120, "clear", false);
   }
-  assert.equal(car.activeBranchId, "marina-tunnel-cut", "Player vehicle must stay tracked on the shortcut branch");
+  assert.equal(car.activeBranchId, "tokyo-yamate-bypass", "Player vehicle must stay tracked on the shortcut branch");
   assert.equal(car.inTunnel, true, "Player vehicle must report inTunnel while inside shortcut tunnel");
   assert.ok(Math.abs(car.lateralOffset) <= tunnelShortcut.RAIL_LIMIT + 0.05, "Shortcut guardrail must contain car");
   assert.ok(car.speedKmh < beforeSpd - 1.5, `Shortcut guardrail rubbing must bleed speed (${beforeSpd.toFixed(1)} -> ${car.speedKmh.toFixed(1)})`);
 });
 
 test("Session 11 AI rivals route into split shortcuts and merge back cleanly onto the main loop", () => {
-  const tr = trackMod.createCircuitTrack(worldModel, "coastal");
+  const tr = trackMod.createCircuitTrack(worldModel, "tokyo");
   const player = physMod.createPlayerVehicle(tr, carModels, "porsche-911", tuningModels, "balanced");
   const rivals = physMod.createAiRivals(tr, carModels);
   assert.ok(rivals.length >= 2);
 
-  // Place rival 0 just before marina-tunnel-cut entry (lap=1, i=0, si=0 -> (1+0+0)%2 === 1; set lap=2 so (2+0+0)%2 === 0)
-  const sc = tr.shortcutMap["marina-tunnel-cut"];
+  // Place rival 0 just before tokyo-yamate-bypass entry (lap=2, i=0, si=0 -> (2+0+0)%2 === 0)
+  const sc = tr.shortcutMap["tokyo-yamate-bypass"];
   const bot = rivals[0];
   bot.lap = 2;
   bot.u = sc.startU - 0.004;
@@ -143,7 +143,7 @@ test("Session 11 AI rivals route into split shortcuts and merge back cleanly ont
   let enteredShortcut = false;
   let exitedBackToMain = false;
 
-  for (let step = 0; step < 900; step++) {
+  for (let step = 0; step < 1500; step++) {
     physMod.stepAiRivals(rivals, player, tr, 1 / 60, false, "clear");
     if (bot.activeShortcutId === sc.id) {
       enteredShortcut = true;

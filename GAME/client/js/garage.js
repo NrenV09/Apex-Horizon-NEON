@@ -773,6 +773,9 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     opacity: 0.11,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const warmStreakMat = new THREE.MeshBasicMaterial({
     map: warmStreakTex,
@@ -780,6 +783,9 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     opacity: 0.12,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const cityReflMat = new THREE.MeshBasicMaterial({
     map: cityReflTex,
@@ -787,6 +793,9 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     opacity: 0.14,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
 
   const reflectionStreaksGroup = new THREE.Group();
@@ -800,7 +809,7 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
   ]) {
     const sm = new THREE.Mesh(new THREE.PlaneGeometry(sw, sl), mat);
     sm.rotation.x = -Math.PI * 0.5;
-    sm.position.set(sx, 0.008, sz);
+    sm.position.set(sx, 0.019, sz);
     reflectionStreaksGroup.add(sm);
   }
   root.add(reflectionStreaksGroup);
@@ -817,11 +826,14 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     roughness: 0.15,
     metalness: 0.1,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const outerTurntableRing = new THREE.Mesh(new THREE.RingGeometry(2.84, 2.94, 72), outerRingMat);
   outerTurntableRing.name = "TurntableOuterRing";
   outerTurntableRing.rotation.x = -Math.PI * 0.5;
-  outerTurntableRing.position.y = 0.009;
+  outerTurntableRing.position.y = 0.022;
   turntableGroup.add(outerTurntableRing);
 
   const innerRingMat = new THREE.MeshStandardMaterial({
@@ -831,11 +843,14 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     roughness: 0.18,
     metalness: 0.1,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
   });
   const innerTurntableRing = new THREE.Mesh(new THREE.RingGeometry(2.56, 2.61, 72), innerRingMat);
   innerTurntableRing.name = "TurntableInnerRing";
   innerTurntableRing.rotation.x = -Math.PI * 0.5;
-  innerTurntableRing.position.y = 0.008;
+  innerTurntableRing.position.y = 0.020;
   turntableGroup.add(innerTurntableRing);
 
   const turntableRingHalo = new THREE.Mesh(
@@ -847,10 +862,13 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
       blending: THREE.AdditiveBlending,
       depthWrite: false,
       side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
   turntableRingHalo.rotation.x = -Math.PI * 0.5;
-  turntableRingHalo.position.y = 0.007;
+  turntableRingHalo.position.y = 0.018;
   turntableGroup.add(turntableRingHalo);
 
   const carContactShadow = new THREE.Mesh(
@@ -1477,8 +1495,8 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
   keyLight.shadow.camera.right = 8.0;
   keyLight.shadow.camera.top = 8.0;
   keyLight.shadow.camera.bottom = -8.0;
-  keyLight.shadow.bias = -0.0005;
-  keyLight.shadow.normalBias = 0.02;
+  keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.025;
   keyLight.shadow.radius = 2.5;
   lightsGroup.add(keyLight, keyLight.target);
 
@@ -1549,8 +1567,8 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     }
     if (config.shadowsEnabled && effectiveGarageShadowSize > 0) {
       keyLight.shadow.mapSize.set(effectiveGarageShadowSize, effectiveGarageShadowSize);
-      keyLight.shadow.bias = config.shadowBias;
-      keyLight.shadow.normalBias = typeof config.shadowNormalBias === "number" ? config.shadowNormalBias : 0.02;
+      keyLight.shadow.bias = typeof config.shadowBias === "number" ? config.shadowBias : -0.0004;
+      keyLight.shadow.normalBias = typeof config.shadowNormalBias === "number" ? config.shadowNormalBias : 0.025;
       keyLight.shadow.radius = effectiveGarageShadowRadius;
       keyLight.shadow.camera.updateProjectionMatrix();
     }

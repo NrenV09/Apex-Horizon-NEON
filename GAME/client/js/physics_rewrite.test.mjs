@@ -19,6 +19,25 @@ const worldModel = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, "world.json"
 const carModels = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, "cars.json"), "utf8"));
 const tuningModels = JSON.parse(fs.readFileSync(path.join(MODELS_DIR, "tuning.json"), "utf8"));
 
+const syntheticArenaWorld = {
+  defaultCircuit: "proving-grounds",
+  circuits: {
+    "proving-grounds": {
+      name: "Synthetic Open Arena Fixture",
+      isArena: true,
+      arenaRadius: 400,
+      roadHalfWidth: 12,
+      subdivisions: 12,
+      controlPoints: [
+        [0, 0, -240],
+        [240, 0, 0],
+        [0, 0, 240],
+        [-240, 0, 0],
+      ],
+    },
+  },
+};
+
 function createMockElement() {
   const listeners = new Map();
   let captured = [];
@@ -140,7 +159,7 @@ test("1. Bulletproof Multi-Touch & Keyboard Input: pointerId tracking, capture &
 
 test("2. Zero Ramps on Every Map & Right-Side Drift Button Stacked Above Nitro", () => {
   const circuits = Object.keys(worldModel.circuits);
-  assert.ok(circuits.length >= 4);
+  assert.equal(circuits.length, 4);
   for (const key of circuits) {
     const tr = ApexTrack.createCircuitTrack(worldModel, key);
     assert.equal(tr.dangerSign, null, `${key} must have no dangerSign ramp`);
@@ -179,7 +198,7 @@ test("3. Rigid-Body Chassis, Weight Transfer, Aero Drag (384 km/h Shockwave) & D
   assert.ok(wtLat.rightN > wtLat.leftN, "Cornering must transfer load laterally");
 
   // Verify full Shockwave Nitro reaches ~246 km/h (strictly < 250 km/h) and aero downforce increases wheel Fz
-  const track = ApexTrack.createCircuitTrack(worldModel, "coastal");
+  const track = ApexTrack.createCircuitTrack(worldModel, "tokyo");
   const car = ApexPhysics.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   const staticFzSum = car.massKg * 9.81;
   for (let i = 0; i < 120 * 20; i++) {
@@ -220,7 +239,7 @@ test("4. 4-Wheel Suspension + Anti-Roll Bar, Pacejka Friction Circle & Surface S
   assert.ok(Math.hypot(fc.fLong, fc.fLat) <= mu * fz + 1e-3, "Combined tire force must stay within friction circle mu * F_z");
 
   // Anti-roll bar force opposes asymmetric left/right compression during cornering
-  const track = ApexTrack.createCircuitTrack(worldModel, "coastal");
+  const track = ApexTrack.createCircuitTrack(worldModel, "iceland");
   const car = ApexPhysics.createPlayerVehicle(track, carModels, "porsche-911", tuningModels, "balanced");
   const s = track.sampleAtProgress(0.05);
   car.x = s.x; car.y = s.y; car.z = s.z;
@@ -264,7 +283,7 @@ test("5. 7-Speed Sequential Gearbox (ratios, 8450 upshift, 4200 downshift) & Spe
   assert.ok(Math.abs(deg(ApexPhysics.computeSpeedSensitiveSteerLock(384)) - 9.0) < 0.01);
 
   // Verify auto upshift reaches 7th gear under Shockwave Nitro & auto downshifts on braking
-  const track = ApexTrack.createCircuitTrack(worldModel, "coastal");
+  const track = ApexTrack.createCircuitTrack(worldModel, "tokyo");
   const car = ApexPhysics.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   for (let i = 0; i < 120 * 16; i++) {
     car.nitro = 100;
@@ -303,7 +322,7 @@ test("5. 7-Speed Sequential Gearbox (ratios, 8450 upshift, 4200 downshift) & Spe
   assert.ok(car.gear <= 2, `Gearbox must downshift cleanly under braking (got gear ${car.gear})`);
 
   // Controlled power drift: Brake + Steer above 80 km/h enters 25-45 deg slip envelope and recharges Nitro
-  const openTrack = ApexTrack.createCircuitTrack(worldModel, "proving-grounds");
+  const openTrack = ApexTrack.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   const dCar = ApexPhysics.createPlayerVehicle(openTrack, carModels, "apex-v10", tuningModels, "balanced");
   dCar.x = 0; dCar.z = 0;
   dCar.y = openTrack.surfaceHeightAt(0, 0);
@@ -329,7 +348,7 @@ test("5. 7-Speed Sequential Gearbox (ratios, 8450 upshift, 4200 downshift) & Spe
 
 test("6. Drift-Only Nitro (Zero Auto Regen) & Airborne Gyroscopic Leveling (g=14.5 m/s^2)", () => {
   assert.equal(ApexPhysics.AIR_GRAVITY_MPS2, 14.5);
-  const track = ApexTrack.createCircuitTrack(worldModel, "proving-grounds");
+  const track = ApexTrack.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   const car = ApexPhysics.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
 
   // 1) Driving straight at speed for 2 seconds MUST NOT auto-regen Nitro
@@ -414,7 +433,7 @@ test("6. Drift-Only Nitro (Zero Auto Regen) & Airborne Gyroscopic Leveling (g=14
 });
 
 test("7. True Rigid-Body Drift Physics: outward tail slip, straight handbrake stability, countersteer recovery & planted grip cornering", () => {
-  const openTrack = ApexTrack.createCircuitTrack(worldModel, "proving-grounds");
+  const openTrack = ApexTrack.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   function spawnAtSpeed(mps) {
     const car = ApexPhysics.createPlayerVehicle(openTrack, carModels, "apex-v10", tuningModels, "balanced");
     car.x = 0; car.z = 0; car.y = openTrack.surfaceHeightAt(0, 0);

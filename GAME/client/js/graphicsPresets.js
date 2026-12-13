@@ -8,8 +8,34 @@ export const GLOBAL_LIGHTING_CONFIG = Object.freeze({
   hemiSkyColor: 0x8FA8C8,
   hemiGroundColor: 0x1A1D24,
   hemiIntensity: 0.65,
-  shadowFrustumTrack: 24,
+  shadowFrustumTrack: 32,
   shadowFrustumGarage: 8.5,
+});
+
+export const HIGH_TIER_LIGHTING_CONFIG = Object.freeze({
+  toneMapping: "ACESFilmicToneMapping",
+  toneMappingExposure: 0.95,
+  fogColor: 0x0b1324,
+  fogDensity: 0.0018,
+  tunnelFogDensity: 0.0004,
+  hemiSkyColor: 0x3b5984,
+  hemiGroundColor: 0x10141c,
+  hemiIntensity: 0.55,
+  directionalIntensity: 1.35,
+  shadowBias: -0.0004,
+  shadowNormalBias: 0.025,
+  shadowFrustumTrack: 30,
+  roadBaseColor: 0x181c24,
+  roadMaxEnvMapIntensity: 0.65,
+  roadRoughnessMin: 0.22,
+  roadRoughnessMax: 0.55,
+  carLightEmissiveMin: 1.4,
+  carLightEmissiveMax: 1.8,
+  gantryEmissiveMin: 1.2,
+  gantryEmissiveMax: 1.5,
+  headlightSpotMaxIntensity: 1.5,
+  headlightSpotMaxDistance: 18,
+  headlightSpotDecay: 2,
 });
 
 export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
@@ -26,6 +52,8 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     shadowRadius: 1.0,
     directionalIntensity: 1.45,
     environmentIntensity: 0.35,
+    envMapIntensity: 0.35,
+    toneMappingExposure: 1.05,
     composerEnabled: false,
     bloom: Object.freeze({
       enabled: false,
@@ -62,6 +90,8 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     shadowRadius: 1.0,
     directionalIntensity: 1.6,
     environmentIntensity: 0.75,
+    envMapIntensity: 0.75,
+    toneMappingExposure: 1.05,
     composerEnabled: false,
     bloom: Object.freeze({
       enabled: false,
@@ -91,19 +121,28 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     fixedPixelRatio: null,
     maxPixelRatio: 1.5,
     shadowsEnabled: true,
-    shadowType: "PCFShadowMap",
+    shadowType: "PCFSoftShadowMap",
     shadowMapSize: 1024,
-    shadowBias: -0.0005,
-    shadowNormalBias: 0.026,
-    shadowRadius: 2.0,
-    directionalIntensity: 1.8,
-    environmentIntensity: 0.75,
+    shadowBias: -0.0004,
+    shadowNormalBias: 0.025,
+    shadowRadius: 2.2,
+    shadowFrustumTrack: 30,
+    directionalIntensity: 1.35,
+    hemiSkyColor: 0x3b5984,
+    hemiGroundColor: 0x10141c,
+    hemiIntensity: 0.55,
+    fogColor: 0x0b1324,
+    fogDensity: 0.0018,
+    tunnelFogDensity: 0.0004,
+    environmentIntensity: 1.1,
+    envMapIntensity: 1.1,
+    toneMappingExposure: 0.95,
     composerEnabled: true,
     bloom: Object.freeze({
       enabled: true,
-      threshold: 0.85,
-      strength: 0.45,
-      radius: 0.4,
+      threshold: 0.92,
+      strength: 0.35,
+      radius: 0.25,
     }),
     accentPointLights: false,
     fogEnabled: true,
@@ -130,16 +169,25 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     shadowType: "PCFSoftShadowMap",
     shadowMapSize: 2048,
     shadowBias: -0.0004,
-    shadowNormalBias: 0.02,
+    shadowNormalBias: 0.025,
     shadowRadius: 3.2,
-    directionalIntensity: 2.0,
-    environmentIntensity: 0.78,
+    shadowFrustumTrack: 30,
+    directionalIntensity: 1.35,
+    hemiSkyColor: 0x3b5984,
+    hemiGroundColor: 0x10141c,
+    hemiIntensity: 0.55,
+    fogColor: 0x0b1324,
+    fogDensity: 0.0018,
+    tunnelFogDensity: 0.0004,
+    environmentIntensity: 1.4,
+    envMapIntensity: 1.4,
+    toneMappingExposure: 0.95,
     composerEnabled: true,
     bloom: Object.freeze({
       enabled: true,
-      threshold: 0.82,
-      strength: 0.65,
-      radius: 0.55,
+      threshold: 0.92,
+      strength: 0.35,
+      radius: 0.25,
     }),
     accentPointLights: true,
     fogEnabled: true,
@@ -165,17 +213,26 @@ export const GRAPHICS_PRESET_CONFIGS = Object.freeze({
     shadowsEnabled: true,
     shadowType: "PCFSoftShadowMap",
     shadowMapSize: 2048,
-    shadowBias: -0.00035,
-    shadowNormalBias: 0.016,
+    shadowBias: -0.0004,
+    shadowNormalBias: 0.025,
     shadowRadius: 3.6,
-    directionalIntensity: 1.98,
-    environmentIntensity: 0.82,
+    shadowFrustumTrack: 30,
+    directionalIntensity: 1.35,
+    hemiSkyColor: 0x3b5984,
+    hemiGroundColor: 0x10141c,
+    hemiIntensity: 0.55,
+    fogColor: 0x0b1324,
+    fogDensity: 0.0018,
+    tunnelFogDensity: 0.0004,
+    environmentIntensity: 1.6,
+    envMapIntensity: 1.6,
+    toneMappingExposure: 0.95,
     composerEnabled: true,
     bloom: Object.freeze({
       enabled: true,
-      threshold: 0.96,
-      strength: 0.42,
-      radius: 0.45,
+      threshold: 0.92,
+      strength: 0.45,
+      radius: 0.25,
     }),
     accentPointLights: true,
     fogEnabled: true,
@@ -205,6 +262,11 @@ export function normalizeGraphicsPreset(preset) {
   return "medium";
 }
 
+export function isHighTierPreset(preset) {
+  const id = normalizeGraphicsPreset(preset);
+  return id === "medium" || id === "high" || id === "ultra";
+}
+
 export function getGraphicsPresetConfig(preset) {
   return GRAPHICS_PRESET_CONFIGS[normalizeGraphicsPreset(preset)];
 }
@@ -232,15 +294,31 @@ export function computePresetPixelRatio(preset, devicePixelRatio = 1) {
   return Math.min(dpr, cfg.maxPixelRatio);
 }
 
+export function computeFogDensity(preset, isRain = 0, inTunnelOrCoveredBridge = false) {
+  const cfg = getGraphicsPresetConfig(preset);
+  if (cfg.fogEnabled === false) return 0;
+  if (inTunnelOrCoveredBridge) {
+    return HIGH_TIER_LIGHTING_CONFIG.tunnelFogDensity;
+  }
+  if (isHighTierPreset(cfg.id)) {
+    return HIGH_TIER_LIGHTING_CONFIG.fogDensity;
+  }
+  return isRain > 0.5 ? 0.00245 : 0.00148;
+}
+
 export function computeDirectionalLightIntensity(preset, todPreset = "dusk", isRain = 0) {
   const cfg = getGraphicsPresetConfig(preset);
+  if (isHighTierPreset(cfg.id)) {
+    return cfg.directionalIntensity;
+  }
   const rainFactor = isRain > 0.5 ? 0.8 : 1.0;
   const todFactor = todPreset === "night" ? 0.72 : todPreset === "dawn" ? 0.95 : 1.0;
   return Number((cfg.directionalIntensity * todFactor * rainFactor).toFixed(4));
 }
 
-export function clampToneMappingExposure(value) {
+export function clampToneMappingExposure(value, maxExposure = GLOBAL_LIGHTING_CONFIG.toneMappingExposure) {
   const v = Number(value);
-  if (!Number.isFinite(v)) return GLOBAL_LIGHTING_CONFIG.toneMappingExposure;
-  return Math.max(0.85, Math.min(GLOBAL_LIGHTING_CONFIG.toneMappingExposure, v));
+  const maxLimit = Number.isFinite(maxExposure) ? Math.min(1.15, Math.max(0.85, maxExposure)) : 1.15;
+  if (!Number.isFinite(v)) return Math.min(maxLimit, GLOBAL_LIGHTING_CONFIG.toneMappingExposure);
+  return Math.max(0.85, Math.min(maxLimit, v));
 }

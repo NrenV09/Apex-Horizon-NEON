@@ -114,11 +114,11 @@ DEFAULT_LIVERIES: tuple[str, ...] = (
     "#f8fafc", "#a855f7", "#fb7185", "#38bdf8",
 )
 
-VALID_CIRCUITS = ("coastal", "touge", "neon-city", "alpine", "canyon", "proving-grounds")
+VALID_CIRCUITS = ("iceland", "neon_canyon", "tokyo", "nevada")
 VALID_TOD_PRESETS = ("dusk", "night", "dawn", "noon")
 VALID_WEATHERS = ("clear", "rain")
 VALID_TUNINGS = ("balanced", "drift", "topspeed", "track")
-VALID_MP_MODES = ("free_roam", "custom_race", "sprint", "drift", "elimination", "arena")
+VALID_MP_MODES = ("free_roam", "custom_race", "sprint", "drift", "elimination")
 VALID_BOOSTERS = ("nitro_starter", "tuning_kit", "extra_tank")
 MIN_CUSTOM_LAPS = 1
 MAX_CUSTOM_LAPS = 10
@@ -159,16 +159,6 @@ def yaw_to_quat(yaw: float) -> list[float]:
 
 def get_spawn_pads(circuit: str, mp_mode: str = "free_roam") -> list[tuple[float, float, float, float]]:
     """Deterministic staggered spawn pads (>=10m apart) per map & mode."""
-    if circuit == "proving-grounds":
-        pads: list[tuple[float, float, float, float]] = []
-        radius = 195.0 if mp_mode == "arena" else 348.0
-        for i in range(12):
-            ang = (i / 12.0) * math.tau
-            x = math.cos(ang) * radius
-            z = math.sin(ang) * radius
-            yaw = math.atan2(-x, -z) if mp_mode == "arena" else math.atan2(-math.sin(ang), math.cos(ang))
-            pads.append((round(x, 2), 0.0, round(z, 2), round(yaw, 4)))
-        return pads
     # Side-by-side 2-column motorsport starting grid (6.8m lateral separation, 9.5m row spacing)
     return [
         (round(-3.4 if i % 2 == 0 else 3.4, 2), 0.0, round(8.0 - (i // 2) * 9.5, 2), 0.0)
@@ -531,7 +521,7 @@ class GameRoom:
         self.next_elim_ts = 0
         self.elim_round = 0
         self.elim_winner_id = ""
-        self.circuit = "coastal"
+        self.circuit = "iceland"
         self.tod = 17.5
         self.tod_preset = "dusk"
         self.weather = "clear"
@@ -1002,7 +992,7 @@ class LobbyManager:
             return None
         if mp_mode in VALID_MP_MODES:
             room.mp_mode = mp_mode
-        elif room.mp_mode not in ("custom_race", "sprint", "drift", "elimination", "arena"):
+        elif room.mp_mode not in ("custom_race", "sprint", "drift", "elimination"):
             room.mp_mode = "custom_race"
         if isinstance(custom_laps, int) and not isinstance(custom_laps, bool):
             room.custom_laps = max(MIN_CUSTOM_LAPS, min(MAX_CUSTOM_LAPS, custom_laps))
@@ -1010,12 +1000,9 @@ class LobbyManager:
             room.elim_interval_ms = max(MIN_ELIM_INTERVAL_S, min(MAX_ELIM_INTERVAL_S, elim_interval_s)) * 1000
         if isinstance(include_bots, bool):
             room.include_bots = include_bots
-        if room.mp_mode == "arena" and "proving-grounds" in VALID_CIRCUITS:
-            room.circuit = "proving-grounds"
-        else:
-            voted = room.resolve_voted_circuit()
-            if voted in VALID_CIRCUITS:
-                room.circuit = voted
+        voted = room.resolve_voted_circuit()
+        if voted in VALID_CIRCUITS:
+            room.circuit = voted
 
         ts = now_ms if now_ms is not None else int(time.time() * 1000)
         room.reassign_all_spawns(now_ms=ts)
@@ -2120,12 +2107,13 @@ class _SelfTests(unittest.TestCase):
         asyncio.run(check_http())
 
     def test_lobby_circuits_race_and_anticheat(self) -> None:
+        self.assertEqual(VALID_CIRCUITS, ("iceland", "neon_canyon", "tokyo", "nevada"))
         lm = LobbyManager(AntiCheatConfig(max_speed_mps=100.0, teleport_slack_m=10.0))
-        room, p1 = lm.join_room("p1", "coastal-1", "Host", "touge-rx", "#06b6d4", "drift")
-        _, p2 = lm.join_room("p2", "coastal-1", "Guest")
-        self.assertTrue(p1.is_host and room.code == "COASTAL-1" and p1.vehicle == "touge-rx" and p1.tuning == "drift")
-        lm.set_room_env("p1", "night", "rain", "canyon")
-        self.assertEqual((room.tod_preset, room.weather, room.circuit), ("night", "rain", "canyon"))
+        room, p1 = lm.join_room("p1", "iceland-1", "Host", "touge-rx", "#06b6d4", "drift")
+        _, p2 = lm.join_room("p2", "iceland-1", "Guest")
+        self.assertTrue(p1.is_host and room.code == "ICELAND-1" and p1.vehicle == "touge-rx" and p1.tuning == "drift")
+        lm.set_room_env("p1", "dusk", "clear", "nevada")
+        self.assertEqual((room.tod_preset, room.weather, room.circuit), ("dusk", "clear", "nevada"))
         lm.trigger_race_start("p1", now_ms=10_000)
         self.assertEqual(room.phase, "countdown")
         self.assertEqual(room.race_start_ts, 13_200)
@@ -2154,9 +2142,9 @@ class _SelfTests(unittest.TestCase):
         pkt = encode_packet("arcade_progress", {"delta": 140, "round_index": 1}, seq=7)
         mtype, seq_n, payload = decode_packet(pkt)
         self.assertEqual((mtype, seq_n, payload["delta"], payload["round_index"]), ("arcade_progress", 7, 140, 1))
-        epkt = encode_packet("eliminator_start", {"circuit": "coastal"}, seq=8)
+        epkt = encode_packet("eliminator_start", {"circuit": "neon_canyon"}, seq=8)
         emtype, eseq, epayload = decode_packet(epkt)
-        self.assertEqual((emtype, eseq, epayload["circuit"]), ("eliminator_start", 8, "coastal"))
+        self.assertEqual((emtype, eseq, epayload["circuit"]), ("eliminator_start", 8, "neon_canyon"))
         _, _, new_host = lm.leave_room("p1")
         self.assertEqual(new_host, "p2")
 
@@ -2233,22 +2221,27 @@ class _SelfTests(unittest.TestCase):
         self.assertFalse(t.is_alive())
         self.assertEqual(errors, [])
 
-    def test_spawn_grid_overlap_ghost_and_proving_grounds(self) -> None:
+    def test_spawn_grid_overlap_ghost_and_three_circuits(self) -> None:
         lm = LobbyManager()
-        room, p1 = lm.join_room("p1", "ARENA-1", "Alpha")
-        lm.set_room_env("p1", "dusk", "clear", "proving-grounds")
-        lm.trigger_race_start("p1", now_ms=20_000, mp_mode="arena")
-        self.assertEqual((room.circuit, room.mp_mode, room.phase), ("proving-grounds", "arena", "countdown"))
+        room, p1 = lm.join_room("p1", "TOKYO-1", "Alpha")
+        lm.set_room_env("p1", "night", "rain", "tokyo")
+        lm.trigger_race_start("p1", now_ms=20_000, mp_mode="custom_race")
+        self.assertEqual((room.circuit, room.mp_mode, room.phase), ("tokyo", "custom_race", "countdown"))
         self.assertEqual(p1.ghost_until_ms, 20_000 + SPAWN_GHOST_MS)
+        # Old retired circuits must be rejected by set_room_env and vote_track
+        for retired in ("coastal", "touge", "neon-city", "alpine", "canyon", "proving-grounds"):
+            lm.set_room_env("p1", "dusk", "clear", retired)
+            self.assertEqual(room.circuit, "tokyo")
+            self.assertIsNone(lm.vote_track("p1", retired))
         # Move p1 directly onto pad 1 so p2 must automatically shift to pad 2 (>= 6m separation)
-        pads = get_spawn_pads("proving-grounds", "arena")
+        pads = get_spawn_pads("tokyo", "custom_race")
         p1.pos = [pads[1][0], pads[1][1], pads[1][2]]
-        _, p2 = lm.join_room("p2", "ARENA-1", "Bravo")
+        _, p2 = lm.join_room("p2", "TOKYO-1", "Bravo")
         self.assertNotEqual(p2.spawn_index, 1)
         self.assertGreaterEqual(math.hypot(p2.pos[0] - p1.pos[0], p2.pos[2] - p1.pos[2]), SPAWN_MIN_RADIUS_M)
         # Disconnecting p1 frees slot 0 for p3
         lm.leave_room("p1")
-        _, p3 = lm.join_room("p3", "ARENA-1", "Charlie")
+        _, p3 = lm.join_room("p3", "TOKYO-1", "Charlie")
         self.assertEqual(p3.slot, 0)
         # Reset vehicle grants 3s ghost protection without anti-cheat violation
         _, p3_after = lm.reset_player_vehicle("p3", [42.0, 4.2, -12.0], 1.2, now_ms=30_000)
@@ -2257,12 +2250,12 @@ class _SelfTests(unittest.TestCase):
         self.assertEqual(p3_after.violations, 0)
         rooms = lm.list_rooms()
         self.assertEqual(len(rooms), 1)
-        self.assertEqual(rooms[0]["room"], "ARENA-1")
+        self.assertEqual(rooms[0]["room"], "TOKYO-1")
         self.assertEqual(rooms[0]["players"], 2)
 
     def test_host_room_4_letter_code_status_and_side_by_side_grid(self) -> None:
         lm = LobbyManager()
-        room, host = lm.host_room("p1", "KAI_APEX", "apex-v10", "#e11d48", "balanced", "coastal", "custom_race")
+        room, host = lm.host_room("p1", "KAI_APEX", "apex-v10", "#e11d48", "balanced", "iceland", "custom_race")
         self.assertRegex(room.code, r"^[A-Z]{4}$")
         self.assertTrue(host.is_host)
         self.assertEqual(host.driver_level, 0)
@@ -2276,7 +2269,7 @@ class _SelfTests(unittest.TestCase):
         lm.set_player_ready("p2", True, now_ms=40_000)
         self.assertEqual(room.state_payload()["players"][1]["status"], "READY")
         # Road starting grid pads 0 and 1 sit cleanly side-by-side (same z, 6.8m apart)
-        pads = get_spawn_pads("coastal", "custom_race")
+        pads = get_spawn_pads("iceland", "custom_race")
         self.assertEqual(pads[0][2], pads[1][2])
         self.assertAlmostEqual(abs(pads[1][0] - pads[0][0]), 6.8, places=2)
         # Side-by-side track-space grid sync via reset_player_vehicle preserves exact coordinates
@@ -2292,7 +2285,7 @@ class _SelfTests(unittest.TestCase):
         self.assertEqual(MAX_ROOM_PLAYERS, 8)
         lm = LobbyManager()
         room, p1 = lm.host_room(
-            "p1", "HOST_ALPHA", "dodge-dart-gt", "#e11d48", "balanced", "coastal", "custom_race",
+            "p1", "HOST_ALPHA", "dodge-dart-gt", "#e11d48", "balanced", "iceland", "custom_race",
             pfp_id="cobalt-pro", driver_level=0, pi_rating=980, boosters=["nitro_starter", "tuning_kit"],
         )
         self.assertEqual((room.max_players, p1.driver_level, p1.pfp_id), (8, 0, "cobalt-pro"))
@@ -2302,9 +2295,9 @@ class _SelfTests(unittest.TestCase):
             lm.join_room("p9", room.code, "OVER_CAP")
 
         # Track voting switches winning circuit; boosters & chat sync via lobby state only
-        lm.vote_track("p2", "alpine")
-        lm.vote_track("p3", "alpine")
-        self.assertEqual(room.circuit, "alpine")
+        lm.vote_track("p2", "neon_canyon")
+        lm.vote_track("p3", "neon_canyon")
+        self.assertEqual(room.circuit, "neon_canyon")
         _, chat_msg = lm.add_lobby_chat("p1", "See you at T1!")
         self.assertIsNotNone(chat_msg)
         self.assertEqual(chat_msg["text"], "See you at T1!")
@@ -2361,7 +2354,7 @@ class _SelfTests(unittest.TestCase):
 
     def test_multiplayer_map_loading_sync_barrier_disconnect_and_timeout(self) -> None:
         lm = LobbyManager()
-        room, _ = lm.host_room("p1", "FAST_IPAD", "apex-v10", "#e11d48", "balanced", "coastal", "custom_race")
+        room, _ = lm.host_room("p1", "FAST_IPAD", "apex-v10", "#e11d48", "balanced", "iceland", "custom_race")
         lm.join_room("p2", room.code, "SLOW_IPAD", "porsche-911", "#00f0ff", "track")
 
         # 1. Initiating start enters 'loading' phase instead of immediately starting countdown
@@ -2373,28 +2366,28 @@ class _SelfTests(unittest.TestCase):
         self.assertEqual((lp0["loaded_count"], lp0["total_players"]), (0, 2))
 
         # 2. Fast iPad finishes loading first -> still waiting for slow iPad
-        _, launched1 = lm.mark_player_map_loaded("p1", now_ms=11_200, load_token=room.load_token, circuit="coastal")
+        _, launched1 = lm.mark_player_map_loaded("p1", now_ms=11_200, load_token=room.load_token, circuit="iceland")
         self.assertFalse(launched1)
         self.assertEqual(room.phase, "loading")
         self.assertEqual(room.loading_payload()["loaded_count"], 1)
         # Duplicate map_loaded from fast iPad is idempotent
-        _, launched1b = lm.mark_player_map_loaded("p1", now_ms=11_300, load_token=room.load_token, circuit="coastal")
+        _, launched1b = lm.mark_player_map_loaded("p1", now_ms=11_300, load_token=room.load_token, circuit="iceland")
         self.assertFalse(launched1b)
         self.assertEqual(room.loading_payload()["loaded_count"], 1)
         # Stale token is ignored
-        _, launched_stale = lm.mark_player_map_loaded("p2", now_ms=11_400, load_token=999, circuit="coastal")
+        _, launched_stale = lm.mark_player_map_loaded("p2", now_ms=11_400, load_token=999, circuit="iceland")
         self.assertFalse(launched_stale)
         self.assertEqual(room.phase, "loading")
 
         # 3. Slow iPad finishes loading -> both launch simultaneously into synchronized countdown
-        _, launched2 = lm.mark_player_map_loaded("p2", now_ms=15_500, load_token=room.load_token, circuit="coastal")
+        _, launched2 = lm.mark_player_map_loaded("p2", now_ms=15_500, load_token=room.load_token, circuit="iceland")
         self.assertTrue(launched2)
         self.assertEqual(room.phase, "countdown")
         self.assertEqual(room.race_start_ts, 18_700)
 
         # 4. Disconnect of slow peer while loading immediately unblocks loaded peers
         lm.begin_map_load("p1", now_ms=30_000, mp_mode="sprint", timeout_ms=15_000)
-        _, l_p1 = lm.mark_player_map_loaded("p1", now_ms=30_800, load_token=room.load_token, circuit="coastal")
+        _, l_p1 = lm.mark_player_map_loaded("p1", now_ms=30_800, load_token=room.load_token, circuit="iceland")
         self.assertFalse(l_p1)
         lm.leave_room("p2")
         self.assertTrue(lm.check_map_load_ready(room, now_ms=31_000))
@@ -2404,7 +2397,7 @@ class _SelfTests(unittest.TestCase):
         # 5. Safety timeout auto-launches if a peer stalls past load_deadline_ms (default 15s)
         lm.join_room("p3", room.code, "STALLED_IPAD")
         lm.begin_map_load("p1", now_ms=50_000, mp_mode="free_roam", timeout_ms=10_000)
-        lm.mark_player_map_loaded("p1", now_ms=50_500, load_token=room.load_token, circuit="coastal")
+        lm.mark_player_map_loaded("p1", now_ms=50_500, load_token=room.load_token, circuit="iceland")
         self.assertFalse(lm.check_map_load_ready(room, now_ms=59_999))
         self.assertTrue(lm.check_map_load_ready(room, now_ms=60_000))
         self.assertEqual(room.phase, "free_roam")
@@ -2412,7 +2405,7 @@ class _SelfTests(unittest.TestCase):
     def test_host_only_race_start_bot_toggle_and_15s_barrier_promotion(self) -> None:
         self.assertEqual(MAP_LOAD_TIMEOUT_MS, 15_000)
         lm = LobbyManager()
-        room, p1 = lm.host_room("p1", "HOST_ONE", "apex-v10", "#e11d48", "balanced", "coastal", "custom_race")
+        room, p1 = lm.host_room("p1", "HOST_ONE", "apex-v10", "#e11d48", "balanced", "iceland", "custom_race")
         _, p2 = lm.join_room("p2", room.code, "GUEST_TWO", "porsche-911", "#00f0ff", "track")
         self.assertTrue(p1.is_host and not p2.is_host)
         self.assertTrue(room.include_bots)
@@ -2437,8 +2430,8 @@ class _SelfTests(unittest.TestCase):
             lm.join_room("p3", room.code, "LATE_PEER")
 
         # Protocol alias { type: "MAP_LOADED" } works via decode_packet
-        mt, _, d = decode_packet(json.dumps({"type": "MAP_LOADED", "mapId": "coastal", "load_token": room.load_token}))
-        self.assertEqual((mt, d["mapId"]), ("MAP_LOADED", "coastal"))
+        mt, _, d = decode_packet(json.dumps({"type": "MAP_LOADED", "mapId": "iceland", "load_token": room.load_token}))
+        self.assertEqual((mt, d["mapId"]), ("MAP_LOADED", "iceland"))
 
         # Host disconnects -> p2 is automatically promoted to host and can start next race
         _, _, new_host = lm.leave_room("p1")

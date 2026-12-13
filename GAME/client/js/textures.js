@@ -1561,11 +1561,946 @@
     return c;
   }
 
+  // 15. Session 13 — Seamless 512x512 Striated Volcanic Basalt Cliff Rock PBR Suite
+  function buildIcelandBasaltSuite() {
+    const size = 512;
+    const heights = new Float32Array(size * size);
+    const albedoCanvas = makeCanvas(size, size);
+    const aCtx = albedoCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(size, size);
+
+    const roughCanvas = makeCanvas(size, size);
+    const rCtx = roughCanvas.getContext("2d");
+    const rImg = rCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        // Columnar vertical basalt joints + horizontal cooling strata + volcanic micro-pitting
+        const colWave = Math.abs(Math.sin((u * 14.0 + tileableFbm(u, v, 4, 2, 701) * 0.45) * Math.PI));
+        const colJoint = Math.pow(colWave, 0.38);
+        const strata = Math.sin((v * 22.0 + tileableFbm(u, v, 6, 3, 719) * 1.4) * Math.PI) * 0.5 + 0.5;
+        const grit = tileableFbm(u, v, 16, 4, 733);
+        const frostMask = Math.max(0, Math.min(1, (tileableFbm(u, v, 8, 3, 751) - 0.62) * 3.4 * strata));
+
+        const h = Math.max(0, Math.min(1, colJoint * 0.54 + strata * 0.20 + grit * 0.26));
+        heights[y * size + x] = h;
+
+        const baseShade = 22 + h * 36 + (colJoint < 0.25 ? -10 : 0);
+        const r = clampByte(baseShade * 0.94 + frostMask * 145);
+        const g = clampByte(baseShade * 1.00 + frostMask * 160);
+        const b = clampByte(baseShade * 1.12 + frostMask * 178);
+
+        const idx = (y * size + x) * 4;
+        aImg.data[idx] = r;
+        aImg.data[idx + 1] = g;
+        aImg.data[idx + 2] = b;
+        aImg.data[idx + 3] = 255;
+
+        const roughVal = clampByte((0.86 - frostMask * 0.28 - (1 - colJoint) * 0.08 + grit * 0.10) * 255);
+        rImg.data[idx] = roughVal;
+        rImg.data[idx + 1] = roughVal;
+        rImg.data[idx + 2] = roughVal;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(heights, size, size, 2.35);
+    return { albedoCanvas, normalCanvas, roughCanvas };
+  }
+
+  // 16. Session 13 — Seamless 512x512 Fractured Glacial Ice PBR Suite
+  function buildGlacialIceSuite() {
+    const size = 512;
+    const heights = new Float32Array(size * size);
+    const albedoCanvas = makeCanvas(size, size);
+    const aCtx = albedoCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(size, size);
+
+    const roughCanvas = makeCanvas(size, size);
+    const rCtx = roughCanvas.getContext("2d");
+    const rImg = rCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        // Sharp crystalline ridges + internal stress fractures + trapped frost veins
+        const f1 = tileableFbm(u, v, 6, 4, 809);
+        const f2 = tileableFbm(u + 0.37, v + 0.21, 12, 3, 823);
+        const ridgeA = 1.0 - Math.abs(f1 * 2.0 - 1.0);
+        const ridgeB = 1.0 - Math.abs(f2 * 2.0 - 1.0);
+        const crack = Math.pow(Math.max(ridgeA, ridgeB), 6.0);
+        const facet = Math.floor(f1 * 6.0) / 6.0 * 0.4 + f2 * 0.6;
+
+        const h = Math.max(0, Math.min(1, facet * 0.72 + crack * 0.28));
+        heights[y * size + x] = h;
+
+        const r = clampByte(72 + facet * 52 + crack * 115);
+        const g = clampByte(148 + facet * 58 + crack * 86);
+        const b = clampByte(198 + facet * 44 + crack * 50);
+
+        const idx = (y * size + x) * 4;
+        aImg.data[idx] = r;
+        aImg.data[idx + 1] = g;
+        aImg.data[idx + 2] = b;
+        aImg.data[idx + 3] = 255;
+
+        // Smooth glassy ice facets (roughness ~0.16-0.28) with frosty rougher fracture seams (~0.52)
+        const roughVal = clampByte((0.18 + (1 - facet) * 0.14 + crack * 0.36) * 255);
+        rImg.data[idx] = roughVal;
+        rImg.data[idx + 1] = roughVal;
+        rImg.data[idx + 2] = roughVal;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(heights, size, size, 1.95);
+    return { albedoCanvas, normalCanvas, roughCanvas };
+  }
+
+  function buildApexBannerCanvas(titleText, subtitleText) {
+    const c = makeCanvas(512, 128);
+    const ctx = c.getContext("2d");
+    const grad = ctx.createLinearGradient(0, 0, 512, 128);
+    grad.addColorStop(0, "#0b1426");
+    grad.addColorStop(0.5, "#11223d");
+    grad.addColorStop(1, "#0b1426");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 512, 128);
+
+    // Subtle Nordic cyan/amber motorsport border stripes
+    ctx.fillStyle = "#38bdf8";
+    ctx.fillRect(0, 0, 512, 7);
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillRect(0, 121, 512, 7);
+
+    // Diagonal racing slash accents
+    ctx.fillStyle = "rgba(56, 189, 248, 0.22)";
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.moveTo(22 + i * 24, 18);
+      ctx.lineTo(38 + i * 24, 18);
+      ctx.lineTo(24 + i * 24, 110);
+      ctx.lineTo(8 + i * 24, 110);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    if (typeof ctx.fillText === "function") {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#f1f5f9";
+      ctx.font = "900 44px sans-serif";
+      ctx.fillText(titleText || "APEX HORIZON", 268, 56);
+      ctx.fillStyle = "#67e8f9";
+      ctx.font = "700 17px sans-serif";
+      ctx.fillText(subtitleText || "ICELANDIC VOLCANIC GLACIER CIRCUIT · 5.0 KM", 268, 96);
+    }
+    return c;
+  }
+
+  // Session 14 — Seamless 512x512 Tiled Metro Subway Concrete PBR Suite (Albedo + Normal + Roughness)
+  function buildSubwayTileSuite() {
+    const N = 512;
+    const h = new Float32Array(N * N);
+    const cols = 8;
+    const rows = 16;
+    const cellW = N / cols;
+    const cellH = N / rows;
+
+    const albedoCanvas = makeCanvas(N, N);
+    const actx = albedoCanvas.getContext("2d");
+    const aImg = actx.createImageData(N, N);
+
+    const roughCanvas = makeCanvas(N, N);
+    const rctx = roughCanvas.getContext("2d");
+    const rImg = rctx.createImageData(N, N);
+
+    for (let y = 0; y < N; y++) {
+      const rowIdx = Math.floor(y / cellH);
+      const localY = (y % cellH) / cellH;
+      const stagger = (rowIdx % 2) * (cellW * 0.5);
+      for (let x = 0; x < N; x++) {
+        const sx = (x + stagger) % N;
+        const colIdx = Math.floor(sx / cellW);
+        const localX = (sx % cellW) / cellW;
+
+        const groutX = localX < 0.045 || localX > 0.955;
+        const groutY = localY < 0.095 || localY > 0.905;
+        const isGrout = groutX || groutY;
+        const bevel = Math.min(
+          Math.min(localX, 1 - localX) / 0.12,
+          Math.min(localY, 1 - localY) / 0.18,
+          1.0
+        );
+
+        const tileSeed = seededHash(colIdx + 17, rowIdx + 41, 701);
+        const grime = tileableFbm(x / N, y / N, 4, 3, 613);
+        const micro = seededHash(x * 3, y * 3, 719) * 0.04;
+        const hVal = isGrout ? 0.12 : (0.58 + bevel * 0.30 + grime * 0.08 + micro);
+        h[y * N + x] = Math.max(0, Math.min(1, hVal));
+
+        // Subtle urban transit accent stripe band near mid-wall
+        const isBand = y >= 232 && y <= 278;
+        let r, g, b;
+        if (isGrout) {
+          r = 18;
+          g = 24;
+          b = 34;
+        } else if (isBand) {
+          const bandShade = 0.85 + tileSeed * 0.25;
+          r = clampByte(24 * bandShade);
+          g = clampByte(72 * bandShade);
+          b = clampByte(96 * bandShade);
+        } else {
+          const shade = 0.78 + tileSeed * 0.22 - grime * 0.18;
+          r = clampByte(58 * shade);
+          g = clampByte(68 * shade);
+          b = clampByte(84 * shade);
+        }
+        const idx = (y * N + x) * 4;
+        aImg.data[idx] = r;
+        aImg.data[idx + 1] = g;
+        aImg.data[idx + 2] = b;
+        aImg.data[idx + 3] = 255;
+
+        // Glazed concrete tiles reflect neon streaks cleanly (roughness 0.28..0.48), grout matte (0.88)
+        const roughVal = isGrout ? 228 : clampByte((0.28 + grime * 0.22 + tileSeed * 0.08) * 255);
+        rImg.data[idx] = roughVal;
+        rImg.data[idx + 1] = roughVal;
+        rImg.data[idx + 2] = roughVal;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    actx.putImageData(aImg, 0, 0);
+    rctx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(h, N, N, 3.6);
+    return { albedoCanvas, normalCanvas, roughCanvas };
+  }
+
+  // Session 14 — Holographic Rooftop Billboard ("APEX HORIZON")
+  function buildHologramBillboardCanvas(titleText, subtitleText, accentHex) {
+    const W = 512, H = 256;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext("2d");
+    const accent = accentHex || "#00f0ff";
+    if (ctx) {
+      ctx.fillStyle = "#060e1f";
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle synthwave twilight gradient backdrop
+      const grad = ctx.createLinearGradient(0, 0, W, H);
+      grad.addColorStop(0, "rgba(0, 240, 255, 0.20)");
+      grad.addColorStop(0.5, "rgba(15, 23, 42, 0.85)");
+      grad.addColorStop(1, "rgba(255, 0, 85, 0.22)");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+
+      // Crisp holographic scanlines
+      ctx.fillStyle = "rgba(186, 230, 253, 0.06)";
+      for (let y = 0; y < H; y += 6) {
+        ctx.fillRect(0, y, W, 2);
+      }
+
+      // Outer luminous border + telemetry corner brackets
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, W - 20, H - 20);
+      ctx.fillStyle = "#ff0055";
+      ctx.fillRect(10, H - 22, W - 20, 8);
+
+      // Title
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#e0f2fe";
+      ctx.font = "900 54px sans-serif";
+      ctx.fillText(titleText || "APEX HORIZON", W * 0.5, H * 0.43);
+
+      // Subtitle
+      ctx.fillStyle = accent;
+      ctx.font = "700 22px sans-serif";
+      ctx.fillText(subtitleText || "NEON CANYON · COASTAL CITY", W * 0.5, H * 0.72);
+    }
+    return c;
+  }
+
+  // Session 14 — Vertical Neon Kanji / Synthwave Entertainment District Sign
+  function buildNeonSignCanvas(glyphs, subLabel, accentHex) {
+    const W = 256, H = 512;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext("2d");
+    const accent = accentHex || "#ff0055";
+    const secondary = accent === "#ff0055" ? "#00f0ff" : "#ff0055";
+    if (ctx) {
+      ctx.fillStyle = "#080d1b";
+      ctx.fillRect(0, 0, W, H);
+
+      // Subtle vertical metallic rib stripes
+      ctx.fillStyle = "rgba(255, 255, 255, 0.04)";
+      for (let x = 16; x < W; x += 24) {
+        ctx.fillRect(x, 0, 2, H);
+      }
+
+      // Outer neon tube border
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 8;
+      ctx.strokeRect(12, 12, W - 24, H - 24);
+      ctx.strokeStyle = secondary;
+      ctx.lineWidth = 3;
+      ctx.strokeRect(24, 24, W - 48, H - 48);
+
+      // Top badge bar
+      ctx.fillStyle = accent;
+      ctx.fillRect(28, 28, W - 56, 36);
+      ctx.fillStyle = "#060a14";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.font = "900 20px sans-serif";
+      ctx.fillText(subLabel || "NEON BAY", W * 0.5, 46);
+
+      // Vertical neon kanji / katakana glyphs
+      const chars = (glyphs || "高速湾岸").split("");
+      const startY = 122;
+      const stepY = Math.min(88, (H - 170) / Math.max(1, chars.length));
+      ctx.font = "900 66px sans-serif";
+      ctx.fillStyle = "#f0f9ff";
+      for (let i = 0; i < chars.length; i++) {
+        ctx.fillText(chars[i], W * 0.5, startY + i * stepY);
+      }
+
+      // Bottom glowing synthwave chevron motif
+      ctx.fillStyle = secondary;
+      ctx.fillRect(42, H - 56, W - 84, 10);
+      ctx.fillStyle = accent;
+      ctx.fillRect(68, H - 38, W - 136, 6);
+    }
+    return c;
+  }
+
+  // Session 15 — 512x512 Rain-Soaked Japanese Expressway Asphalt (Fine Mineral Aggregate Normal + High-Contrast Puddle Roughness)
+  function buildTokyoAsphaltSuite() {
+    const N = 512;
+    const albedoCanvas = makeCanvas(N, N);
+    const wetRoughCanvas = makeCanvas(N, N);
+    const aCtx = albedoCanvas.getContext("2d");
+    const rCtx = wetRoughCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(N, N);
+    const rImg = rCtx.createImageData(N, N);
+    const heightMap = new Float32Array(N * N);
+
+    for (let y = 0; y < N; y++) {
+      const v = y / N;
+      for (let x = 0; x < N; x++) {
+        const u = x / N;
+        const idx = y * N + x;
+        const px = idx * 4;
+
+        // Fine Japanese Shuto expressway aggregate + subtle porous drainage micro-grain
+        const fineGrain = tileableFbm(u, v, 36, 3, 701);
+        const microGrain = seededHash(x, y, 719);
+        const macroWear = tileableFbm(u, v, 6, 3, 733);
+        const puddleNoise = tileableFbm(u, v, 4, 4, 757);
+
+        // Tire tracks along both left & right expressway lanes collect glossy water film
+        const trackL = Math.exp(-Math.pow((u - 0.27) / 0.11, 2));
+        const trackR = Math.exp(-Math.pow((u - 0.73) / 0.11, 2));
+        const rutMask = Math.max(trackL, trackR);
+        const puddleRaw = (puddleNoise - 0.44 + rutMask * 0.24) * 3.1;
+        const puddle = puddleRaw < 0 ? 0 : puddleRaw > 1 ? 1 : puddleRaw;
+
+        // Dark charcoal-slate wet asphalt base aligned with #181c24 calibrated pipeline
+        let base = 24 + (fineGrain - 0.5) * 14 + (microGrain - 0.5) * 10 + (macroWear - 0.5) * 8;
+        base *= (1 - puddle * 0.22);
+
+        let r = base * 0.96;
+        let g = base * 1.02;
+        let b = base * 1.18;
+
+        // Crisp Japanese expressway lane markings: solid outer white shoulders, dashed white lane dividers, subtle amber center pair
+        const outerEdgeL = Math.abs(u - 0.055) < 0.011;
+        const outerEdgeR = Math.abs(u - 0.945) < 0.011;
+        const centerDouble = (Math.abs(u - 0.491) < 0.006 || Math.abs(u - 0.509) < 0.006);
+        const dashOn = (v * 4) % 1 < 0.52;
+        const laneDash = dashOn && (Math.abs(u - 0.275) < 0.0055 || Math.abs(u - 0.725) < 0.0055);
+
+        let rough = 0.68 - puddle * 0.54 + (fineGrain - 0.5) * 0.14;
+        if (outerEdgeL || outerEdgeR || laneDash) {
+          const wear = 0.78 + fineGrain * 0.22;
+          r = 188 * wear;
+          g = 196 * wear;
+          b = 208 * wear;
+          rough *= 0.78;
+        } else if (centerDouble) {
+          const wear = 0.80 + fineGrain * 0.20;
+          r = 212 * wear;
+          g = 152 * wear;
+          b = 46 * wear;
+          rough *= 0.76;
+        }
+        rough = rough < 0.08 ? 0.08 : rough > 0.95 ? 0.95 : rough;
+
+        aImg.data[px] = clampByte(r);
+        aImg.data[px + 1] = clampByte(g);
+        aImg.data[px + 2] = clampByte(b);
+        aImg.data[px + 3] = 255;
+
+        const rv = clampByte(rough * 255);
+        rImg.data[px] = rv;
+        rImg.data[px + 1] = rv;
+        rImg.data[px + 2] = rv;
+        rImg.data[px + 3] = 255;
+
+        // Puddles flatten micro-aggregate normal height for crisp neon specular streaks
+        heightMap[idx] = (fineGrain * 0.62 + microGrain * 0.38) * (1 - puddle * 0.82);
+      }
+    }
+
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(heightMap, N, N, 3.2);
+    return { albedoCanvas, normalCanvas, wetRoughCanvas };
+  }
+
+  // Session 15 — 512x512 Japanese Yamate Concrete Acoustic Tunnel Wall Panels
+  function buildTokyoAcousticSuite() {
+    const N = 512;
+    const albedoCanvas = makeCanvas(N, N);
+    const roughCanvas = makeCanvas(N, N);
+    const aCtx = albedoCanvas.getContext("2d");
+    const rCtx = roughCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(N, N);
+    const rImg = rCtx.createImageData(N, N);
+    const heightMap = new Float32Array(N * N);
+
+    for (let y = 0; y < N; y++) {
+      const v = y / N;
+      for (let x = 0; x < N; x++) {
+        const u = x / N;
+        const idx = y * N + x;
+        const px = idx * 4;
+
+        // Precast concrete panel seams (4 panels horizontally, 2 tiers vertically)
+        const panelX = (u * 4) % 1;
+        const panelY = (v * 2) % 1;
+        const seamX = panelX < 0.022 || panelX > 0.978;
+        const seamY = panelY < 0.025 || panelY > 0.975;
+
+        // Ribbed horizontal sound-absorption acoustic louvers on upper half, smooth reflective tile dado on lower half
+        const ribPhase = Math.sin(v * Math.PI * 36);
+        const isLowerDado = v > 0.64;
+        const isSafetyBand = v > 0.60 && v < 0.645;
+        const concreteNoise = tileableFbm(u, v, 12, 3, 811);
+        const micro = seededHash(x, y, 829);
+
+        let r = 82 + (concreteNoise - 0.5) * 18 + (micro - 0.5) * 8;
+        let g = 90 + (concreteNoise - 0.5) * 18 + (micro - 0.5) * 8;
+        let b = 104 + (concreteNoise - 0.5) * 20 + (micro - 0.5) * 8;
+        let rough = 0.72 + (concreteNoise - 0.5) * 0.14;
+        let h = 0.5 + (concreteNoise - 0.5) * 0.16;
+
+        if (!isLowerDado) {
+          // Acoustic fluted concrete slats
+          const ribShade = 0.88 + ribPhase * 0.12;
+          r *= ribShade;
+          g *= ribShade;
+          b *= ribShade;
+          h += ribPhase * 0.24;
+          rough = 0.76;
+        } else {
+          // Lower glazed ceramic acoustic safety paneling (brighter for tunnel visibility)
+          r = 128 + (concreteNoise - 0.5) * 14;
+          g = 138 + (concreteNoise - 0.5) * 14;
+          b = 152 + (concreteNoise - 0.5) * 16;
+          rough = 0.36;
+          h = 0.64 + (concreteNoise - 0.5) * 0.06;
+        }
+
+        if (isSafetyBand) {
+          // Tokyo Shuto cool cyan-blue reflective guide stripe
+          r = 56;
+          g = 172;
+          b = 228;
+          rough = 0.24;
+          h = 0.72;
+        }
+
+        if (seamX || seamY) {
+          r *= 0.42;
+          g *= 0.44;
+          b *= 0.48;
+          rough = 0.92;
+          h = 0.14;
+        }
+
+        aImg.data[px] = clampByte(r);
+        aImg.data[px + 1] = clampByte(g);
+        aImg.data[px + 2] = clampByte(b);
+        aImg.data[px + 3] = 255;
+
+        const rv = clampByte(rough * 255);
+        rImg.data[px] = rv;
+        rImg.data[px + 1] = rv;
+        rImg.data[px + 2] = rv;
+        rImg.data[px + 3] = 255;
+
+        heightMap[idx] = h < 0 ? 0 : h > 1 ? 1 : h;
+      }
+    }
+
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(heightMap, N, N, 3.6);
+    return { albedoCanvas, normalCanvas, roughCanvas };
+  }
+
+  // Session 15 — 512x512 High-Rise Tokyo Commercial Glass-and-Steel Illuminated Window Grids
+  function buildTokyoFacadeSuite() {
+    const N = 512;
+    const albedoCanvas = makeCanvas(N, N);
+    const emissiveCanvas = makeCanvas(N, N);
+    const roughCanvas = makeCanvas(N, N);
+    const aCtx = albedoCanvas.getContext("2d");
+    const eCtx = emissiveCanvas.getContext("2d");
+    const rCtx = roughCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(N, N);
+    const eImg = eCtx.createImageData(N, N);
+    const rImg = rCtx.createImageData(N, N);
+    const heightMap = new Float32Array(N * N);
+
+    const cols = 16;
+    const rows = 24;
+    for (let y = 0; y < N; y++) {
+      const v = y / N;
+      const row = Math.floor(v * rows);
+      const ry = (v * rows) % 1;
+      for (let x = 0; x < N; x++) {
+        const u = x / N;
+        const col = Math.floor(u * cols);
+        const cx = (u * cols) % 1;
+        const idx = y * N + x;
+        const px = idx * 4;
+
+        const isMullionX = cx < 0.14 || cx > 0.86;
+        const isSpandrelY = ry < 0.20 || ry > 0.88;
+        const isFrame = isMullionX || isSpandrelY;
+
+        if (isFrame) {
+          // Dark anodized steel / architectural concrete curtain-wall frame
+          const grain = seededHash(x, y, 911) * 10;
+          aImg.data[px] = clampByte(24 + grain);
+          aImg.data[px + 1] = clampByte(30 + grain);
+          aImg.data[px + 2] = clampByte(44 + grain);
+          aImg.data[px + 3] = 255;
+
+          eImg.data[px] = 0;
+          eImg.data[px + 1] = 0;
+          eImg.data[px + 2] = 0;
+          eImg.data[px + 3] = 255;
+
+          const rv = clampByte(0.54 * 255);
+          rImg.data[px] = rv;
+          rImg.data[px + 1] = rv;
+          rImg.data[px + 2] = rv;
+          rImg.data[px + 3] = 255;
+          heightMap[idx] = 0.84;
+        } else {
+          // Commercial high-rise glass pane — cohesive floor-by-floor Tokyo Shinjuku/Shibuya architectural office lighting
+          const floorSeed = seededHash(0, row, 953);
+          const suiteSeed = seededHash(Math.floor(col / 3), row, 947);
+          const cellSeed = seededHash(col, row, 961);
+          const lit = floorSeed > 0.34 ? suiteSeed > 0.28 : cellSeed > 0.72;
+          const blindGrad = 0.70 + (1 - ry) * 0.30;
+
+          aImg.data[px] = 18;
+          aImg.data[px + 1] = 28;
+          aImg.data[px + 2] = 46;
+          aImg.data[px + 3] = 255;
+
+          if (lit) {
+            const floorMood = seededHash(11, row, 971);
+            let er, eg, eb;
+            if (floorMood < 0.56) {
+              // Crisp cool Tokyo office fluorescent white-cyan
+              er = 186; eg = 224; eb = 246;
+            } else if (floorMood < 0.88) {
+              // Warm architectural ivory-amber executive floor
+              er = 236; eg = 198; eb = 138;
+            } else {
+              // Sleek cool cyan tech-tower suite
+              er = 86; eg = 212; eb = 242;
+            }
+            const lum = (0.52 + suiteSeed * 0.38) * blindGrad;
+            eImg.data[px] = clampByte(er * lum);
+            eImg.data[px + 1] = clampByte(eg * lum);
+            eImg.data[px + 2] = clampByte(eb * lum);
+          } else {
+            eImg.data[px] = 5;
+            eImg.data[px + 1] = 9;
+            eImg.data[px + 2] = 18;
+          }
+          eImg.data[px + 3] = 255;
+
+          const rv = clampByte(0.14 * 255);
+          rImg.data[px] = rv;
+          rImg.data[px + 1] = rv;
+          rImg.data[px + 2] = rv;
+          rImg.data[px + 3] = 255;
+          heightMap[idx] = 0.24;
+        }
+      }
+    }
+
+    aCtx.putImageData(aImg, 0, 0);
+    eCtx.putImageData(eImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(heightMap, N, N, 3.0);
+    return { albedoCanvas, emissiveCanvas, normalCanvas, roughCanvas };
+  }
+
+  // Session 15 — Authentic Green-and-White Japanese Shuto Expressway Directional Gantry & ETC Toll Signage
+  function buildJapaneseExpresswaySignCanvas(routeCode, kanjiDest, romajiDest, subline, accentHex) {
+    const W = 512;
+    const H = 192;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext("2d");
+    const bgHex = accentHex || "#0b5d3b";
+
+    // Authentic Japanese highway reflective emerald-green board
+    ctx.fillStyle = bgHex;
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle reflective highway sheeting vertical sheen
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, "rgba(255,255,255,0.12)");
+    grad.addColorStop(0.5, "rgba(255,255,255,0.0)");
+    grad.addColorStop(1, "rgba(0,0,0,0.18)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Crisp white Japanese expressway double border
+    ctx.strokeStyle = "#f8fafc";
+    ctx.lineWidth = 6;
+    ctx.strokeRect(8, 8, W - 16, H - 16);
+
+    // Route shield badge (e.g. C1, B, ETC)
+    const isEtc = String(routeCode || "").toUpperCase().includes("ETC");
+    ctx.fillStyle = isEtc ? "#5b21b6" : "#f8fafc";
+    ctx.fillRect(24, 24, 96, 56);
+    ctx.fillStyle = isEtc ? "#f8fafc" : bgHex;
+    if (ctx.fillText) {
+      ctx.font = "900 30px sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(routeCode || "C1", 72, 54);
+
+      // Large Kanji destination header + clean Romaji subtitle
+      ctx.textAlign = "left";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "900 42px sans-serif";
+      ctx.fillText(kanjiDest || "渋谷・首都高", 138, 56);
+
+      ctx.fillStyle = "#e2e8f0";
+      ctx.font = "700 24px sans-serif";
+      ctx.fillText(romajiDest || "SHIBUYA · SHUTO EXPWY", 138, 108);
+
+      ctx.fillStyle = "#fde68a";
+      ctx.font = "700 20px sans-serif";
+      ctx.fillText(subline || "RAINBOW BRIDGE · DAIKOKU", 28, 156);
+    }
+
+    // Directional downward lane arrows
+    ctx.fillStyle = "#ffffff";
+    for (let ai = 0; ai < 2; ai++) {
+      const ax = W - 64 - ai * 44;
+      ctx.fillRect(ax - 5, 134, 10, 22);
+      ctx.beginPath();
+      ctx.moveTo(ax - 14, 154);
+      ctx.lineTo(ax + 14, 154);
+      ctx.lineTo(ax, 170);
+      ctx.closePath();
+      ctx.fill();
+    }
+    return c;
+  }
+
+  // Session 16 — Nevada Desert Asphalt PBR Suite (512x512)
+  // Coarse sun-weathered mineral aggregate normal map + subtle heat-mirage / oil-sheen roughness map
+  // Maintains high-contrast dark asphalt albedo (#1c1e24 base) so calibrated lighting & selective bloom stay crisp.
+  function buildNevadaAsphaltSuite() {
+    const size = 512;
+    const heights = new Float32Array(size * size);
+    const albedoCanvas = makeCanvas(size, size);
+    const roughCanvas = makeCanvas(size, size);
+    const aCtx = albedoCanvas.getContext("2d");
+    const rCtx = roughCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(size, size);
+    const rImg = rCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const macro = tileableFbm(u, v, 4, 4, 811);
+        const med = tileableFbm(u, v, 16, 3, 853);
+        const coarse = seededHash(x >> 1, y >> 1, 887);
+        const micro = seededHash(x, y, 919);
+
+        // Two-lane divided highway wheel-track polish + slight oil-sheen mirage bands
+        const track1 = Math.exp(-Math.pow((u - 0.24) / 0.095, 2));
+        const track2 = Math.exp(-Math.pow((u - 0.76) / 0.095, 2));
+        const wheelWear = Math.max(track1, track2);
+        const edgeDust = Math.max(0, 1.0 - Math.min(u, 1.0 - u) / 0.13);
+
+        // Subtle heat-sealed tar crack network (tileable ridge)
+        const crackNoise = Math.abs(tileableFbm(u, v, 6, 3, 941) - 0.5);
+        const isTarCrack = crackNoise < 0.011;
+
+        const aggregate = coarse * 0.48 + micro * 0.32 + med * 0.20;
+        const h = (isTarCrack ? 0.18 : 0.44 + aggregate * 0.46 + (macro - 0.5) * 0.14) - wheelWear * 0.07;
+        heights[y * size + x] = h;
+
+        // High-contrast dark desert asphalt (#1c1e24 core with subtle sun-warmed ochre grit near shoulders)
+        let baseLum = 28 + (macro - 0.5) * 14 + (aggregate - 0.5) * 20 - wheelWear * 5;
+        if (isTarCrack) baseLum *= 0.62;
+        const r = clampByte(baseLum * 1.04 + edgeDust * 28 + (coarse > 0.88 ? 10 : 0));
+        const g = clampByte(baseLum * 1.00 + edgeDust * 16 + (coarse > 0.88 ? 6 : 0));
+        const b = clampByte(baseLum * 1.05 + edgeDust * 6 + (coarse > 0.88 ? 3 : 0));
+
+        const idx = (y * size + x) * 4;
+        aImg.data[idx] = r;
+        aImg.data[idx + 1] = g;
+        aImg.data[idx + 2] = b;
+        aImg.data[idx + 3] = 255;
+
+        // Heat-mirage / oil-sheen roughness map: dry dusty edges (~0.84), sun-baked wheel tracks (~0.36-0.48)
+        const oilPatch = tileableFbm(u * 2.0, v * 0.5, 4, 3, 977);
+        const sheenFactor = wheelWear * 0.34 + (oilPatch > 0.62 ? (oilPatch - 0.62) * 0.42 : 0);
+        const rough = Math.max(
+          0.32,
+          Math.min(0.92, 0.78 - sheenFactor + edgeDust * 0.12 + (aggregate - 0.5) * 0.14 - (isTarCrack ? 0.18 : 0))
+        );
+        const rByte = clampByte(rough * 255);
+        rImg.data[idx] = rByte;
+        rImg.data[idx + 1] = rByte;
+        rImg.data[idx + 2] = rByte;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+
+    function drawRoadStripe(x, y, w, h, color, roughRgb) {
+      aCtx.fillStyle = color;
+      aCtx.fillRect(x, y, w, h);
+      rCtx.fillStyle = roughRgb;
+      rCtx.fillRect(x, y, w, h);
+    }
+
+    // Crisp faded desert highway white edge lines
+    drawRoadStripe(22, 0, 9, size, "rgba(228, 224, 212, 0.86)", "rgb(142,142,142)");
+    drawRoadStripe(size - 31, 0, 9, size, "rgba(228, 224, 212, 0.86)", "rgb(142,142,142)");
+
+    // Route-93 weathered double-amber desert highway centerlines
+    drawRoadStripe(size * 0.5 - 11, 0, 7, size, "rgba(245, 158, 11, 0.92)", "rgb(128,128,128)");
+    drawRoadStripe(size * 0.5 + 4, 0, 7, size, "rgba(245, 158, 11, 0.92)", "rgb(128,128,128)");
+
+    // Dashed lane passing markers
+    for (let y = 18; y < size; y += 96) {
+      drawRoadStripe(size * 0.25 - 3, y, 6, 46, "rgba(226, 224, 216, 0.72)", "rgb(146,146,146)");
+      drawRoadStripe(size * 0.75 - 3, y, 6, 46, "rgba(226, 224, 216, 0.72)", "rgb(146,146,146)");
+    }
+
+    // Transverse desert thermal expansion tar seals
+    aCtx.fillStyle = "rgba(15, 16, 20, 0.58)";
+    aCtx.fillRect(0, 128, size, 3);
+    aCtx.fillRect(0, 384, size, 2);
+
+    const normalCanvas = heightFieldToNormalCanvas(heights, size, size, 1.55);
+    return { albedoCanvas, normalCanvas, roughCanvas };
+  }
+
+  // Session 16 — Stratified Mojave Red-Canyon Rock PBR Suite (512x512)
+  function buildNevadaCanyonRockSuite() {
+    const size = 512;
+    const heights = new Float32Array(size * size);
+    const albedoCanvas = makeCanvas(size, size);
+    const roughCanvas = makeCanvas(size, size);
+    const aCtx = albedoCanvas.getContext("2d");
+    const rCtx = roughCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(size, size);
+    const rImg = rCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const warp = (tileableFbm(u, v, 4, 3, 1021) - 0.5) * 0.08;
+        const strataPhase = (v + warp) * Math.PI * 2;
+        const strata =
+          Math.sin(strataPhase * 5.0) * 0.42 +
+          Math.sin(strataPhase * 13.0 + 1.1) * 0.28 +
+          Math.sin(strataPhase * 27.0 + 2.4) * 0.16;
+        const crag = tileableFbm(u, v, 8, 4, 1061);
+        const verticalFracture = Math.abs(tileableFbm(u * 2.0, v * 0.5, 6, 3, 1093) - 0.5);
+        const fractureCrevice = verticalFracture < 0.028 ? (0.028 - verticalFracture) / 0.028 : 0;
+        const grit = seededHash(x, y, 1117);
+
+        const ledge = strata * 0.34 + crag * 0.48 + grit * 0.18 - fractureCrevice * 0.38;
+        heights[y * size + x] = ledge;
+
+        // Stratified terracotta, burnt sienna, iron-oxide & desert ochre layers
+        const band = strata * 0.5 + 0.5;
+        let r = 104 + band * 68 + (crag - 0.5) * 38 + (grit - 0.5) * 16;
+        let g = 46 + band * 34 + (crag - 0.5) * 20 + (grit - 0.5) * 10;
+        let b = 28 + band * 20 + (crag - 0.5) * 14 + (grit - 0.5) * 8;
+        if (fractureCrevice > 0) {
+          const shade = 1.0 - fractureCrevice * 0.55;
+          r *= shade;
+          g *= shade;
+          b *= shade;
+        }
+
+        const idx = (y * size + x) * 4;
+        aImg.data[idx] = clampByte(r);
+        aImg.data[idx + 1] = clampByte(g);
+        aImg.data[idx + 2] = clampByte(b);
+        aImg.data[idx + 3] = 255;
+
+        const rough = Math.max(0.76, Math.min(0.97, 0.86 + (grit - 0.5) * 0.12 + fractureCrevice * 0.08 - band * 0.04));
+        const rByte = clampByte(rough * 255);
+        rImg.data[idx] = rByte;
+        rImg.data[idx + 1] = rByte;
+        rImg.data[idx + 2] = rByte;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(heights, size, size, 2.25);
+    return { albedoCanvas, normalCanvas, roughCanvas };
+  }
+
+  // Session 16 — Brushed Architectural Hydro-Dam Concrete PBR Suite (512x512)
+  function buildNevadaConcreteSuite() {
+    const size = 512;
+    const heights = new Float32Array(size * size);
+    const albedoCanvas = makeCanvas(size, size);
+    const roughCanvas = makeCanvas(size, size);
+    const aCtx = albedoCanvas.getContext("2d");
+    const rCtx = roughCanvas.getContext("2d");
+    const aImg = aCtx.createImageData(size, size);
+    const rImg = rCtx.createImageData(size, size);
+
+    for (let y = 0; y < size; y++) {
+      const v = y / size;
+      const liftFrac = (v * 8) % 1;
+      const isHorizSeam = liftFrac < 0.032 || liftFrac > 0.978;
+      for (let x = 0; x < size; x++) {
+        const u = x / size;
+        const panelFrac = (u * 4) % 1;
+        const isVertSeam = panelFrac < 0.018 || panelFrac > 0.985;
+
+        // Brushed architectural trowel grain + subtle water weathering streaks
+        const macro = tileableFbm(u, v, 4, 4, 1213);
+        const brush = tileableFbm(u * 0.5, v * 4.0, 8, 3, 1249);
+        const waterStreak = tileableFbm(u * 3.0, v * 0.25, 6, 3, 1289);
+        const micro = seededHash(x, y, 1321);
+
+        // Recessed formwork tie-rod dimples centered inside each lift panel
+        const tx = Math.abs(panelFrac - 0.5);
+        const ty = Math.abs(liftFrac - 0.5);
+        const isTieHole = Math.hypot(tx * 2.0, ty) < 0.055;
+
+        const seamDepth = (isHorizSeam ? 0.34 : 0) + (isVertSeam ? 0.24 : 0) + (isTieHole ? 0.40 : 0);
+        const h = 0.62 + (macro - 0.5) * 0.16 + (brush - 0.5) * 0.18 + (micro - 0.5) * 0.14 - seamDepth;
+        heights[y * size + x] = h;
+
+        // Warm sun-baked Mojave architectural concrete (#8a847b - #a69f93)
+        let lum = 142 + (macro - 0.5) * 26 + (brush - 0.5) * 14 + (micro - 0.5) * 12;
+        if (waterStreak > 0.62) lum -= (waterStreak - 0.62) * 44;
+        if (isHorizSeam || isVertSeam) lum *= 0.72;
+        if (isTieHole) lum *= 0.56;
+
+        const idx = (y * size + x) * 4;
+        aImg.data[idx] = clampByte(lum * 1.03);
+        aImg.data[idx + 1] = clampByte(lum * 0.99);
+        aImg.data[idx + 2] = clampByte(lum * 0.92);
+        aImg.data[idx + 3] = 255;
+
+        const rough = Math.max(
+          0.62,
+          Math.min(0.94, 0.78 + (micro - 0.5) * 0.10 + (isHorizSeam || isVertSeam ? 0.10 : 0) - (waterStreak > 0.66 ? 0.08 : 0))
+        );
+        const rByte = clampByte(rough * 255);
+        rImg.data[idx] = rByte;
+        rImg.data[idx + 1] = rByte;
+        rImg.data[idx + 2] = rByte;
+        rImg.data[idx + 3] = 255;
+      }
+    }
+    aCtx.putImageData(aImg, 0, 0);
+    rCtx.putImageData(rImg, 0, 0);
+    const normalCanvas = heightFieldToNormalCanvas(heights, size, size, 1.45);
+    return { albedoCanvas, normalCanvas, roughCanvas };
+  }
+
+  // Session 16 — Vintage Route-93 Desert Motel & Diner Neon Marquee Sign Canvas (512x256)
+  function buildDesertMotelSignCanvas(title, subtitle, accentHex) {
+    const W = 512;
+    const H = 256;
+    const c = makeCanvas(W, H);
+    const ctx = c.getContext("2d");
+    const accent = accentHex || "#f59e0b";
+
+    // Dark sun-weathered desert enamel backdrop
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    bg.addColorStop(0, "#131926");
+    bg.addColorStop(0.55, "#1b1420");
+    bg.addColorStop(1, "#0d121d");
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Retro double neon border frame
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 7;
+    ctx.strokeRect(12, 12, W - 24, H - 24);
+    ctx.strokeStyle = "#38bdf8";
+    ctx.lineWidth = 3;
+    ctx.strokeRect(24, 24, W - 48, H - 48);
+
+    // Vintage desert mid-century starburst accents
+    ctx.fillStyle = accent;
+    for (const sx of [54, W - 54]) {
+      ctx.beginPath();
+      ctx.arc(sx, 62, 12, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (ctx.fillText) {
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillStyle = "#fef3c7";
+      ctx.font = "900 50px sans-serif";
+      ctx.fillText(title || "STARLIGHT MOTEL", W * 0.5, H * 0.42);
+
+      ctx.fillStyle = accent;
+      ctx.font = "800 26px sans-serif";
+      ctx.fillText(subtitle || "US-93 · FUEL · DINER · VACANCY", W * 0.5, H * 0.72);
+    }
+    return c;
+  }
+
   const TEXTURE_COLORSPACE_SPEC = {
     srgb: [
-      "asphaltAlbedo", "shoulderAlbedo", "curbAlbedo",
+      "asphaltAlbedo", "tokyoAsphaltAlbedo", "nevadaAsphaltAlbedo", "shoulderAlbedo", "curbAlbedo",
       "terrainAlbedo", "rockAlbedo", "sandstoneAlbedo",
-      "facadeAlbedo", "facadeEmissive",
+      "basaltAlbedo", "glacialIceAlbedo", "subwayTileAlbedo", "tokyoAcousticAlbedo",
+      "nevadaCanyonRockAlbedo", "nevadaConcreteAlbedo",
+      "facadeAlbedo", "facadeEmissive", "tokyoFacadeAlbedo", "tokyoFacadeEmissive",
       "barkAlbedo", "foliageAlbedo",
       "foliageBranchAlbedo", "palmFrondAlbedo", "shrubAlbedo", "cactusAlbedo", "grassAlpha",
       "carbonAlbedo", "tireAlbedo",
@@ -1574,11 +2509,20 @@
     ],
     linear: [
       "asphaltNormal", "asphaltDryRoughness", "asphaltWetRoughness", "asphaltAo",
+      "tokyoAsphaltNormal", "tokyoAsphaltWetRoughness",
+      "nevadaAsphaltNormal", "nevadaAsphaltRoughness",
       "shoulderNormal", "shoulderRoughness",
       "curbNormal", "curbRoughness",
       "terrainNormal", "terrainRoughness", "terrainAo",
       "rockNormal", "rockRoughness",
+      "basaltNormal", "basaltRoughness",
+      "glacialIceNormal", "glacialIceRoughness",
+      "subwayTileNormal", "subwayTileRoughness",
+      "tokyoAcousticNormal", "tokyoAcousticRoughness",
+      "nevadaCanyonRockNormal", "nevadaCanyonRockRoughness",
+      "nevadaConcreteNormal", "nevadaConcreteRoughness",
       "facadeNormal", "facadeRoughness", "facadeMetalness",
+      "tokyoFacadeNormal", "tokyoFacadeRoughness",
       "barkNormal", "barkRoughness", "foliageNormal", "foliageRoughness",
       "foliageBranchNormal", "foliageBranchRoughness",
       "palmFrondNormal", "palmFrondRoughness",
@@ -1600,10 +2544,19 @@
   function createPbrTextures(THREE, maxAnisotropy) {
     const aniso = Math.min(16, Math.max(1, maxAnisotropy || 4));
     const asphalt = buildAsphaltSuite();
+    const tokyoAsphalt = buildTokyoAsphaltSuite();
+    const nevadaAsphalt = buildNevadaAsphaltSuite();
     const sc = buildShoulderAndCurbSuite();
     const terrain = buildTerrainSuite();
     const rock = buildRockSuite();
+    const basalt = buildIcelandBasaltSuite();
+    const glacialIce = buildGlacialIceSuite();
+    const subwayTile = buildSubwayTileSuite();
+    const tokyoAcoustic = buildTokyoAcousticSuite();
+    const nevadaCanyonRock = buildNevadaCanyonRockSuite();
+    const nevadaConcrete = buildNevadaConcreteSuite();
     const facade = buildFacadeSuite();
+    const tokyoFacade = buildTokyoFacadeSuite();
     const veg = buildVegetationSuite();
     const pineBranch = buildPineBranchSuite();
     const palmFrond = buildPalmFrondSuite();
@@ -1619,12 +2572,18 @@
     const garageCityEmissiveCanvas = buildGarageCityEmissiveCanvas();
 
     return {
-      // Road Asphalt (Dry & Wet Puddle Roughness + Micro-Crevice AO)
+      // Road Asphalt (Dry & Wet Puddle Roughness + Micro-Crevice AO + Tokyo Rain-Slicked + Nevada Desert Asphalt)
       asphaltAlbedo: configureTexture(THREE, asphalt.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso }),
       asphaltNormal: configureTexture(THREE, asphalt.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
       asphaltDryRoughness: configureTexture(THREE, asphalt.dryRoughCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
       asphaltWetRoughness: configureTexture(THREE, asphalt.wetRoughCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
       asphaltAo: configureTexture(THREE, asphalt.aoCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
+      tokyoAsphaltAlbedo: configureTexture(THREE, tokyoAsphalt.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso }),
+      tokyoAsphaltNormal: configureTexture(THREE, tokyoAsphalt.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
+      tokyoAsphaltWetRoughness: configureTexture(THREE, tokyoAsphalt.wetRoughCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
+      nevadaAsphaltAlbedo: configureTexture(THREE, nevadaAsphalt.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso }),
+      nevadaAsphaltNormal: configureTexture(THREE, nevadaAsphalt.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
+      nevadaAsphaltRoughness: configureTexture(THREE, nevadaAsphalt.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
 
       // Shoulders & Rumble Curbs
       shoulderAlbedo: configureTexture(THREE, sc.shoulderAlbedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [2, 1] }),
@@ -1640,18 +2599,40 @@
       terrainRoughness: configureTexture(THREE, terrain.roughness, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [44, 44] }),
       terrainAo: configureTexture(THREE, terrain.roughness, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [44, 44] }),
 
-      // Alpine Granite & Canyon Sandstone Strata
+      // Alpine Granite, Canyon Sandstone, Icelandic Striated Basalt, Glacial Ice, Subway Tile, Tokyo Acoustic & Nevada Mojave Rock / Dam Concrete (512x512 PBR)
       rockAlbedo: configureTexture(THREE, rock.rockAlbedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [3, 2] }),
       sandstoneAlbedo: configureTexture(THREE, rock.sandstoneAlbedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [3, 2] }),
       rockNormal: configureTexture(THREE, rock.rockNormal, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [3, 2] }),
       rockRoughness: configureTexture(THREE, rock.rockRoughness, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [3, 2] }),
+      basaltAlbedo: configureTexture(THREE, basalt.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [4, 2] }),
+      basaltNormal: configureTexture(THREE, basalt.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      basaltRoughness: configureTexture(THREE, basalt.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      glacialIceAlbedo: configureTexture(THREE, glacialIce.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [3, 2] }),
+      glacialIceNormal: configureTexture(THREE, glacialIce.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [3, 2] }),
+      glacialIceRoughness: configureTexture(THREE, glacialIce.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [3, 2] }),
+      subwayTileAlbedo: configureTexture(THREE, subwayTile.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [4, 2] }),
+      subwayTileNormal: configureTexture(THREE, subwayTile.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      subwayTileRoughness: configureTexture(THREE, subwayTile.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      tokyoAcousticAlbedo: configureTexture(THREE, tokyoAcoustic.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [4, 2] }),
+      tokyoAcousticNormal: configureTexture(THREE, tokyoAcoustic.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      tokyoAcousticRoughness: configureTexture(THREE, tokyoAcoustic.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      nevadaCanyonRockAlbedo: configureTexture(THREE, nevadaCanyonRock.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [4, 2] }),
+      nevadaCanyonRockNormal: configureTexture(THREE, nevadaCanyonRock.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      nevadaCanyonRockRoughness: configureTexture(THREE, nevadaCanyonRock.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      nevadaConcreteAlbedo: configureTexture(THREE, nevadaConcrete.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [4, 2] }),
+      nevadaConcreteNormal: configureTexture(THREE, nevadaConcrete.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
+      nevadaConcreteRoughness: configureTexture(THREE, nevadaConcrete.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso, repeatScale: [4, 2] }),
 
-      // Architectural Curtain-Wall Glass & Concrete Skyscrapers
+      // Architectural Curtain-Wall Glass & Concrete Skyscrapers (+ Tokyo Illuminated Window Grids)
       facadeAlbedo: configureTexture(THREE, facade.albedo, { repeat: true, srgb: true, anisotropy: aniso }),
       facadeEmissive: configureTexture(THREE, facade.emissive, { repeat: true, srgb: true, anisotropy: aniso }),
       facadeNormal: configureTexture(THREE, facade.normal, { repeat: true, srgb: false, anisotropy: aniso }),
       facadeRoughness: configureTexture(THREE, facade.roughness, { repeat: true, srgb: false, anisotropy: aniso }),
       facadeMetalness: configureTexture(THREE, facade.metalness, { repeat: true, srgb: false, anisotropy: aniso }),
+      tokyoFacadeAlbedo: configureTexture(THREE, tokyoFacade.albedoCanvas, { repeat: true, srgb: true, anisotropy: aniso }),
+      tokyoFacadeEmissive: configureTexture(THREE, tokyoFacade.emissiveCanvas, { repeat: true, srgb: true, anisotropy: aniso }),
+      tokyoFacadeNormal: configureTexture(THREE, tokyoFacade.normalCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
+      tokyoFacadeRoughness: configureTexture(THREE, tokyoFacade.roughCanvas, { repeat: true, srgb: false, anisotropy: aniso }),
 
       // Photorealistic Botanical Vegetation Suites (Bark, Pine Boughs, Coastal Palm Fronds, Shrubs, Fluted Saguaro Cactus & Meadow Grass)
       barkAlbedo: configureTexture(THREE, veg.barkAlbedo, { repeat: true, srgb: true, anisotropy: aniso, repeatScale: [2, 2] }),
@@ -1709,7 +2690,16 @@
     };
   }
 
-  const api = { createPbrTextures, buildHighwaySignCanvas, TEXTURE_COLORSPACE_SPEC };
+  const api = {
+    createPbrTextures,
+    buildHighwaySignCanvas,
+    buildJapaneseExpresswaySignCanvas,
+    buildDesertMotelSignCanvas,
+    buildApexBannerCanvas,
+    buildHologramBillboardCanvas,
+    buildNeonSignCanvas,
+    TEXTURE_COLORSPACE_SPEC,
+  };
   if (typeof window !== "undefined") {
     window.ApexTextures = api;
   }

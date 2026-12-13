@@ -65,7 +65,7 @@ import {
   const carModels = await carsRes.json();
   const tuningModels = await tuningRes.json();
 
-  let selectedCircuit = worldModel.defaultCircuit || "coastal";
+  let selectedCircuit = worldModel.defaultCircuit || "iceland";
   let selectedVehicle = carModels.defaultVehicle || "porsche-911";
   let selectedTuning = tuningModels.defaultPreset || "balanced";
   let selectedLivery = (carModels.liveryPalette && carModels.liveryPalette[0]) || "#1b3d7a";
@@ -2080,7 +2080,7 @@ import {
     {
       id: "explorer",
       name: "OPEN-WORLD EXPLORER",
-      desc: "Drive 1.5 km across any Horizon circuits (try Red-Rock Canyon or Alpine Pass)",
+      desc: "Drive 1.5 km across any Horizon circuits (try Iceland, Neon Canyon, or Tokyo Expressway)",
       target: 1.5,
       unit: "km",
       pts: 10,
@@ -2332,12 +2332,10 @@ import {
   syncQualityUi();
 
   const CIRCUIT_SHORT = {
-    coastal: "Coastal Loop",
-    touge: "Mountain Touge",
-    "neon-city": "Neon Bay Hwy",
-    alpine: "Alpine Pass",
-    canyon: "Red-Rock Canyon",
-    "proving-grounds": "Apex Proving Grounds",
+    iceland: "Icelandic Glacier",
+    neon_canyon: "Neon Canyon & City",
+    tokyo: "Tokyo Expressway",
+    nevada: "Nevada Hydro-Dam",
   };
 
   const EMOTE_KEYS = {
@@ -2949,52 +2947,16 @@ import {
     }
   }
 
-  function renderRoomBrowser(rooms) {
-    const listEl = document.getElementById("mp-rooms-list");
+  function updateLiveRoomCountBadge(rooms) {
     const arr = Array.isArray(rooms) ? rooms : [];
     const liveCountBadge = document.getElementById("a9-mp-count-badge");
     if (liveCountBadge) {
       const liveCount = Math.max(1, arr.length);
       liveCountBadge.textContent = `${liveCount} LIVE`;
     }
-    if (!listEl) return;
-    listEl.innerHTML = "";
-    if (!arr.length) {
-      listEl.innerHTML = `<div class="mp-rooms-empty">No active rooms yet — click HOST ROOM to create one.</div>`;
-      return;
-    }
-    const pingTxt = `${net.getPingMs ? net.getPingMs() : 0} ms`;
-    for (let i = 0; i < arr.length; i++) {
-      const r = arr[i];
-      const row = document.createElement("div");
-      row.className = "mp-room-row";
-      const mapName = CIRCUIT_SHORT[r.circuit] || r.circuit || "coastal";
-      const modeName = String(r.mp_mode || "free_roam").replace(/_/g, " ").toUpperCase();
-      row.innerHTML = `
-        <div class="mp-room-info">
-          <span class="mp-room-code">${r.room}</span>
-          <span class="mp-room-sub">${modeName} · ${mapName} · ${r.players || 0}/${r.max_players || 8} racers · ${pingTxt}</span>
-        </div>
-        <button type="button" class="mp-room-join-btn">JOIN</button>
-      `;
-      const btn = row.querySelector("button");
-      if (btn) {
-        btn.addEventListener("click", () => {
-          const inp = document.getElementById("input-room");
-          if (inp) inp.value = r.room;
-          if (r.circuit && worldModel.circuits && worldModel.circuits[r.circuit]) {
-            switchCircuit(r.circuit, false);
-          }
-          if (r.mp_mode) selectedMpMode = r.mp_mode;
-          syncMpLobbyUi();
-          syncJoinToLobbyOnly();
-        });
-      }
-      listEl.appendChild(row);
-    }
   }
 
-  async function refreshRoomBrowser() {
+  async function refreshLanShareUrl() {
     const lanUrlEl = document.getElementById("mp-lan-url");
     if (lanUrlEl && (!lanUrlEl.textContent || lanUrlEl.textContent === "LOCAL HOST")) {
       lanUrlEl.textContent = typeof location !== "undefined" ? `${location.origin}/` : "/";
@@ -3007,14 +2969,11 @@ import {
           lanUrlEl.textContent = data.lan_urls[0];
         }
         if (data && Array.isArray(data.rooms)) {
-          renderRoomBrowser(data.rooms);
+          updateLiveRoomCountBadge(data.rooms);
         }
       }
     } catch {
-      // Fall back to WS room list
-    }
-    if (net && typeof net.requestRoomList === "function") {
-      net.requestRoomList();
+      // Ignore offline LAN fetch failures
     }
   }
 
@@ -3131,10 +3090,10 @@ import {
   }
 
   const MP_LOBBY_TRACKS = [
-    { key: "alpine", title: "Icelandic Volcanic Glacier", env: "GLACIER" },
-    { key: "coastal", title: "Neon Canyon & Coastal City", env: "COASTAL" },
-    { key: "neon-city", title: "Tokyo Neon Streets", env: "TOKYO" },
-    { key: "canyon", title: "Nevada Desert Highway", env: "DESERT" },
+    { key: "iceland", title: "Icelandic Volcanic Glacier", env: "GLACIER" },
+    { key: "neon_canyon", title: "Neon Canyon & Coastal City", env: "NEON CITY" },
+    { key: "tokyo", title: "Tokyo Rain-Slicked Expressway", env: "TOKYO RAIN" },
+    { key: "nevada", title: "Nevada Desert Hydro-Dam & Solar Gorge", env: "NEVADA DUSK" },
   ];
   let selectedMpBoosters = [];
   let mpReadyLocal = false;
@@ -3147,7 +3106,7 @@ import {
 
   function getMpLobbyProfileMeta() {
     const pi = getPlayerPi();
-    const myVote = MP_LOBBY_TRACKS.some((t) => t.key === selectedCircuit) ? selectedCircuit : "alpine";
+    const myVote = MP_LOBBY_TRACKS.some((t) => t.key === selectedCircuit) ? selectedCircuit : "iceland";
     return {
       pfpId: profile.pfpId || "apex_driver",
       driverLevel: Math.max(0, Number(profile.level) || 0),
@@ -3447,7 +3406,7 @@ import {
       }
     },
     onRoomsList: (rooms) => {
-      renderRoomBrowser(rooms);
+      updateLiveRoomCountBadge(rooms);
     },
     onPeerLeft: (id) => {
       if (engine && typeof engine.removeRemoteCar === "function") {
@@ -4081,25 +4040,7 @@ import {
     customFinishSubtitle = "";
     if (btnDuel) btnDuel.classList.remove("active");
 
-    if (activeMpMode === "arena") {
-      if (selectedCircuit !== "proving-grounds" && worldModel.circuits && worldModel.circuits["proving-grounds"]) {
-        switchCircuit("proving-grounds", false);
-      }
-      restartGrid();
-      rivals = [];
-      traffic = [];
-      player.unlimitedLaps = true;
-      player.maxLaps = 999;
-      applyMyGridSlotOffset("arena");
-      if (o.localStartTs > 0) {
-        countdownTargetMs = o.localStartTs;
-        lastCountdownStep = 4;
-      }
-      arenaSession = window.ApexPhysics.createArenaSession(120, rivals);
-      engine.snapCamera(player, camMode);
-      audio.playDuelStart();
-      showProfileToast("ARENA SHOWDOWN", "CAPTURE THE CENTRAL CROWN ZONE & SMASH TARGETS!");
-    } else if (activeMpMode === "drift") {
+    if (activeMpMode === "drift") {
       restartGrid();
       rivals = [];
       traffic = [];
@@ -4264,31 +4205,9 @@ import {
     customFinishSubtitle = "";
     if (btnDuel) btnDuel.classList.remove("active");
 
-    if (spMode === "arena") {
-      if (selectedCircuit !== "proving-grounds" && worldModel.circuits && worldModel.circuits["proving-grounds"]) {
-        switchCircuit("proving-grounds", false);
-      }
-      restartGrid();
-      rivals = [];
-      traffic = [];
-      player.unlimitedLaps = true;
-      showRacingLine = false;
-      if (btnLine) btnLine.classList.toggle("active", false);
-      applyMyGridSlotOffset("arena");
-      arenaSession = window.ApexPhysics.createArenaSession(120, rivals);
-      engine.snapCamera(player, camMode);
-      audio.playDuelStart();
-      showProfileToast("ARENA SHOWDOWN · 2:00", "HOLD CENTRAL CROWN ZONE & SMASH SCORE TARGETS");
-      document.body.dataset.gameMode = "arena";
-      document.body.dataset.rivalCount = "0";
-      updateHud(net.getInterpolatedRemotes(), window.ApexPhysics.sampleGhostPose(player));
-      if (typeof syncRenderNow === "function") syncRenderNow();
-      return;
-    }
-
     if (spMode === "race" || spMode === "circuit") {
-      if (track.isArena && worldModel.circuits && worldModel.circuits.coastal) {
-        switchCircuit("coastal", false);
+      if (track.isArena && worldModel.circuits && worldModel.circuits.iceland) {
+        switchCircuit("iceland", false);
       }
       const laps = activeCareerRun
         ? Math.max(1, Number(activeCareerRun.event.laps) || 2)
@@ -4330,8 +4249,8 @@ import {
     }
 
     if (spMode === "sprint") {
-      if (track.isArena && worldModel.circuits && worldModel.circuits.coastal) {
-        switchCircuit("coastal", false);
+      if (track.isArena && worldModel.circuits && worldModel.circuits.iceland) {
+        switchCircuit("iceland", false);
       }
       beginCountdown(Date.now() + 3100);
       if (activeCareerRun && activeCareerRun.mode === "versus" && rivals.length > 1) {
@@ -4708,6 +4627,7 @@ import {
   }
 
   function setMode(nextMode, opts) {
+    const prevMode = mode;
     const skipRender = Boolean(opts && opts.skipRender);
     setHorizonMenuOpen(false);
     closeTitleSubModals();
@@ -4729,8 +4649,10 @@ import {
     if (nextMode !== "photo") photoPreviewWrap.classList.add("hidden");
 
     if (nextMode === "title") {
+      if (player) player.inTunnel = false;
+      if (audio && typeof audio.silenceLoops === "function") audio.silenceLoops();
       if (typeof engine.setGarageLaunchDive === "function") engine.setGarageLaunchDive(0);
-      refreshRoomBrowser();
+      refreshLanShareUrl();
       syncHubGarageMetrics();
       syncA9PaintAndUnderglowUi();
     }
@@ -4745,7 +4667,11 @@ import {
         document.activeElement.blur();
       }
       if (!skipRender && typeof syncRenderNow === "function") {
+        if (prevMode === "title" && engine && typeof engine.snapCamera === "function") {
+          engine.snapCamera(player, camMode);
+        }
         syncRenderNow();
+        updateHud(net.getInterpolatedRemotes(), null);
       }
     } else if (nextMode === "photo") {
       keys.clear();
@@ -5135,7 +5061,7 @@ import {
       if (roomInp) roomInp.value = "";
       renderMpRosterTable();
       renderMpVoteTrackStrip();
-      refreshRoomBrowser();
+      refreshLanShareUrl();
     });
   }
 
@@ -5337,7 +5263,7 @@ import {
       syncMpLobbyUi();
       renderMpRosterTable();
       renderMpChatFeed();
-      refreshRoomBrowser();
+      refreshLanShareUrl();
       lobbyCountdownTimer = setInterval(updateMpCountdownBadge, 250);
     } else if (next === "garage") {
       syncA9PaintAndUnderglowUi();
@@ -5547,14 +5473,13 @@ import {
   });
 
   function syncPlayModeUi() {
-    const rawTrack = (CIRCUIT_SHORT[selectedCircuit] || selectedCircuit || "COASTAL").toUpperCase();
-    const trackLabel = rawTrack.split(/\s+/)[0] || "COASTAL";
+    const rawTrack = (CIRCUIT_SHORT[selectedCircuit] || selectedCircuit || "ICELAND").toUpperCase();
+    const trackLabel = rawTrack.split(/\s+/)[0] || "ICELAND";
     const metaMap = {
       freeroam: ["OPEN CRUISE · UNLIMITED", `FREE ROAM · ${trackLabel}`],
       circuit: [`MULTI-LAP · ${selectedPlayLaps} LAPS`, `CIRCUIT ${selectedPlayLaps}L · ${trackLabel}`],
       sprint: ["POINT-TO-POINT · CHECKPOINTS", `SPRINT · ${trackLabel}`],
       drift: ["90S TRIAL · 1X-5X COMBO", `DRIFT TRIAL · ${trackLabel}`],
-      arena: ["APEX PROVING GROUNDS · KOTH", "ARENA SHOWDOWN"],
     };
     const [metaTxt, subTxt] = metaMap[selectedPlayMode] || metaMap.freeroam;
     const metaEl = document.getElementById("play-mode-meta");
@@ -5562,7 +5487,7 @@ import {
     const raceSubEl = document.getElementById("a9-race-mode-tag");
     if (raceSubEl) raceSubEl.textContent = subTxt;
     const playBladeSub = document.getElementById("a9-blade-play-sub");
-    if (playBladeSub) playBladeSub.textContent = selectedPlayMode === "arena" ? `FREE ROAM · ${trackLabel}` : subTxt;
+    if (playBladeSub) playBladeSub.textContent = subTxt;
 
     const lapsWrap = document.getElementById("play-laps-wrap");
     if (lapsWrap) lapsWrap.classList.toggle("hidden", selectedPlayMode !== "circuit");
@@ -5580,11 +5505,6 @@ import {
   document.querySelectorAll("#play-mode-grid [data-play-mode]").forEach((btn) => {
     btn.addEventListener("click", () => {
       selectedPlayMode = btn.dataset.playMode || "freeroam";
-      if (selectedPlayMode === "arena" && selectedCircuit !== "proving-grounds") {
-        switchCircuit("proving-grounds", false);
-      } else if ((selectedPlayMode === "circuit" || selectedPlayMode === "sprint") && selectedCircuit === "proving-grounds") {
-        switchCircuit("coastal", false);
-      }
       syncPlayModeUi();
     });
   });
@@ -7348,10 +7268,6 @@ import {
       syncHubGarageMetrics();
     });
   }
-  const btnRefreshRooms = document.getElementById("btn-refresh-rooms");
-  if (btnRefreshRooms) {
-    btnRefreshRooms.addEventListener("click", () => refreshRoomBrowser());
-  }
   const btnCopyLanUrl = document.getElementById("btn-copy-lan-url");
   if (btnCopyLanUrl) {
     btnCopyLanUrl.addEventListener("click", async () => {
@@ -8462,6 +8378,15 @@ import {
         const gapPrefix = signedGapSec > 0 ? "+" : (signedGapSec < 0 ? "" : "+");
         const distStr = `${gapPrefix}${signedGapSec.toFixed(1)}s · ${distM}m`;
 
+        const isRemotePeer = Boolean(info.isRemote || (metaObj && metaObj.isRemote));
+        const isCareerMode = Boolean(activeCareerRun) || (
+          typeof document !== "undefined" &&
+          document.body &&
+          document.body.dataset &&
+          String(document.body.dataset.gameMode || "").startsWith("career-")
+        );
+        const isCareerBot = isCareerMode && !isRemotePeer && activeSessionKind !== "mp";
+
         if (tag.lastPos !== posStr) {
           tag.posEl.textContent = posStr;
           tag.lastPos = posStr;
@@ -8470,13 +8395,19 @@ import {
           tag.nameEl.textContent = nameStr;
           tag.lastName = nameStr;
         }
-        if (tag.lvlEl && tag.lastLvl !== lvlStr) {
-          tag.lvlEl.textContent = lvlStr;
-          tag.lastLvl = lvlStr;
+        if (tag.lvlEl) {
+          if (tag.lastLvl !== lvlStr) {
+            tag.lvlEl.textContent = lvlStr;
+            tag.lastLvl = lvlStr;
+          }
+          tag.lvlEl.classList.toggle("hidden", isCareerBot);
         }
-        if (tag.classEl && tag.lastClass !== clsStr) {
-          tag.classEl.textContent = clsStr;
-          tag.lastClass = clsStr;
+        if (tag.classEl) {
+          if (tag.lastClass !== clsStr) {
+            tag.classEl.textContent = clsStr;
+            tag.lastClass = clsStr;
+          }
+          tag.classEl.classList.toggle("hidden", isCareerBot);
         }
         if (tag.lastDist !== distStr) {
           tag.distEl.textContent = distStr;
@@ -8484,7 +8415,8 @@ import {
         }
         tag.el.classList.toggle("is-leader", rankNum === 1);
         tag.el.classList.toggle("is-close", proj.dist < 35);
-        tag.el.classList.toggle("is-remote", Boolean(info.isRemote || (metaObj && metaObj.isRemote)));
+        tag.el.classList.toggle("is-remote", isRemotePeer);
+        tag.el.classList.toggle("is-career-bot", isCareerBot);
         if (!tag.visible) {
           tag.el.classList.remove("hidden");
           tag.visible = true;
@@ -9039,7 +8971,9 @@ import {
     }
   }
 
+  let testFreezeLoop = false;
   function scheduleNext() {
+    if (testFreezeLoop) return;
     engine.afterDraw(loop);
   }
 
@@ -9897,8 +9831,107 @@ import {
 
   window.__APEX_TEST__ = {
     getMode: () => mode,
+    getTrackKey: () => (track ? track.key : ""),
+    getRenderStats: () => (engine && typeof engine.getRenderStats === "function" ? engine.getRenderStats() : null),
+    setTestFreeze: (flag) => {
+      const next = Boolean(flag);
+      const wasFrozen = testFreezeLoop;
+      testFreezeLoop = next;
+      if (wasFrozen && !next) scheduleNext();
+      return testFreezeLoop;
+    },
     getProfile: () => profile,
     getStanding: () => computeLiveStanding(net.getInterpolatedRemotes()),
+    getPlayerState: () => (player ? {
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      speedKmh: player.speedKmh,
+      progress: player.progress,
+      inTunnel: Boolean(player.inTunnel),
+      onBridge: Boolean(player.onBridge),
+      activeBranchId: player.activeBranchId || null,
+    } : null),
+    teleportToProgress: (u, branchId = null, speedMps = 46) => {
+      if (!track || !player) return false;
+      let s = null;
+      if (branchId && track.shortcutMap && track.shortcutMap[branchId]) {
+        const sc = track.shortcutMap[branchId];
+        const idx = Math.max(0, Math.min(sc.samples.length - 1, Math.round(u * (sc.samples.length - 1))));
+        s = sc.samples[idx];
+        player.activeBranchId = branchId;
+      } else {
+        s = track.sampleAtProgress(((u % 1) + 1) % 1);
+        player.activeBranchId = null;
+      }
+      if (!s) return false;
+      player.x = s.x;
+      player.y = s.y;
+      player.z = s.z;
+      player.prevX = s.x;
+      player.prevY = s.y;
+      player.prevZ = s.z;
+      player.yaw = Math.atan2(s.tx, s.tz);
+      const hy = player.yaw * 0.5;
+      const qy = Math.sin(hy);
+      const qw = Math.cos(hy);
+      if (Array.isArray(player.quat)) {
+        player.quat[0] = 0; player.quat[1] = qy; player.quat[2] = 0; player.quat[3] = qw;
+      }
+      if (Array.isArray(player.prevQuat)) {
+        player.prevQuat[0] = 0; player.prevQuat[1] = qy; player.prevQuat[2] = 0; player.prevQuat[3] = qw;
+      }
+      player.vx = s.tx * speedMps;
+      player.vz = s.tz * speedMps;
+      player.speedKmh = speedMps * 3.6;
+      player.inTunnel = Boolean(track.projectPoint(s.x, s.z, s.y, player.activeBranchId).inTunnel);
+      engine.snapCamera(player, camMode);
+      populateRenderState(net.getInterpolatedRemotes(), null, 1.0);
+      engine.render(_renderState, 0.016);
+      return true;
+    },
+    switchCircuit: (circuitKey) => {
+      if (!worldModel.circuits || !worldModel.circuits[circuitKey]) return false;
+      switchCircuit(circuitKey, false);
+      return true;
+    },
+    startRaceForTest: (circuitKey, opts = {}) => {
+      if (circuitKey && worldModel.circuits && worldModel.circuits[circuitKey]) {
+        switchCircuit(circuitKey, false);
+      }
+      if (opts && opts.career) {
+        const careerList = window.ApexCareer && typeof window.ApexCareer.getAllEvents === "function"
+          ? window.ApexCareer.getAllEvents()
+          : [];
+        const matchEv = careerList.find((e) => e.circuit === (circuitKey || selectedCircuit)) || careerList[0] || {
+          id: "career-test",
+          circuit: circuitKey || selectedCircuit,
+          mode: "classic",
+          modeLabel: "CLASSIC RACE",
+          eventCode: "S1-01",
+          title: "CAREER TEST",
+          location: "CIRCUIT",
+          laps: 2,
+          seasonNum: 1,
+        };
+        pendingCareerEvent = matchEv;
+        launchSinglePlayerMode("race");
+      } else if (opts && opts.multiplayer) {
+        pendingCareerEvent = null;
+        activeCareerRun = null;
+        activeSessionKind = "mp";
+        activeMpMode = "custom_race";
+        document.body.dataset.gameMode = "mp-custom_race";
+        restartGrid();
+        setMode("playing");
+      } else {
+        pendingCareerEvent = null;
+        activeCareerRun = null;
+        launchSinglePlayerMode((opts && opts.mode) || "race");
+      }
+      if (typeof beginCountdown === "function") beginCountdown(0);
+      return { trackKey: track ? track.key : "", mode, career: Boolean(activeCareerRun), sessionKind: activeSessionKind };
+    },
     getRivalTags: () => rivalTagPool.map((t) => ({
       visible: t.visible,
       pos: t.lastPos,
@@ -9907,6 +9940,9 @@ import {
       carClass: t.lastClass,
       dist: t.lastDist,
       opacity: t.el.style.opacity,
+      isCareerBot: t.el.classList.contains("is-career-bot"),
+      showClass: !(t.classEl && t.classEl.classList.contains("hidden")),
+      showLvl: !(t.lvlEl && t.lvlEl.classList.contains("hidden")),
     })),
     triggerMpPodium: (rank = 1, driftScore = 4200) => {
       if (!rivals || rivals.length === 0) {

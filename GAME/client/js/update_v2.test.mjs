@@ -19,11 +19,30 @@ const worldModel = JSON.parse(fs.readFileSync(path.join(modelsDir, "world.json")
 const carModels = JSON.parse(fs.readFileSync(path.join(modelsDir, "cars.json"), "utf8"));
 const tuningModels = JSON.parse(fs.readFileSync(path.join(modelsDir, "tuning.json"), "utf8"));
 
-test("Update V2 — Deterministic spawn grid & 6m radial overlap offset", () => {
-  const coastal = trackMod.createCircuitTrack(worldModel, "coastal");
-  const arena = trackMod.createCircuitTrack(worldModel, "proving-grounds");
+const syntheticArenaWorld = {
+  defaultCircuit: "proving-grounds",
+  circuits: {
+    "proving-grounds": {
+      name: "Synthetic Open Arena Fixture",
+      isArena: true,
+      arenaRadius: 400,
+      roadHalfWidth: 12,
+      subdivisions: 12,
+      controlPoints: [
+        [0, 0, -240],
+        [240, 0, 0],
+        [0, 0, 240],
+        [-240, 0, 0],
+      ],
+    },
+  },
+};
 
-  const roadPads = trackMod.buildSpawnGrid(coastal, "circuit");
+test("Update V2 — Deterministic spawn grid & 6m radial overlap offset", () => {
+  const iceland = trackMod.createCircuitTrack(worldModel, "iceland");
+  const arena = trackMod.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
+
+  const roadPads = trackMod.buildSpawnGrid(iceland, "circuit");
   const arenaPads = trackMod.buildSpawnGrid(arena, "arena");
   assert.ok(roadPads.length >= 8);
   assert.ok(arenaPads.length >= 8);
@@ -49,8 +68,18 @@ test("Update V2 — Deterministic spawn grid & 6m radial overlap offset", () => 
   assert.equal(chosen2.index, 2, "Occupied slots 0 and 1 must advance to slot 2");
 });
 
-test("Update V2 — Apex Proving Grounds 800m arena zones, heightfield & interactables", () => {
-  const arena = trackMod.createCircuitTrack(worldModel, "proving-grounds");
+test("Update V2 — world.json keeps the 4 built 5.0 km maps (iceland, neon_canyon, tokyo, nevada) with non-overlapping spawn grids", () => {
+  assert.deepEqual(Object.keys(worldModel.circuits), ["iceland", "neon_canyon", "tokyo", "nevada"]);
+  assert.equal(worldModel.defaultCircuit, "iceland");
+  for (const key of ["iceland", "neon_canyon", "tokyo", "nevada"]) {
+    const tr = trackMod.createCircuitTrack(worldModel, key);
+    assert.equal(tr.isArena, false, `${key} is a closed 5.0 km circuit`);
+    assert.ok(tr.totalLength >= 4200, `${key} circuit length >= 4.2km (got ${tr.totalLength.toFixed(0)}m)`);
+    const pads = trackMod.buildSpawnGrid(tr, "circuit");
+    assert.ok(pads.length >= 8, `${key} spawn grid has >= 8 pads`);
+  }
+
+  const arena = trackMod.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   assert.equal(arena.isArena, true);
   assert.equal(arena.arenaRadius, 400);
   assert.equal(arena.megaRamps.length, 0);
@@ -79,7 +108,7 @@ test("Update V2 — Apex Proving Grounds 800m arena zones, heightfield & interac
 });
 
 test("Update V2 — 3s ghost spawn protection & upright resetCarToSafeNode", () => {
-  const arena = trackMod.createCircuitTrack(worldModel, "proving-grounds");
+  const arena = trackMod.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   const carA = physicsMod.createPlayerVehicle(arena, carModels, "apex-v10", tuningModels, "balanced");
   const carB = physicsMod.createPlayerVehicle(arena, carModels, "apex-v10", tuningModels, "balanced");
   const pads = trackMod.buildSpawnGrid(arena, "arena");
@@ -112,7 +141,7 @@ test("Update V2 — 3s ghost spawn protection & upright resetCarToSafeNode", () 
 });
 
 test("Update V2 — Arena Showdown boost pad, targets & Crown Zone scoring", () => {
-  const arena = trackMod.createCircuitTrack(worldModel, "proving-grounds");
+  const arena = trackMod.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   const car = physicsMod.createPlayerVehicle(arena, carModels, "apex-v10", tuningModels, "balanced");
   const rivals = physicsMod.createAiRivals(arena, carModels);
   const session = physicsMod.createArenaSession(10, rivals);
@@ -178,7 +207,7 @@ test("Update V2 — Arena Showdown boost pad, targets & Crown Zone scoring", () 
 });
 
 test("Update V2 — Drift Trial 1x-5x combo scaling, clean banking & wall-hit reset", () => {
-  const arena = trackMod.createCircuitTrack(worldModel, "proving-grounds");
+  const arena = trackMod.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   const car = physicsMod.createPlayerVehicle(arena, carModels, "apex-v10", tuningModels, "balanced");
   const rivals = physicsMod.createAiRivals(arena, carModels);
   const dtSession = physicsMod.createDriftTrialSession(20);
@@ -216,10 +245,10 @@ test("Update V2 — Drift Trial 1x-5x combo scaling, clean banking & wall-hit re
 });
 
 test("Update V2 — Circuit & Sprint Racing checkpoints, missed-gate recovery & podium", () => {
-  const coastal = trackMod.createCircuitTrack(worldModel, "coastal");
-  const car = physicsMod.createPlayerVehicle(coastal, carModels, "apex-v10", tuningModels, "balanced");
-  const rivals = physicsMod.createAiRivals(coastal, carModels);
-  const sprint = physicsMod.createRaceSession("sprint", coastal, 1, rivals);
+  const iceland = trackMod.createCircuitTrack(worldModel, "iceland");
+  const car = physicsMod.createPlayerVehicle(iceland, carModels, "apex-v10", tuningModels, "balanced");
+  const rivals = physicsMod.createAiRivals(iceland, carModels);
+  const sprint = physicsMod.createRaceSession("sprint", iceland, 1, rivals);
 
   assert.equal(sprint.mode, "sprint");
   assert.equal(sprint.kind, "sprint");
@@ -229,7 +258,7 @@ test("Update V2 — Circuit & Sprint Racing checkpoints, missed-gate recovery & 
   car.trackU = (sprint.checkpoints[0].wrappedU + 0.22) % 1;
   car.x = sprint.checkpoints[0].x + 250;
   car.z = sprint.checkpoints[0].z + 250;
-  const recRes = physicsMod.stepRaceSession(sprint, car, rivals, coastal, 0.1, []);
+  const recRes = physicsMod.stepRaceSession(sprint, car, rivals, iceland, 0.1, []);
   assert.equal(recRes.recovered, true, "Missed checkpoint auto-recovers car smoothly");
   assert.equal(recRes.recoveredMissedCp, true);
 
@@ -240,7 +269,7 @@ test("Update V2 — Circuit & Sprint Racing checkpoints, missed-gate recovery & 
     car.x = cp.x;
     car.z = cp.z;
     car.trackU = cp.wrappedU;
-    finishEv = physicsMod.stepRaceSession(sprint, car, rivals, coastal, 2.5, []);
+    finishEv = physicsMod.stepRaceSession(sprint, car, rivals, iceland, 2.5, []);
   }
   assert.ok(finishEv && finishEv.finished, "Sprint race finishes after final checkpoint");
   assert.ok(finishEv.podium.length >= 2, "Race podium generated");
@@ -267,9 +296,9 @@ test("Update V2 — Multiplayer quaternion slerp & dead-reckoning interpolation"
 });
 
 test("Mobile HUD & Physics — Realistic progressive Nitro speed increase (zero 1-frame spike)", () => {
-  const coastal = trackMod.createCircuitTrack(worldModel, "coastal");
-  const car = physicsMod.createPlayerVehicle(coastal, carModels, "porsche-911", tuningModels, "balanced");
-  const s0 = coastal.sampleAtProgress(0.0);
+  const iceland = trackMod.createCircuitTrack(worldModel, "iceland");
+  const car = physicsMod.createPlayerVehicle(iceland, carModels, "porsche-911", tuningModels, "balanced");
+  const s0 = iceland.sampleAtProgress(0.0);
   const startSpeedMps = 40.0; // 144 km/h cruising
   car.vx = s0.tx * startSpeedMps;
   car.vz = s0.tz * startSpeedMps;
@@ -280,7 +309,7 @@ test("Mobile HUD & Physics — Realistic progressive Nitro speed increase (zero 
   physicsMod.stepPlayerVehicle(
     car,
     { throttle: true, brake: false, left: false, right: false, handbrake: false, nitro: true },
-    coastal,
+    iceland,
     dt,
     "clear",
     false,
@@ -298,7 +327,7 @@ test("Mobile HUD & Physics — Realistic progressive Nitro speed increase (zero 
     physicsMod.stepPlayerVehicle(
       car,
       { throttle: true, brake: false, left: false, right: false, handbrake: false, nitro: true },
-      coastal,
+      iceland,
       dt,
       "clear",
       false,
@@ -320,7 +349,7 @@ test("Mobile HUD & Physics — Realistic progressive Nitro speed increase (zero 
 });
 
 test("Mobile HUD & Physics — Improved collisions, NPC wrecks & Player wreck/auto-recovery", () => {
-  const arena = trackMod.createCircuitTrack(worldModel, "proving-grounds");
+  const arena = trackMod.createCircuitTrack(syntheticArenaWorld, "proving-grounds");
   const car = physicsMod.createPlayerVehicle(arena, carModels, "apex-v10", tuningModels, "balanced");
   const rivals = physicsMod.createAiRivals(arena, carModels);
   const npc = rivals[0];

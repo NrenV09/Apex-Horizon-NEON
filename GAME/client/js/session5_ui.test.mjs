@@ -72,10 +72,10 @@ test("Session 5 Settings screen includes 6 tabs, 5-tier DODO quality selector, s
   assert.ok(html.includes('id="set-sfx-vol"'));
 });
 
-test("Session 5 Career & Season Events includes the 4-map lineup (Iceland, Neon Canyon, Tokyo Streets, Nevada Desert Highway)", () => {
+test("Session 5 Career & Season Events includes the 4-map lineup (Iceland, Neon Canyon & City, Tokyo Expressway, Nevada Hydro-Dam)", () => {
   assert.equal(CAREER_SERIES.length, 4);
   const names = CAREER_SERIES.map((c) => c.name);
-  assert.deepEqual(names, ["ICELAND", "NEON CANYON", "TOKYO STREETS", "NEVADA DESERT HIGHWAY"]);
+  assert.deepEqual(names, ["ICELAND", "NEON CANYON & CITY", "TOKYO EXPRESSWAY", "NEVADA HYDRO-DAM"]);
   for (const item of CAREER_SERIES) {
     assert.ok(item.rewardCredits > 0);
     assert.ok(item.rewardTokens > 0);

@@ -49,8 +49,8 @@ test("Apex Horizon UI HTML — Cobalt-Blue Main Hub (PFP/LVL 0/Credits/Tokens, S
 });
 
 test("Starting grid spawns connected peers cleanly side-by-side without overlapping", () => {
-  const coastal = globalThis.window.ApexTrack.createCircuitTrack(worldModel, "coastal");
-  const pads = globalThis.window.ApexTrack.buildSpawnGrid(coastal, "circuit");
+  const iceland = globalThis.window.ApexTrack.createCircuitTrack(worldModel, "iceland");
+  const pads = globalThis.window.ApexTrack.buildSpawnGrid(iceland, "circuit");
   assert.ok(pads.length >= 8);
   // Row 0 pairs (slot 0 left, slot 1 right) sit at identical progress u and >= 6m lateral separation
   assert.ok(Math.abs(pads[0].u - pads[1].u) < 1e-6, "P1 and P2 share the exact same front-row line");

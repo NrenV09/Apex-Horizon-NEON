@@ -17,7 +17,7 @@ const carModels = JSON.parse(fs.readFileSync(path.join(modelsDir, "cars.json"), 
 const tuningModels = JSON.parse(fs.readFileSync(path.join(modelsDir, "tuning.json"), "utf8"));
 
 test("Session 13 — Car Mastery Extra Life shields 1st collision and re-arms after banking", () => {
-  const track = trackMod.createCircuitTrack(worldModel, "coastal");
+  const track = trackMod.createCircuitTrack(worldModel, "iceland");
   const car = physicsMod.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   physicsMod.setMasteryPerks(car, { extraLife: true });
 
@@ -44,7 +44,7 @@ test("Session 13 — Car Mastery Extra Life shields 1st collision and re-arms af
 });
 
 test("Session 13 — Car Mastery Drift King, Double Fever & Nitro Surge measurably boost physics", () => {
-  const track = trackMod.createCircuitTrack(worldModel, "coastal");
+  const track = trackMod.createCircuitTrack(worldModel, "iceland");
   const baseCar = physicsMod.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   const perkCar = physicsMod.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   physicsMod.setMasteryPerks(perkCar, { driftKing: true, nitroSurge: true, doubleFever: true });
@@ -100,7 +100,7 @@ test("Session 13 — Car Mastery Drift King, Double Fever & Nitro Surge measurab
 });
 
 test("Session 13 — The Eliminator 3-round lifecycle progresses to Victory & handles timeout", () => {
-  const track = trackMod.createCircuitTrack(worldModel, "canyon");
+  const track = trackMod.createCircuitTrack(worldModel, "neon_canyon");
   const player = physicsMod.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
   const rivals = physicsMod.createAiRivals(track, carModels);
   const elim = physicsMod.createEliminatorSession(track, player, rivals);
@@ -191,7 +191,7 @@ test("Session 13 — Real-world acceleration (Porsche 911 default 0-100 in ~3.4s
   );
 
   // Separate short steering test with positive steerAxis (touch right turn)
-  const track = trackMod.createCircuitTrack(worldModel, "coastal");
+  const track = trackMod.createCircuitTrack(worldModel, "iceland");
   const steerCar = physicsMod.createPlayerVehicle(track, carModels, "porsche-911", tuningModels, "balanced");
   const initialYaw = steerCar.yaw;
   for (let i = 0; i < 25; i++) {
@@ -354,7 +354,7 @@ test("Guardrail side-rubbing — inflicts massive speed loss per second while al
 test("NPC crash physics — defines player & NPC masses, transfers 50% KE above 100 km/h pushing NPC away, and computes linear momenta", () => {
   require("./traffic.js");
   const trafficMod = globalThis.window.ApexTraffic;
-  const track = trackMod.createCircuitTrack(worldModel, "coastal");
+  const track = trackMod.createCircuitTrack(worldModel, "tokyo");
 
   // 1. Verify explicit mass definitions for player (Porsche 911), ambient traffic NPC, and AI rivals
   const player = physicsMod.createPlayerVehicle(track, carModels, "porsche-911", tuningModels, "balanced");
@@ -435,7 +435,7 @@ test("NPC crash physics — defines player & NPC masses, transfers 50% KE above 
 });
 
 test("Drift telemetry, steering self-centering & fixed-timestep 120Hz stability above 250 km/h", () => {
-  const track = trackMod.createCircuitTrack(worldModel, "alpine");
+  const track = trackMod.createCircuitTrack(worldModel, "iceland");
   const car = physicsMod.createPlayerVehicle(track, carModels, "apex-v10", tuningModels, "balanced");
 
   // 1. Induce an active slide on wet asphalt, release steer -> caster self-centering pulls steer into slide then returns toward 0
@@ -497,28 +497,28 @@ test("4-Wheel Raycast Suspension, Pacejka Slip, Torque Curve, Speed-Sensitive St
   assert.ok(lockSlow > 0.45 && lockFast < lockSlow * 0.52, `Steering lock tightens at 260 km/h (${lockFast.toFixed(3)} rad vs ${lockSlow.toFixed(3)} rad)`);
 
   // 4. Banked corners expose non-zero bankAngle and continuous surfaceHeightAt() across road width
-  const coastal = trackMod.createCircuitTrack(worldModel, "coastal");
+  const iceland = trackMod.createCircuitTrack(worldModel, "iceland");
   let maxBank = 0;
   let bankedSample = null;
-  for (const s of coastal.samples) {
+  for (const s of iceland.samples) {
     if (Math.abs(s.bankAngle || 0) > maxBank) {
       maxBank = Math.abs(s.bankAngle);
       bankedSample = s;
     }
   }
-  assert.ok(maxBank > 0.025 && bankedSample, `Coastal highway corners have superelevation banking (max=${(maxBank * 57.3).toFixed(2)} deg)`);
-  const leftY = coastal.surfaceHeightAt(bankedSample.x - bankedSample.rx * 6, bankedSample.z - bankedSample.rz * 6);
-  const rightY = coastal.surfaceHeightAt(bankedSample.x + bankedSample.rx * 6, bankedSample.z + bankedSample.rz * 6);
+  assert.ok(maxBank > 0.025 && bankedSample, `Iceland highway corners have superelevation banking (max=${(maxBank * 57.3).toFixed(2)} deg)`);
+  const leftY = iceland.surfaceHeightAt(bankedSample.x - bankedSample.rx * 6, bankedSample.z - bankedSample.rz * 6);
+  const rightY = iceland.surfaceHeightAt(bankedSample.x + bankedSample.rx * 6, bankedSample.z + bankedSample.rz * 6);
   assert.ok(Math.abs(rightY - leftY) > 0.2, `Banked corner raises outer edge above inner edge (delta=${Math.abs(rightY - leftY).toFixed(3)}m)`);
 
   // 5. 4-Wheel Hooke's Law + Damper Raycast Suspension reacts dynamically to braking dive & acceleration squat
-  const car = physicsMod.createPlayerVehicle(coastal, carModels, "porsche-911", tuningModels, "balanced");
-  const startS = coastal.sampleAtProgress(0.0);
+  const car = physicsMod.createPlayerVehicle(iceland, carModels, "porsche-911", tuningModels, "balanced");
+  const startS = iceland.sampleAtProgress(0.0);
   car.vx = startS.tx * 40;
   car.vz = startS.tz * 40;
   car.speedKmh = 144;
   for (let i = 0; i < 40; i++) {
-    physicsMod.stepPlayerVehicle(car, { throttle: 0, brake: 1, left: false, right: false, handbrake: false, nitro: false }, coastal, 1 / 120, "clear", false, []);
+    physicsMod.stepPlayerVehicle(car, { throttle: 0, brake: 1, left: false, right: false, handbrake: false, nitro: false }, iceland, 1 / 120, "clear", false, []);
   }
   const frontBrakeComp = (car.suspension.compression[0] + car.suspension.compression[1]) * 0.5;
   const rearBrakeComp = (car.suspension.compression[2] + car.suspension.compression[3]) * 0.5;
@@ -527,7 +527,7 @@ test("4-Wheel Raycast Suspension, Pacejka Slip, Torque Curve, Speed-Sensitive St
 
   // Full-throttle acceleration compresses rear suspension more than front (squat)
   for (let i = 0; i < 55; i++) {
-    physicsMod.stepPlayerVehicle(car, { throttle: 1, brake: 0, left: false, right: false, handbrake: false, nitro: false }, coastal, 1 / 120, "clear", false, []);
+    physicsMod.stepPlayerVehicle(car, { throttle: 1, brake: 0, left: false, right: false, handbrake: false, nitro: false }, iceland, 1 / 120, "clear", false, []);
   }
   const frontAccelComp = (car.suspension.compression[0] + car.suspension.compression[1]) * 0.5;
   const rearAccelComp = (car.suspension.compression[2] + car.suspension.compression[3]) * 0.5;

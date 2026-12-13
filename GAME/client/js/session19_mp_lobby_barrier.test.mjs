@@ -123,8 +123,8 @@ test("Session 19: net.js handles LOAD_MAP, MAP_LOADED, START_COUNTDOWN, bots_tog
       d: {
         type: "LOAD_MAP",
         event: "map_loading",
-        mapId: "coastal",
-        circuit: "coastal",
+        mapId: "iceland",
+        circuit: "iceland",
         includeBots: false,
         mp_mode: "custom_race",
         laps: 3,
@@ -135,15 +135,15 @@ test("Session 19: net.js handles LOAD_MAP, MAP_LOADED, START_COUNTDOWN, bots_tog
   });
   assert.ok(loadMapEvt);
   assert.equal(loadMapEvt.isStart, true);
-  assert.equal(loadMapEvt.circuit, "coastal");
+  assert.equal(loadMapEvt.circuit, "iceland");
   assert.equal(loadMapEvt.includeBots, false);
   assert.equal(loadMapEvt.loadToken, 42);
 
   // Client reports MAP_LOADED
-  client.sendMapLoaded("coastal", 42);
+  client.sendMapLoaded("iceland", 42);
   const loadedPkt = sentPackets.find((p) => p.t === "map_loaded");
   assert.ok(loadedPkt);
-  assert.equal(loadedPkt.d.mapId, "coastal");
+  assert.equal(loadedPkt.d.mapId, "iceland");
   assert.equal(loadedPkt.d.load_token, 42);
 
   // Server broadcasts START_COUNTDOWN
@@ -158,8 +158,8 @@ test("Session 19: net.js handles LOAD_MAP, MAP_LOADED, START_COUNTDOWN, bots_tog
         event: "race_countdown",
         startAtServerTime: srvStart,
         start_ts: srvStart,
-        mapId: "coastal",
-        circuit: "coastal",
+        mapId: "iceland",
+        circuit: "iceland",
         mp_mode: "custom_race",
         includeBots: false,
         laps: 3,
@@ -167,7 +167,7 @@ test("Session 19: net.js handles LOAD_MAP, MAP_LOADED, START_COUNTDOWN, bots_tog
     }),
   });
   assert.ok(countdownEvt);
-  assert.equal(countdownEvt.circuitKey, "coastal");
+  assert.equal(countdownEvt.circuitKey, "iceland");
   assert.equal(countdownEvt.opts.includeBots, false);
   assert.equal(countdownEvt.opts.startAtServerTime, srvStart);
 

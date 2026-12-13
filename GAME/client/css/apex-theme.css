@@ -6405,6 +6405,11 @@ body.gfx-dodo .ah-set-screen {
   border-left: 1px solid rgba(255, 255, 255, 0.16);
 }
 
+.ah-rival-tag.is-career-bot .ah-rtag-class,
+.ah-rival-tag.is-career-bot .ah-rtag-lvl {
+  display: none;
+}
+
 body[data-gfx-preset="dodo"] .ah-rival-tag,
 body[data-gfx-preset="low"] .ah-rival-tag {
   box-shadow: none;

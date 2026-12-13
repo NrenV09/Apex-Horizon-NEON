@@ -81,18 +81,14 @@ test("Velocity-aligned metallic spark streak emitter supports asphalt bounce, gu
   assert.match(engineSrc, /activePresetConfig\.sparkBudget/);
 });
 
-test("Preset-scaled biome weather particles cover rain, alpine snow, canyon dust, neon-city bokeh embers, touge petals, and coastal mist", () => {
+test("Preset-scaled biome weather particles cover rain, iceland snow, neon_canyon embers, and diffuser spray", () => {
   assert.match(engineSrc, /weatherBudgetFrame = activePresetConfig\.weatherParticleBudget/);
-  assert.match(engineSrc, /biomeKey === "alpine"/);
+  assert.match(engineSrc, /biomeKey === "iceland"/);
   assert.match(engineSrc, /_snowRgb/);
-  assert.match(engineSrc, /biomeKey === "canyon"/);
-  assert.match(engineSrc, /_canyonDustRgb/);
-  assert.match(engineSrc, /biomeKey === "neon-city"/);
+  assert.match(engineSrc, /biomeKey === "neon_canyon"/);
   assert.match(engineSrc, /_neonCyanEmberRgb/);
   assert.match(engineSrc, /_neonPinkEmberRgb/);
-  assert.match(engineSrc, /biomeKey === "touge" \|\| biomeKey === "coastal"/);
-  assert.match(engineSrc, /_tougePetalRgb/);
-  assert.match(engineSrc, /_coastalMistRgb/);
+  assert.match(engineSrc, /_rainRgb/);
   assert.match(engineSrc, /High-speed central diffuser water rooster tail/);
 });
 
