@@ -308,9 +308,10 @@
         ? Math.max(0, Math.floor(r.cp))
         : (typeof r.checkpointIndex === "number"
           ? Math.max(0, Math.floor(r.checkpointIndex))
-          : Math.floor(((lap - 1) + uFrac) * totalCps));
-      const longitudinalM = Math.max(0, ((lap - 1) + uFrac) * totalLen);
-      const splineScore = (lap - 1) * (totalLen * 10) + (cp / totalCps) * (totalLen * 0.45) + uFrac * totalLen;
+          : (lap === 1 && uFrac > 0.82 && rawProg <= 0.05 ? 0 : Math.floor(((lap - 1) + uFrac) * totalCps)));
+      const signedU = (lap === 1 && cp === 0 && uFrac > 0.82) ? (uFrac - 1.0) : uFrac;
+      const longitudinalM = ((lap - 1) + signedU) * totalLen;
+      const splineScore = (lap - 1) * (totalLen * 10) + (cp / totalCps) * (totalLen * 0.45) + signedU * totalLen;
       const speedMps = typeof r.speedMps === "number"
         ? r.speedMps
         : (typeof r.speedKmh === "number"
@@ -1061,6 +1062,7 @@
           spawnIndex: Number(sample.si ?? info.spawn_index ?? info.slot ?? 0),
           livery: info.livery || "#06b6d4",
           vehicle: info.vehicle || "apex-v10",
+          rosterCarId: (info.customization && info.customization.carId) || "",
           lap: Number(sample.lap ?? sample.lp ?? info.lap ?? 1),
           cp: Number(sample.cp ?? info.cp ?? 0),
           progress: typeof sample.pr === "number" ? sample.pr : Number(info.progress || 0),

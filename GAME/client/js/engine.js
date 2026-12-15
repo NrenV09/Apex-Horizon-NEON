@@ -1398,7 +1398,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.shadowMap.needsUpdate = true;
-  renderer.setPixelRatio(isSoftwareGl ? Math.min(0.55, computePresetPixelRatio(quality, 1)) : computePresetPixelRatio(quality, window.devicePixelRatio || 1));
+  renderer.setPixelRatio(isSoftwareGl ? Math.min(0.58, computePresetPixelRatio(quality, 1)) : computePresetPixelRatio(quality, window.devicePixelRatio || 1));
 
   // Graceful iPad Safari / mobile WebGL context loss & restore recovery
   let webglContextLost = false;
@@ -6298,7 +6298,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         const eYaw = Math.atan2(es.tx, es.tz);
         const etcGrp = new THREE.Group();
         const span = (roadW + 3.2) * 2;
-        const canopyH = 7.4;
+        const canopyH = 9.2;
 
         for (const side of [-1, 1]) {
           const booth = new THREE.Mesh(new THREE.BoxGeometry(1.6, canopyH, 4.4), concreteMat);
@@ -7791,7 +7791,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       }
 
       if (i % 44 === 0 && !((isIcelandBiome || isNeonCanyonBiome || isTokyoBiome || isNevadaBiome) && i === 0)) {
-        addGateArch(s, roadW, 9.2, i === 0 ? 0xf59e0b : 0x06b6d4, 0);
+        addGateArch(s, roadW, 11.2, i === 0 ? 0xf59e0b : 0x06b6d4, 0);
       }
     }
 
@@ -7978,15 +7978,15 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
 
     // 5. Speed Trap Radar Gate & Drift Zone Arches
     if (track.speedTrapSample) {
-      addGateArch(track.speedTrapSample, roadW, 10.4, 0xf43f5e, 6.2);
+      addGateArch(track.speedTrapSample, roadW, 11.8, 0xf43f5e, 6.2);
     }
     if (track.driftZone) {
-      if (track.driftZone.startSample) addGateArch(track.driftZone.startSample, roadW, 9.6, 0xf59e0b, 5.4);
-      if (track.driftZone.endSample) addGateArch(track.driftZone.endSample, roadW, 9.6, 0xa855f7, 5.4);
+      if (track.driftZone.startSample) addGateArch(track.driftZone.startSample, roadW, 11.4, 0xf59e0b, 5.4);
+      if (track.driftZone.endSample) addGateArch(track.driftZone.endSample, roadW, 11.4, 0xa855f7, 5.4);
     }
     if (track.speedZone) {
-      if (track.speedZone.startSample) addGateArch(track.speedZone.startSample, roadW, 9.8, 0x10b981, 5.8);
-      if (track.speedZone.endSample) addGateArch(track.speedZone.endSample, roadW, 9.8, 0x34d399, 5.8);
+      if (track.speedZone.startSample) addGateArch(track.speedZone.startSample, roadW, 11.4, 0x10b981, 5.8);
+      if (track.speedZone.endSample) addGateArch(track.speedZone.endSample, roadW, 11.4, 0x34d399, 5.8);
     }
 
     // 5a. Overhead Highway Gantry Road Signs (Procedural Reflective Signage per Biome)
@@ -10387,12 +10387,35 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           return clonedRim;
         }
 
+        // Sleek smoked automotive glass so GLB windshields/windows remain clearly visible from chase camera
+        const isGlassNamed = /glass|window|windshield|windscreen|canopy|visor|glazing/i.test(`${mName} ${nName}`);
+        const isLightNamed = /light|lamp|head|tail|brake|led|drl|signal|beacon|glow|emiss/i.test(`${mName} ${nName}`);
+        if (isGlassNamed && !isLightNamed) {
+          let clonedGlass = rimMatCloneMap.get(mat);
+          if (!clonedGlass) {
+            clonedGlass = new THREE.MeshPhysicalMaterial({
+              name: mName || "ApexSmokedGlass",
+              color: new THREE.Color(0x0b1322),
+              roughness: 0.08,
+              metalness: 0.18,
+              clearcoat: 1.0,
+              clearcoatRoughness: 0.06,
+              transparent: true,
+              opacity: 0.76,
+              side: THREE.DoubleSide,
+              envMapIntensity: 1.35,
+              depthWrite: false,
+            });
+            rimMatCloneMap.set(mat, clonedGlass);
+          }
+          return clonedGlass;
+        }
+
         // Clamp GLB car headlight/taillight emissives strictly into 1.4-1.8 (toneMapped: true) so they stay crisp
         const hasEmissive = Boolean(
           (mat.emissive && (mat.emissive.r > 0.02 || mat.emissive.g > 0.02 || mat.emissive.b > 0.02)) ||
           mat.emissiveMap
         );
-        const isLightNamed = /light|lamp|head|tail|brake|led|drl|signal|beacon|glow|emiss/i.test(`${mName} ${nName}`);
         if (hasEmissive || isLightNamed || mat.toneMapped === false) {
           let clonedLight = rimMatCloneMap.get(mat);
           if (!clonedLight) {
@@ -11215,6 +11238,68 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     };
   }
 
+  const PHYSICS_KEY_FALLBACK_GLB = {
+    "touge-rx": "./assets/models/dodge_dart_gt.glb",
+    "porsche-911": "./assets/models/porsche_911_gt3_rs.glb",
+    "raiden-rally": "./assets/models/corvette_c7_z06.glb",
+    "apex-v10": "./assets/models/nissan_gtr_r35.glb",
+    "valkyrie-gt": "./assets/models/mclaren_p1.glb",
+    "solaris-ev": "./assets/models/ferrari_f8_tributo.glb",
+    "titan-v12": "./assets/models/bugatti_chiron.glb",
+  };
+
+  function resolvePoolGlbPath(vehicleKey, rosterCarId) {
+    const cat = typeof window !== "undefined" ? window.ApexCarCatalog : null;
+    if (cat && typeof cat.getCarById === "function" && rosterCarId) {
+      const found = cat.getCarById(rosterCarId);
+      if (found && found.glbPath) return found.glbPath;
+    }
+    if (cat && Array.isArray(cat.CAR_ROSTER) && vehicleKey) {
+      const byId = cat.CAR_ROSTER.find((c) => c.id === vehicleKey);
+      if (byId && byId.glbPath) return byId.glbPath;
+    }
+    return PHYSICS_KEY_FALLBACK_GLB[vehicleKey] || "./assets/models/dodge_dart_gt.glb";
+  }
+
+  function syncPoolCarGlb(entry, vehicleKey, rosterCarId, liveryHex) {
+    if (!entry || !entry.root) return;
+    const glbPath = resolvePoolGlbPath(vehicleKey, rosterCarId);
+    if (!glbPath) return;
+
+    if (entry.glbAttachedPath === glbPath && entry.glbGroup) {
+      if (entry.glbPaintMats && entry.glbLivery !== liveryHex) {
+        for (let i = 0; i < entry.glbPaintMats.length; i++) {
+          entry.glbPaintMats[i].color.set(liveryHex || "#38bdf8");
+        }
+        entry.glbLivery = liveryHex;
+      }
+      return;
+    }
+
+    const cached = rosterGlbCache.get(glbPath);
+    if (!cached || !cached.wrapper) {
+      if (!rosterGlbPending.has(glbPath)) {
+        loadRosterGlbForHeroCar(glbPath, { background: true });
+      }
+      return;
+    }
+
+    if (entry.glbGroup && entry.glbGroup.parent === entry.root) {
+      entry.root.remove(entry.glbGroup);
+    }
+    const cloneRoot = cached.wrapper.clone(true);
+    cloneRoot.userData.isCustomUploadInstance = true;
+    const rigged = rigAndUpgradeClonedGlbInstance(cloneRoot, liveryHex || "#38bdf8", "#e11d48");
+    entry.glbGroup = cloneRoot;
+    entry.glbAttachedPath = glbPath;
+    entry.glbLivery = liveryHex;
+    entry.glbPaintMats = rigged.paintMats || [];
+    entry.glbBoundWheels = rigged.boundWheels || [];
+    entry.glbFrontSteerPivots = rigged.frontSteerPivots || [];
+    entry.root.add(cloneRoot);
+    syncHeroProceduralVisibility(entry, true);
+  }
+
   function ensureVehicleEntry(pool, key, vehicleKey, liveryHex, isHero) {
     let entry = pool.get(key);
     if (!entry || entry.vehicleKey !== vehicleKey) {
@@ -11241,6 +11326,13 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     car.paintMat.transparent = want;
     car.paintMat.opacity = want ? 0.6 : 1.0;
     car.paintMat.needsUpdate = true;
+    if (car.glbPaintMats && car.glbPaintMats.length) {
+      for (let i = 0; i < car.glbPaintMats.length; i++) {
+        car.glbPaintMats[i].transparent = want;
+        car.glbPaintMats[i].opacity = want ? 0.62 : 1.0;
+        car.glbPaintMats[i].needsUpdate = true;
+      }
+    }
     if (car.reflectMat) {
       car.reflectMat.visible = !want;
     }
@@ -11773,7 +11865,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     if (lastRenderedMode === "title") {
       hemiLight.color.setHex(0x4a90e2);
       hemiLight.groundColor.setHex(0x0a192f);
-      hemiLight.intensity = 1.0;
+      hemiLight.intensity = highTier ? 0.48 : 0.78;
     } else if (highTier) {
       hemiLight.color.setHex(HIGH_TIER_LIGHTING_CONFIG.hemiSkyColor);
       hemiLight.groundColor.setHex(HIGH_TIER_LIGHTING_CONFIG.hemiGroundColor);
@@ -12927,7 +13019,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     if (isMenuGarage) {
       hemiLight.color.setHex(0x4a90e2);
       hemiLight.groundColor.setHex(0x0a192f);
-      hemiLight.intensity = 1.0;
+      hemiLight.intensity = highTier ? 0.48 : 0.78;
     } else if (highTier) {
       hemiLight.color.setHex(HIGH_TIER_LIGHTING_CONFIG.hemiSkyColor);
       hemiLight.groundColor.setHex(HIGH_TIER_LIGHTING_CONFIG.hemiGroundColor);
@@ -13216,7 +13308,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         ? pbr.tokyoAsphaltWetRoughness
         : biomeKeyRoad === "nevada" && pbr.nevadaAsphaltRoughness
           ? pbr.nevadaAsphaltRoughness
-          : (inNeonCanyonDryGorge && !wantWet ? pbr.asphaltDryRoughness : pbr.asphaltWetRoughness);
+          : (!wantWet && pbr.asphaltDryRoughness ? pbr.asphaltDryRoughness : pbr.asphaltWetRoughness);
       if (roadMat.roughnessMap !== targetRoughMap) {
         roadMat.roughnessMap = targetRoughMap;
         roadMat.needsUpdate = true;
@@ -13228,17 +13320,23 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         roadMat.envMapIntensity = 0.28;
       } else if (highTier) {
         // MID/HIGH/ULTRA: dark high-contrast asphalt (#181c24 tarmac in shader, roughness 0.28-0.55, envMapIntensity <= 0.65)
-        roadMat.roughness = wantWet ? 0.28 : (inNeonCanyonDryGorge ? 0.54 : biomeKeyRoad === "nevada" ? 0.52 : (biomeKeyRoad === "neon_canyon" ? 0.38 : 0.48));
-        roadMat.metalness = wantWet ? 0.08 : (biomeKeyRoad === "neon_canyon" && !inNeonCanyonDryGorge ? 0.07 : 0.04);
-        if (roadMat.normalScale) roadMat.normalScale.set(0.18, 0.18);
+        roadMat.roughness = wantWet ? 0.28 : (inNeonCanyonDryGorge ? 0.54 : biomeKeyRoad === "nevada" ? 0.52 : (biomeKeyRoad === "neon_canyon" ? 0.42 : 0.52));
+        roadMat.metalness = wantWet ? 0.08 : (biomeKeyRoad === "neon_canyon" && !inNeonCanyonDryGorge ? 0.06 : 0.04);
+        if (roadMat.normalScale) {
+          const ns = wantWet ? 0.16 : 0.13;
+          roadMat.normalScale.set(ns, ns);
+        }
         const maxEnv = HIGH_TIER_LIGHTING_CONFIG.roadMaxEnvMapIntensity;
         roadMat.envMapIntensity = Math.min(maxEnv, Number((maxEnv / Math.max(1.0, scene.environmentIntensity)).toFixed(3)));
       } else {
         // LOW: smooth road normal scale
-        roadMat.roughness = wantWet ? (0.30 - wetReflStrength * 0.14) : (0.46 - wetReflStrength * 0.10);
-        roadMat.metalness = wantWet ? (0.14 + wetReflStrength * 0.18) : (0.10 + wetReflStrength * 0.08);
-        if (roadMat.normalScale) roadMat.normalScale.set(0.24, 0.24);
-        roadMat.envMapIntensity = (wantWet ? 0.90 : 0.72) + wetReflStrength * (wantWet ? 0.55 : 0.35);
+        roadMat.roughness = wantWet ? (0.30 - wetReflStrength * 0.14) : (0.50 - wetReflStrength * 0.08);
+        roadMat.metalness = wantWet ? (0.14 + wetReflStrength * 0.18) : (0.08 + wetReflStrength * 0.06);
+        if (roadMat.normalScale) {
+          const nsLow = wantWet ? 0.20 : 0.16;
+          roadMat.normalScale.set(nsLow, nsLow);
+        }
+        roadMat.envMapIntensity = (wantWet ? 0.90 : 0.62) + wetReflStrength * (wantWet ? 0.55 : 0.28);
       }
     }
     if (facadeMat) {
@@ -13343,7 +13441,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
       lobbyPreviewBlend += (targetBlend - lobbyPreviewBlend) * (1 - Math.exp(-9.0 * Math.max(0.001, dt || 0.016)));
       const distScale = 1.0 + 0.28 * lobbyPreviewBlend;
       const rightShift = lobbyPreviewBlend > 0.001
-        ? lobbyPreviewBlend * 0.34 * (GARAGE_CAMERA_DEFAULTS.radius * distScale * Math.tan((GARAGE_CAMERA_DEFAULTS.fov * Math.PI) / 360) * camera.aspect)
+        ? lobbyPreviewBlend * 0.39 * (GARAGE_CAMERA_DEFAULTS.radius * distScale * Math.tan((GARAGE_CAMERA_DEFAULTS.fov * Math.PI) / 360) * camera.aspect)
         : 0;
       const az = garageShowroom.camState.azimuth;
       const rxCam = Math.cos(az);
@@ -14268,6 +14366,7 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         const rId = rm.id || `rm_${i}`;
         _activeRemoteIds.add(rId);
         const car = ensureVehicleEntry(remotePool, rId, rm.vehicle || "apex-v10", rm.livery || "#38bdf8", false);
+        syncPoolCarGlb(car, rm.vehicle || "apex-v10", rm.rosterCarId || "", rm.livery || "#38bdf8");
         car.root.position.set(rm.x, rm.y, rm.z);
         if (Array.isArray(rm.q) && rm.q.length === 4) {
           car.root.quaternion.set(rm.q[0], rm.q[1], rm.q[2], rm.q[3]);
@@ -14278,6 +14377,12 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         for (let w = 0; w < car.wheels.length; w++) car.wheels[w].rotation.x = rSpin;
         const rSteer = Math.max(-0.42, Math.min(0.42, (rm.steer || 0) * 0.72));
         for (let p = 0; p < car.frontPivots.length; p++) car.frontPivots[p].rotation.y = rSteer;
+        if (car.glbBoundWheels && car.glbBoundWheels.length) {
+          for (let w = 0; w < car.glbBoundWheels.length; w++) car.glbBoundWheels[w].rotation.x = rSpin;
+        }
+        if (car.glbFrontSteerPivots && car.glbFrontSteerPivots.length) {
+          for (let p = 0; p < car.glbFrontSteerPivots.length; p++) car.glbFrontSteerPivots[p].rotation.y = rSteer;
+        }
         if (car.tailMat) {
           car.tailMat.toneMapped = true;
           car.tailMat.emissiveIntensity = highTier
@@ -14379,9 +14484,9 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
         bloomPass.enabled = Boolean(cfg.bloom.enabled);
         if (isMenuGarage) {
           // Showroom bloom guard: raise threshold above metallic clearcoat specular so ONLY true emissives glow softly
-          bloomPass.threshold = Math.max(cfg.bloom.threshold, 1.06);
-          bloomPass.radius = Math.min(cfg.bloom.radius, 0.25);
-          bloomPass.strength = cfg.bloom.strength * 0.42;
+          bloomPass.threshold = Math.max(cfg.bloom.threshold, 1.38);
+          bloomPass.radius = Math.min(cfg.bloom.radius, 0.22);
+          bloomPass.strength = cfg.bloom.strength * 0.18;
         } else {
           // Strict selective bloom on MID/HIGH/ULTRA: threshold 0.92, strength 0.35 (MID/HIGH) / 0.45 (ULTRA), radius 0.25
           bloomPass.threshold = cfg.bloom.threshold;

@@ -510,9 +510,9 @@ function buildGarageStudioEnv(THREE, pmremGenerator) {
   roomMesh.position.y = 5.0;
   envScene.add(roomMesh);
 
-  // Crisp ice-white / ice-cyan overhead linear LED tube strips
+  // Crisp ice-white / ice-cyan overhead linear LED tube strips (calibrated so HIGH/ULTRA envMapIntensity never clips floor or paint)
   const coolTubeMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(5.2, 6.0, 6.8),
+    color: new THREE.Color(2.2, 2.7, 3.2),
     side: THREE.DoubleSide,
   });
   const coolTubeSpecs = [
@@ -531,7 +531,7 @@ function buildGarageStudioEnv(THREE, pmremGenerator) {
 
   // Cool electric-cyan shop linear tubes along the right workshop wall (+X)
   const warmTubeMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(2.2, 5.4, 6.8),
+    color: new THREE.Color(1.2, 2.5, 3.2),
     side: THREE.DoubleSide,
   });
   const warmTubeSpecs = [
@@ -549,7 +549,7 @@ function buildGarageStudioEnv(THREE, pmremGenerator) {
 
   // Cool cobalt-blue skyline window glow on left (-X) and rear-left (-Z)
   const windowGlowMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(0.65, 1.35, 2.4),
+    color: new THREE.Color(0.35, 0.72, 1.35),
     side: THREE.DoubleSide,
   });
   const winLeft = new THREE.Mesh(new THREE.PlaneGeometry(24, 6.5), windowGlowMat);
@@ -563,9 +563,9 @@ function buildGarageStudioEnv(THREE, pmremGenerator) {
 
   // Cool ice-blue & electric-cyan architectural reflections in side body panels
   const bokehMats = [
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.65, 2.0, 3.0), side: THREE.DoubleSide }),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.3, 2.4, 3.2), side: THREE.DoubleSide }),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.6, 2.2, 2.8), side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.38, 1.15, 1.75), side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.20, 1.35, 1.85), side: THREE.DoubleSide }),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.95, 1.30, 1.65), side: THREE.DoubleSide }),
   ];
   for (let i = 0; i < 6; i++) {
     const b = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 3.2), bokehMats[i % bokehMats.length]);
@@ -577,7 +577,7 @@ function buildGarageStudioEnv(THREE, pmremGenerator) {
   // Cool steel-blue concrete workshop wall bounce on +X
   const shopWallBounce = new THREE.Mesh(
     new THREE.PlaneGeometry(22, 6.2),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.95, 1.55), side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.32, 0.56, 0.92), side: THREE.DoubleSide })
   );
   shopWallBounce.position.set(14.5, 3.0, 0);
   shopWallBounce.rotation.y = -Math.PI * 0.5;
@@ -586,7 +586,7 @@ function buildGarageStudioEnv(THREE, pmremGenerator) {
   // Subtle soft cool fill behind front-right camera so the front bumper/hood never crushes to pure black
   const frontSoftFill = new THREE.Mesh(
     new THREE.PlaneGeometry(12, 3.2),
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 1.65, 2.2), side: THREE.DoubleSide })
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0.55, 0.78, 1.05), side: THREE.DoubleSide })
   );
   frontSoftFill.position.set(6.0, 2.8, 13.8);
   frontSoftFill.lookAt(0, 0.8, 0);
@@ -698,14 +698,14 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
   // 1. POLISHED WET CONCRETE GARAGE FLOOR + PAINTED BAY LINES + FLOOR DRAIN
   // =========================================================================
   const floorMat = new THREE.MeshStandardMaterial({
-    color: 0x0e1a2e,
+    color: 0x09111f,
     map: pbr.garageFloorAlbedo,
     normalMap: pbr.garageFloorNormal,
     normalScale: new THREE.Vector2(0.09, 0.09),
     roughnessMap: pbr.garageFloorRoughness,
-    roughness: 0.48,
-    metalness: 0.14,
-    envMapIntensity: 0.36,
+    roughness: 0.58,
+    metalness: 0.12,
+    envMapIntensity: 0.22,
   });
   const floorMesh = new THREE.Mesh(new THREE.PlaneGeometry(36, 36), floorMat);
   floorMesh.rotation.x = -Math.PI * 0.5;
@@ -770,7 +770,7 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
   const coolStreakMat = new THREE.MeshBasicMaterial({
     map: coolStreakTex,
     transparent: true,
-    opacity: 0.11,
+    opacity: 0.055,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     polygonOffset: true,
@@ -780,7 +780,7 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
   const warmStreakMat = new THREE.MeshBasicMaterial({
     map: warmStreakTex,
     transparent: true,
-    opacity: 0.12,
+    opacity: 0.055,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     polygonOffset: true,
@@ -790,7 +790,7 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
   const cityReflMat = new THREE.MeshBasicMaterial({
     map: cityReflTex,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.065,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
     polygonOffset: true,
@@ -1574,13 +1574,17 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     }
 
     const isUltra = config.id === "ultra";
+    const isHigh = config.id === "high";
+    const isMed = config.id === "medium";
+    keyLight.intensity = isUltra ? 1.25 : isHigh ? 1.20 : isMed ? 1.15 : config.directionalIntensity;
     rimAmberLight.visible = true;
-    rimAmberLight.intensity = isUltra ? 1.08 : config.id === "high" ? 0.98 : config.id === "medium" ? 0.88 : config.id === "dodo" ? 0.68 : 0.74;
+    rimAmberLight.intensity = isUltra ? 0.68 : isHigh ? 0.62 : isMed ? 0.56 : config.id === "dodo" ? 0.62 : 0.66;
     windowFillLight.visible = true;
-    windowFillLight.intensity = isUltra ? 0.96 : config.id === "high" ? 0.88 : config.id === "dodo" ? 0.64 : 0.78;
+    windowFillLight.intensity = isUltra ? 0.62 : isHigh ? 0.56 : isMed ? 0.52 : config.id === "dodo" ? 0.58 : 0.64;
     // On high-DPI touch tablets, omit redundant directional + overhead point lights (PMREM already reflects overhead LED strips)
     const compactTabletLights = Boolean(isTouchHighDpr);
     workshopWallLight.visible = config.id !== "dodo" && !compactTabletLights;
+    workshopWallLight.intensity = isUltra ? 0.58 : isHigh ? 0.52 : 0.48;
 
     overheadStripLightA.visible = accentLightsEnabled && !compactTabletLights;
     overheadStripLightB.visible = accentLightsEnabled && !compactTabletLights;
@@ -1588,20 +1592,20 @@ export function createGarageShowroom(THREE, pbr, renderer, pmremGenerator, isSof
     cyanFillLight.visible = accentLightsEnabled && !compactTabletLights;
     chassisUnderglowLight.visible = config.id !== "dodo";
 
-    // Calibrated studio PointLight fill on HIGH/ULTRA — cool ice-blue/cyan metallic rim accents
-    const ptScale = isUltra ? 1.15 : 1.0;
-    overheadStripLightA.intensity = (accentLightsEnabled && !compactTabletLights) ? 1.10 * ptScale : 0;
-    overheadStripLightB.intensity = (accentLightsEnabled && !compactTabletLights) ? 1.00 * ptScale : 0;
-    rimMagentaLight.intensity = accentLightsEnabled ? (compactTabletLights ? 1.95 : 1.50) * ptScale : 0;
-    cyanFillLight.intensity = (accentLightsEnabled && !compactTabletLights) ? 1.25 * ptScale : 0;
+    // Calibrated studio PointLight fill on HIGH/ULTRA — cool ice-blue/cyan metallic rim accents without floor blowout
+    const ptScale = isUltra ? 1.08 : 1.0;
+    overheadStripLightA.intensity = (accentLightsEnabled && !compactTabletLights) ? 0.52 * ptScale : 0;
+    overheadStripLightB.intensity = (accentLightsEnabled && !compactTabletLights) ? 0.48 * ptScale : 0;
+    rimMagentaLight.intensity = accentLightsEnabled ? (compactTabletLights ? 0.95 : 0.72) * ptScale : 0;
+    cyanFillLight.intensity = (accentLightsEnabled && !compactTabletLights) ? 0.58 * ptScale : 0;
     if (!accentLightsEnabled) {
       chassisUnderglowLight.intensity = 0;
     }
 
-    ledPanelMat.emissiveIntensity = 1.55 * emissiveScale;
-    warmTubeMat.emissiveIntensity = 1.45 * emissiveScale;
-    outerRingMat.emissiveIntensity = 1.65 * emissiveScale;
-    innerRingMat.emissiveIntensity = 1.35 * emissiveScale;
+    ledPanelMat.emissiveIntensity = 1.32 * emissiveScale;
+    warmTubeMat.emissiveIntensity = 1.25 * emissiveScale;
+    outerRingMat.emissiveIntensity = 1.25 * emissiveScale;
+    innerRingMat.emissiveIntensity = 1.05 * emissiveScale;
   }
 
   // Freeze static transform matrices across all ~120 static workshop/truss/skyline meshes

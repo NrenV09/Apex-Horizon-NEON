@@ -606,6 +606,7 @@
       car.trackU = pr.u;
       car.lateralOffset = pr.lateral;
     }
+    car._passedMidLap = false;
     if (car.quat) writeEulerToQuat(car.yaw, car.pitch, car.roll, car.quat);
     return true;
   }
@@ -1365,6 +1366,7 @@
     car.airTime = 0;
     car.altitudeAboveGround = 0;
     car.trackU = normU;
+    car._passedMidLap = normU >= 0.35 && normU <= 0.70;
     car.inDriftZone = false;
     car.driftZonePoints = 0;
     car.inSpeedZone = false;
@@ -2739,29 +2741,43 @@
       }
     }
 
-    // Lap completion & Ghost snapshot promotion
+    if (car.trackU >= 0.35 && car.trackU <= 0.70) {
+      car._passedMidLap = true;
+    }
+
+    // Lap completion & Ghost snapshot promotion (guard against start-grid spawn wrap from u~0.996 -> 0.001)
     if (prevU > 0.82 && car.trackU < 0.18) {
       const lapDur = car.raceTime - car.lapStartTime;
-      car.lapStartTime = car.raceTime;
-      if (lapDur > 8.0) {
-        events.lapCompletedSec = lapDur;
-        if (car.bestLapSec <= 0 || lapDur < car.bestLapSec) {
-          car.bestLapSec = lapDur;
-          car.bestLapFrames = car.currentLapFrames.slice();
+      const isValidLapCross = Boolean(car._passedMidLap) || lapDur > 8.0;
+      if (isValidLapCross) {
+        car._passedMidLap = false;
+        car.lapStartTime = car.raceTime;
+        if (lapDur > 8.0) {
+          events.lapCompletedSec = lapDur;
+          if (car.bestLapSec <= 0 || lapDur < car.bestLapSec) {
+            car.bestLapSec = lapDur;
+            car.bestLapFrames = car.currentLapFrames.slice();
+          }
         }
-      }
-      car.currentLapFrames = [];
-      if (car.unlimitedLaps) {
-        car.lap += 1;
-      } else if (car.lap >= car.maxLaps && !car.finished) {
-        car.finished = true;
-        bankSkillChain(car);
-        events.raceFinished = true;
+        car.currentLapFrames = [];
+        if (car.unlimitedLaps) {
+          car.lap += 1;
+        } else if (car.lap >= car.maxLaps && !car.finished) {
+          car.finished = true;
+          bankSkillChain(car);
+          events.raceFinished = true;
+        } else {
+          car.lap = Math.min(car.maxLaps, car.lap + 1);
+        }
       } else {
-        car.lap = Math.min(car.maxLaps, car.lap + 1);
+        // First crossing of start/finish line off the launch grid: begin Lap 1 cleanly
+        car.lapStartTime = car.raceTime;
       }
     }
-    car.raceProgress = (car.lap - 1) + car.trackU;
+    const signedTrackU = (car.lap <= 1 && !car._passedMidLap && car.trackU > 0.82)
+      ? (car.trackU - 1.0)
+      : car.trackU;
+    car.raceProgress = (car.lap - 1) + signedTrackU;
 
     // Record best-lap ghost keyframes at 10Hz
     car.ghostSampleAccum += dt;
@@ -3675,16 +3691,18 @@
     // Real-time race position across human LAN racers + AI fill-in racers using lap, checkpoint progress & longitudinal spline distance
     const totalLen = Math.max(500, Number(track && track.totalLength) || 3200);
     const totalCps = Math.max(1, session.totalCheckpoints || 8);
+    const signedGridU = (lapNum, cpNum, uVal) => (lapNum <= 1 && cpNum === 0 && uVal > 0.82 ? (uVal - 1.0) : uVal);
     const racers = [];
     const pLap = Math.max(1, Math.floor(car.lap || 1));
     const pU = typeof car.trackU === "number" ? (((car.trackU % 1) + 1) % 1) : 0;
     const pCp = Math.max(0, Math.floor(session.checkpointsPassed || car.checkpointIndex || 0));
+    const pSignedU = signedGridU(pLap, pCp, pU);
     const playerProg = session.mode === "sprint"
-      ? (session.checkpointsPassed / totalCps) + (pU * 0.08)
-      : (car.raceProgress || ((pLap - 1) + pU));
+      ? (session.checkpointsPassed / totalCps) + (Math.max(0, pSignedU) * 0.08)
+      : (typeof car.raceProgress === "number" ? car.raceProgress : ((pLap - 1) + pSignedU));
     const playerLongM = session.mode === "sprint"
       ? playerProg * totalLen
-      : ((pLap - 1) + pU) * totalLen;
+      : ((pLap - 1) + pSignedU) * totalLen;
     const playerScore = (pLap - 1) * (totalLen * 10) + (pCp / totalCps) * (totalLen * 0.45) + playerLongM;
     racers.push({
       id: car.id || "local-player",
@@ -3717,9 +3735,12 @@
       } else if (typeof rp.progress === "number") {
         rU = Math.max(0, Math.min(0.9999, rp.progress - Math.floor(rp.progress)));
       }
-      const rCp = Math.max(0, Math.floor(rp.cp ?? Math.floor(((rLap - 1) + rU) * totalCps)));
-      const rProg = typeof rp.progress === "number" && rp.progress > 0 ? rp.progress : ((rLap - 1) + rU);
-      const rLongM = ((rLap - 1) + rU) * totalLen;
+      const rCp = typeof rp.cp === "number"
+        ? Math.max(0, Math.floor(rp.cp))
+        : (rLap <= 1 && rU > 0.82 && (Number(rp.progress) || 0) <= 0.05 ? 0 : Math.floor(((rLap - 1) + rU) * totalCps));
+      const rSignedU = signedGridU(rLap, rCp, rU);
+      const rProg = typeof rp.progress === "number" && rp.progress > 0 ? rp.progress : ((rLap - 1) + rSignedU);
+      const rLongM = ((rLap - 1) + rSignedU) * totalLen;
       const rScore = (rLap - 1) * (totalLen * 10) + (rCp / totalCps) * (totalLen * 0.45) + rLongM;
       racers.push({
         id: rp.id || `peer-${i}`,
@@ -3750,10 +3771,11 @@
       const rProg = session.mode === "sprint"
         ? Math.min(1.15, (r.progress || 0) / Math.max(0.2, session.sprintTargetU))
         : (r.progress || 0);
-      const rLap = Math.max(1, Math.floor(r.lap || (Math.floor(rProg) + 1)));
-      const rU = Math.max(0, Math.min(0.9999, rProg - Math.floor(rProg)));
-      const rCp = Math.floor(rProg * totalCps);
-      const rLongM = ((rLap - 1) + rU) * totalLen;
+      const rLap = Math.max(1, Math.floor(r.lap || (Math.floor(Math.max(0, rProg)) + 1)));
+      const rU = ((rProg % 1) + 1) % 1;
+      const rCp = rProg < 0 ? 0 : Math.floor(rProg * totalCps);
+      const rSignedU = rProg < 0 ? rProg : signedGridU(rLap, rCp, rU);
+      const rLongM = ((rLap - 1) + rSignedU) * totalLen;
       const rScore = (rLap - 1) * (totalLen * 10) + (rCp / totalCps) * (totalLen * 0.45) + rLongM;
       racers.push({
         id: r.id || `ai-${i + 1}`,

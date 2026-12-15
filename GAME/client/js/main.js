@@ -810,6 +810,17 @@ import {
   }
 
   function getPlayerPi() {
+    const car = typeof getCarById === "function" ? getCarById(selectedRosterCarId) : null;
+    if (car && typeof computeCarStats === "function" && typeof getRosterCarUpgrades === "function") {
+      const st = computeCarStats(car, getRosterCarUpgrades(car.id));
+      const cls = String(car.carClass || "D").toUpperCase();
+      const piVal = Math.max(100, Math.round(Number(st.rank) || Number(car.baseRank) || 980));
+      return {
+        pi: piVal,
+        classLetter: cls,
+        label: `${cls} ${piVal}`,
+      };
+    }
     return window.ApexPhysics.computePerformanceIndex(player);
   }
 
@@ -3234,7 +3245,7 @@ import {
     if (!strip) return;
 
     strip.innerHTML = "";
-    const visibleCount = 3;
+    const visibleCount = MP_LOBBY_TRACKS.length;
     for (let i = 0; i < visibleCount; i++) {
       const item = MP_LOBBY_TRACKS[(mpVoteOffset + i) % MP_LOBBY_TRACKS.length];
       const votes = Number(lobbyTrackVotes[item.key] || 0);
@@ -5705,6 +5716,10 @@ import {
       triggerRaceLaunchTransition(selectedPlayMode);
     });
   }
+  const btnHubQuickplay = document.getElementById("btn-hub-quickplay");
+  if (btnHubQuickplay) {
+    btnHubQuickplay.addEventListener("click", () => toggleA9Drawer("play"));
+  }
   const btnCarPrev = document.getElementById("btn-car-prev");
   if (btnCarPrev) {
     btnCarPrev.addEventListener("click", () => {
@@ -6033,11 +6048,12 @@ import {
       }
       const upg = getRosterCarUpgrades(car.id);
       const curStats = computeCarStats(car, upg);
-      const formatCategoryStat = (statsObj, key) => {
+      const formatCategoryStat = (statsObj, key, stageLv = 0) => {
         if (key === "engine") return formatSpeedText(statsObj.topSpeedKmh, true);
         if (key === "brakes") return `${statsObj.accelSec.toFixed(2)}s`;
         if (key === "tires") return `${statsObj.handlingG.toFixed(2)}G`;
-        return `+${formatSpeedText(statsObj.nitroBonusKmh, true)}`;
+        const nitroDurSec = (4.2 + Math.max(0, stageLv) * 0.55).toFixed(1);
+        return `${nitroDurSec}s`;
       };
       for (const cat of UPGRADE_CATEGORIES) {
         const lv = Math.max(0, Math.min(MAX_UPGRADE_STAGE, Number(upg[cat.key]) || 0));
@@ -6046,11 +6062,11 @@ import {
         const isProNext = Boolean(costInfo && costInfo.isProStage5);
         const nextUpg = maxed ? upg : { ...upg, [cat.key]: lv + 1, stageVersion: MAX_UPGRADE_STAGE };
         const nextStats = computeCarStats(car, nextUpg);
-        const curValStr = formatCategoryStat(curStats, cat.key);
-        const nextValStr = formatCategoryStat(nextStats, cat.key);
+        const curValStr = formatCategoryStat(curStats, cat.key, lv);
+        const nextValStr = formatCategoryStat(nextStats, cat.key, Math.min(MAX_UPGRADE_STAGE, lv + 1));
         const extraSpeedNote = (!maxed && cat.key === "brakes" && nextStats.topSpeedKmh > curStats.topSpeedKmh)
           ? ` (+${nextStats.topSpeedKmh - curStats.topSpeedKmh} km/h)`
-          : "";
+          : (cat.key === "nitro" ? ` (+${formatSpeedText(curStats.nitroBonusKmh, true)})` : "");
         const pipsHtml = [0, 1, 2, 3, 4]
           .map((i) => `<span class="ah-sr-upg-pip${i < lv ? " is-filled" : ""}${i === 4 ? " is-pro" : ""}"></span>`)
           .join("");
@@ -7202,9 +7218,11 @@ import {
     const seasonBar = document.getElementById("career-season-bar");
     const seriesGrid = document.getElementById("career-series-grid");
     const eventsGrid = document.getElementById("career-events-grid");
+    const careerFooter = document.querySelector("#career-screen .ah-career-footer");
     if (seasonBar) seasonBar.classList.toggle("hidden", activeCareerTab !== "series");
     if (seriesGrid) seriesGrid.classList.toggle("hidden", activeCareerTab !== "series");
     if (eventsGrid) eventsGrid.classList.toggle("hidden", activeCareerTab !== "events");
+    if (careerFooter) careerFooter.classList.toggle("hidden", activeCareerTab !== "series");
   }
 
   function syncCareerFooterUi() {
@@ -8068,12 +8086,23 @@ import {
       if (e.code === "Escape") settingsModal.classList.add("hidden");
       return;
     }
+    if (profilePfpModal && !profilePfpModal.classList.contains("hidden")) {
+      if (e.code === "Escape") {
+        e.preventDefault();
+        toggleProfilePfpModal(false);
+      }
+      return;
+    }
     if (exitModal && !exitModal.classList.contains("hidden")) {
       if (e.code === "Escape") exitModal.classList.add("hidden");
       return;
     }
     if (e.code === "Escape") {
       if (mode === "title" && openA9Drawer) { setA9Drawer(null); return; }
+      if (mode === "title" && activeMenuScreen && activeMenuScreen !== "hub") {
+        setMenuScreen("hub");
+        return;
+      }
       if (isHorizonMenuOpen()) { setHorizonMenuOpen(false); return; }
       if (mode === "playing") { setMode("paused"); return; }
       if (mode === "paused") { setMode("playing"); return; }
@@ -8653,6 +8682,7 @@ import {
         entryById.set(sortedList[i].id, sortedList[i]);
       }
       let slot = 0;
+      const placedTags = [];
       const pushTag = (id, name, wx, wy, wz, metaObj) => {
         if (slot >= rivalTagPool.length) return;
         const proj = engine.projectWorldToScreen(wx, wy + 1.88, wz, _rivalProjScratch);
@@ -8731,8 +8761,22 @@ import {
           ? 1.0
           : Math.max(0.12, 1.0 - (proj.dist - 90) / 130);
         const distScale = Math.max(0.76, Math.min(1.0, 1.06 - proj.dist / 420));
+        // Prevent stacked grid rival tags from overlapping each other in screen space
+        let tagY = proj.y;
+        for (let iter = 0; iter < 4; iter++) {
+          let collided = false;
+          for (let p = 0; p < placedTags.length; p++) {
+            const pt = placedTags[p];
+            if (Math.abs(proj.x - pt.x) < 136 && Math.abs(tagY - pt.y) < 30) {
+              tagY = Math.max(76, pt.y - 30);
+              collided = true;
+            }
+          }
+          if (!collided) break;
+        }
+        placedTags.push({ x: proj.x, y: tagY });
         tag.el.style.opacity = fadeAlpha.toFixed(2);
-        tag.el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${proj.y.toFixed(1)}px, 0) translate(-50%, -100%) scale(${distScale.toFixed(2)})`;
+        tag.el.style.transform = `translate3d(${proj.x.toFixed(1)}px, ${tagY.toFixed(1)}px, 0) translate(-50%, -100%) scale(${distScale.toFixed(2)})`;
       };
       const remList = Array.isArray(remotes) ? remotes : [];
       for (let i = 0; i < remList.length && slot < rivalTagPool.length; i++) {
@@ -9363,13 +9407,13 @@ import {
     const input = _inputState;
 
     let gridLocked = false;
-    if (simActive && mpLoadState.active) {
+    if (mode === "playing" && mpLoadState.active) {
       gridLocked = true;
       input.throttle = 0;
       input.nitro = false;
       input.handbrake = false;
       countdownBanner.classList.add("hidden");
-    } else if (simActive && countdownTargetMs > 0) {
+    } else if (mode === "playing" && countdownTargetMs > 0) {
       const remMs = countdownTargetMs - Date.now();
       if (remMs > 0) {
         gridLocked = true;
