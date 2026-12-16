@@ -10387,23 +10387,28 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
           return clonedRim;
         }
 
-        // Sleek smoked automotive glass so GLB windshields/windows remain clearly visible from chase camera
+        // Sleek smoked automotive glass so GLB windshields/roofs/windows remain clearly visible from chase camera
         const isGlassNamed = /glass|window|windshield|windscreen|canopy|visor|glazing/i.test(`${mName} ${nName}`);
-        const isLightNamed = /light|lamp|head|tail|brake|led|drl|signal|beacon|glow|emiss/i.test(`${mName} ${nName}`);
-        if (isGlassNamed && !isLightNamed) {
+        const isLightNamed = /light|lamp|head|tail|brake|signal|beacon|glow|emiss|(?:^|[^a-z])(?:led|drl)(?:$|[^a-z])/i.test(`${mName} ${nName}`);
+        const isNonGlassOverlay = /badge|logo|symbol|decal|plate|shadow|carpet|leather|trim/i.test(`${mName} ${nName}`);
+        const isTransparentGlass = !isNonGlassOverlay && (
+          (mat.transparent && typeof mat.opacity === "number" && mat.opacity < 0.65 && !mat.map) ||
+          (typeof mat.transmission === "number" && mat.transmission > 0.1)
+        );
+        if ((isGlassNamed || isTransparentGlass) && !isLightNamed) {
           let clonedGlass = rimMatCloneMap.get(mat);
           if (!clonedGlass) {
             clonedGlass = new THREE.MeshPhysicalMaterial({
               name: mName || "ApexSmokedGlass",
-              color: new THREE.Color(0x0b1322),
-              roughness: 0.08,
-              metalness: 0.18,
+              color: new THREE.Color(0x060b16),
+              roughness: 0.06,
+              metalness: 0.28,
               clearcoat: 1.0,
-              clearcoatRoughness: 0.06,
+              clearcoatRoughness: 0.05,
               transparent: true,
-              opacity: 0.76,
+              opacity: 0.88,
               side: THREE.DoubleSide,
-              envMapIntensity: 1.35,
+              envMapIntensity: 1.65,
               depthWrite: false,
             });
             rimMatCloneMap.set(mat, clonedGlass);
@@ -11244,8 +11249,8 @@ export function createEngine(canvas, initialTrack, worldModel, carModels) {
     "raiden-rally": "./assets/models/corvette_c7_z06.glb",
     "apex-v10": "./assets/models/nissan_gtr_r35.glb",
     "valkyrie-gt": "./assets/models/mclaren_p1.glb",
-    "solaris-ev": "./assets/models/ferrari_f8_tributo.glb",
-    "titan-v12": "./assets/models/bugatti_chiron.glb",
+    "solaris-ev": "./assets/models/lamborghini_veneno.glb",
+    "titan-v12": "./assets/models/bugatti_bolide.glb",
   };
 
   function resolvePoolGlbPath(vehicleKey, rosterCarId) {

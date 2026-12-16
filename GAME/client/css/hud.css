@@ -1052,6 +1052,10 @@ input:focus-visible {
   pointer-events: none;
 }
 
+body[data-loading-map="1"] .hud-layer {
+  z-index: 60;
+}
+
 .hud-boost-fx {
   display: none;
 }

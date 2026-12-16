@@ -720,6 +720,7 @@ import {
 
   let selectedRosterCarId = getCarById(profile.selectedCarId || DEFAULT_STARTER_CAR_ID).id;
   let equippedOwnedCarId = isRosterCarOwned(selectedRosterCarId) ? selectedRosterCarId : DEFAULT_STARTER_CAR_ID;
+  let activeTestDriveCarId = "";
   {
     const initCar = getCarById(selectedRosterCarId);
     selectedVehicle = resolvePhysicsVehicleKey(initCar.id, carModels);
@@ -2921,6 +2922,10 @@ import {
       if (card && typeof card.scrollIntoView === "function") {
         card.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
       }
+      const gcCard = document.querySelector(`#gc-car-strip [data-gc-car-id="${car.id}"]`);
+      if (gcCard && typeof gcCard.scrollIntoView === "function") {
+        gcCard.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      }
     }
   }
 
@@ -3942,9 +3947,11 @@ import {
     if (mpLoadState.isSinglePlayer) {
       const pct = Math.max(12, Math.min(100, Math.round(Number(mpLoadState.progressPct) || 24)));
       if (mpLoadingKicker) {
-        mpLoadingKicker.textContent = (pendingCareerEvent || activeCareerRun)
-          ? "CAREER EVENT DEPLOY"
-          : "SOLO RACE DEPLOY";
+        mpLoadingKicker.textContent = activeTestDriveCarId
+          ? "TEST DRIVE DEPLOY"
+          : (pendingCareerEvent || activeCareerRun)
+            ? "CAREER EVENT DEPLOY"
+            : "SOLO RACE DEPLOY";
       }
       if (mpLoadingTitle) {
         mpLoadingTitle.textContent = pct >= 98
@@ -3952,7 +3959,7 @@ import {
           : "GENERATING TRACK & TEXTURES...";
       }
       if (mpLoadingSub) {
-        mpLoadingSub.textContent = `${circuitLabel} · 5.0 KM · COMPILING SHADERS & PHYSICS`;
+        mpLoadingSub.textContent = `${circuitLabel} · ${meta.lengthLabel} · COMPILING SHADERS & PHYSICS`;
       }
       if (mpLoadingBarFill) {
         mpLoadingBarFill.style.width = `${pct}%`;
@@ -3979,7 +3986,7 @@ import {
         : "GENERATING TRACK & TEXTURES...";
     }
     if (mpLoadingSub) {
-      mpLoadingSub.textContent = `Waiting for racers (${loaded}/${total}) · ${circuitLabel} · ${botsLabel}`;
+      mpLoadingSub.textContent = `${circuitLabel} · ${meta.lengthLabel} · ${botsLabel}`;
     }
     if (mpLoadingBarFill) {
       mpLoadingBarFill.style.width = `${pct}%`;
@@ -4247,11 +4254,17 @@ import {
     if (singleplayerModal) singleplayerModal.classList.remove("hidden");
   }
 
-  function launchSinglePlayerMode(spMode) {
+  function launchSinglePlayerMode(spMode, launchOpts) {
     if (audio && typeof audio.unlockFromGesture === "function") audio.unlockFromGesture();
     closeTitleSubModals();
     activeSessionKind = "sp";
-    if (!isRosterCarOwned(selectedRosterCarId)) {
+    const isTestDrive = Boolean((launchOpts && launchOpts.testDrive) || activeTestDriveCarId);
+    if (isTestDrive) {
+      const targetId = (launchOpts && launchOpts.testDriveCarId) || activeTestDriveCarId || selectedRosterCarId;
+      if (targetId && selectedRosterCarId !== targetId) {
+        selectRosterCar(targetId, { scrollIntoView: false });
+      }
+    } else if (!isRosterCarOwned(selectedRosterCarId)) {
       selectRosterCar(equippedOwnedCarId);
     }
     const careerEv = pendingCareerEvent;
@@ -4749,6 +4762,12 @@ import {
     if (nextMode !== "photo") photoPreviewWrap.classList.add("hidden");
 
     if (nextMode === "title") {
+      if (activeTestDriveCarId) {
+        activeTestDriveCarId = "";
+        if (!isRosterCarOwned(selectedRosterCarId)) {
+          selectRosterCar(equippedOwnedCarId, { scrollIntoView: false });
+        }
+      }
       if (player) player.inTunnel = false;
       if (audio && typeof audio.silenceLoops === "function") audio.silenceLoops();
       if (typeof engine.setGarageLaunchDive === "function") engine.setGarageLaunchDive(0);
@@ -5451,6 +5470,8 @@ import {
       ? opts.circuitKey
       : selectedCircuit;
     const spMode = targetMode || selectedPlayMode || "circuit";
+    const isTestDrive = Boolean(opts.testDrive);
+    activeTestDriveCarId = isTestDrive ? (opts.testDriveCarId || selectedRosterCarId) : "";
 
     let trackBuilt = false;
     let completed = false;
@@ -5466,7 +5487,7 @@ import {
         if (resolvedCircuit && resolvedCircuit !== selectedCircuit) {
           switchCircuit(resolvedCircuit, false);
         }
-        launchSinglePlayerMode(spMode);
+        launchSinglePlayerMode(spMode, { testDrive: isTestDrive, testDriveCarId: activeTestDriveCarId });
         if (engine && typeof engine.warmTrackShaders === "function") {
           engine.warmTrackShaders(todPreset, weather);
         }
@@ -6002,8 +6023,12 @@ import {
           engine.loadRosterGlbForHeroCar(item.glbPath, { background: true });
         }
       });
-      card.addEventListener("click", () => selectRosterCar(item.id, { scrollIntoView: false }));
+      card.addEventListener("click", () => selectRosterCar(item.id, { scrollIntoView: true }));
       strip.appendChild(card);
+    }
+    const activeStripCard = strip.querySelector(".ah-car-card.active");
+    if (activeStripCard && typeof activeStripCard.scrollIntoView === "function") {
+      activeStripCard.scrollIntoView({ behavior: "auto", block: "nearest", inline: "center" });
     }
   }
 
@@ -6612,7 +6637,7 @@ import {
     if (!list.length) return;
     const idx = list.findIndex((c) => c.id === selectedRosterCarId);
     const nextIdx = (idx + delta + list.length) % list.length;
-    selectRosterCar(list[nextIdx].id, { scrollIntoView: false });
+    selectRosterCar(list[nextIdx].id, { scrollIntoView: true });
   };
   const btnGcPrev = document.getElementById("btn-gc-prev");
   if (btnGcPrev) btnGcPrev.addEventListener("click", () => stepGcFiltered(-1));
@@ -6697,9 +6722,9 @@ import {
   const btnSrTestDrive = document.getElementById("btn-sr-testdrive");
   if (btnSrTestDrive) {
     btnSrTestDrive.addEventListener("click", () => {
-      if (!isRosterCarOwned(selectedRosterCarId)) selectRosterCar(equippedOwnedCarId);
+      const testCarId = selectedRosterCarId;
       setMenuScreen("hub");
-      triggerRaceLaunchTransition("freeroam");
+      triggerRaceLaunchTransition("freeroam", { testDrive: true, testDriveCarId: testCarId });
     });
   }
   const btnSrRace = document.getElementById("btn-sr-race");
@@ -7538,8 +7563,8 @@ import {
   const btnGarageDrive = document.getElementById("btn-garage-drive");
   if (btnGarageDrive) {
     btnGarageDrive.addEventListener("click", () => {
-      if (!isRosterCarOwned(selectedRosterCarId)) selectRosterCar(equippedOwnedCarId);
-      triggerRaceLaunchTransition("freeroam");
+      const testCarId = selectedRosterCarId;
+      triggerRaceLaunchTransition("freeroam", { testDrive: true, testDriveCarId: testCarId });
     });
   }
   document.querySelectorAll("#garage-finish-row [data-gfinish]").forEach((btn) => {
